@@ -416,3 +416,7 @@ Added indexed Git configuration diagnostics for real Codex (#81). python -B tool
 PR #118 was squash-merged: main `e5b67c75cd20efd15d0589c1467f9aad48db908f`, CI run `46293343373` completed successfully for all required jobs, and annotated `v0.0.111` was published to the same commit.
 
 Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests were added. Historical snapshots retained. This stage is accepted; client skill acceptance, #81, and Immutable Release 0.1.0 remain separate open gates.
+
+## Isolated pin and staged update acceptance (0.0.113)
+
+Official `gh 2.105.0` installed all four skills in a separate temporary profile from independent exact refs; `gh skill list` confirmed four `pinned=true` entries. `gh skill update --dry-run --all` skipped all four without changes. In a staged profile, `--unpin --all` updated an old skill to `main` and cleared the pin; this is not accepted as a safe catalog update. UP01/G03/G04 remain PARTIAL pending exact resolver/apply/rollback and a real client run.
