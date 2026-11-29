@@ -4,9 +4,14 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.112 — Confirmed the 0.0.111 stage
+
+- Updated the roadmap and changelog: PR #118, CI run 46293343373, and annotated tag v0.0.111 were confirmed on exact commit e5b67c75cd20efd15d0589c1467f9aad48db908f.
+- Client acceptance of four skills, Issue #81, and Immutable Release 0.1.0 remain open and are not declared complete.
+
 ## 0.0.111 — Updated agent pilot instructions
 
-- Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests added, CI pending. Historical snapshots retained. Do not change main before owner synchronization.
+- Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests were added. PR #118 was accepted; CI run 46293343373 and annotated tag v0.0.111 were confirmed on commit e5b67c75cd20efd15d0589c1467f9aad48db908f. Client acceptance, #81, and Immutable Release 0.1.0 remain open.
 
 ## 0.0.110 — Added Codex Git context diagnostics
 
