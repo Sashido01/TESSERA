@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.113 — Isolated acceptance of four pins and staged update
+
+- Official `gh 2.105.0` installed four skills into a separate temporary profile using exact refs `microversion-release/v0.0.7`, `project-audit/v0.0.6`, `project-cleanup/v0.0.3`, and `repository-workflow/v0.0.3`; `gh skill list` confirmed `pinned=true` and the expected versions.
+- `gh skill update --dry-run --all` correctly skipped all four exact-pinned skills without changing files.
+- A separate staged profile confirmed that `gh skill update --unpin --all` updates an old pin to `main` and clears the pin. This is not accepted as a safe update of independent TESSERA refs; exact updates must use the verified resolver/staged pipeline.
+
 ## 0.0.112 — Confirmed the 0.0.111 stage
 
 - Updated the roadmap and changelog: PR #118, CI run 46293343373, and annotated tag v0.0.111 were confirmed on exact commit e5b67c75cd20efd15d0589c1467f9aad48db908f.
