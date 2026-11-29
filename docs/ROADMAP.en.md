@@ -413,4 +413,6 @@ Added indexed Git configuration diagnostics for real Codex (#81). python -B tool
 
 ## Updated agent pilot instructions (0.0.111)
 
-Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests added, CI pending. Historical snapshots retained. Do not change main before owner synchronization.
+PR #118 was squash-merged: main `e5b67c75cd20efd15d0589c1467f9aad48db908f`, CI run `46293343373` completed successfully for all required jobs, and annotated `v0.0.111` was published to the same commit.
+
+Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests were added. Historical snapshots retained. This stage is accepted; client skill acceptance, #81, and Immutable Release 0.1.0 remain separate open gates.
