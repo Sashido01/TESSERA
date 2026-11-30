@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.114 — Simplify rules and bound the work queue
+
+- Concise standing instructions; the full former contract moves to AGENT_GATES without dropping safety gates. Added Algorithm First protocol and short continuation command.
+- Read-only planner adapter limits new write streams considering held tasks; tests cover budget, CI resumption and read-only. Candidate; CI results not yet verified.
+- Published skill pins and 0.1.0 criteria unchanged.
+
 ## 0.0.113 — Isolated acceptance of four pins and staged update
 
 - Official `gh 2.105.0` installed four skills into a separate temporary profile using exact refs `microversion-release/v0.0.7`, `project-audit/v0.0.6`, `project-cleanup/v0.0.3`, and `repository-workflow/v0.0.3`; `gh skill list` confirmed `pinned=true` and the expected versions.

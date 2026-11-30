@@ -8,6 +8,13 @@
 
 **Owner-approved constraints (23 November 2026):** do not add third-party skill package managers; never use NVIDIA SkillEvaluator Tier 2 or Tier 3; never require paid AI APIs. Official GitHub CLI is the preferred distribution mechanism once validated; a minimal Python installer remains an offline fallback. Russian is canonical; complete English translations must be updated in the same change. See [dependencies and boundaries](DEPENDENCIES.en.md).
 
+## Development standard adaptation (30 November 2026)
+
+- Candidate 0.0.114: [concise standing rules](../AGENTS.en.md), [full contract](AGENT_GATES.en.md), [Algorithm First and queue](DEVELOPMENT_PROTOCOL.en.md), read-only two-write-stream budget on top of existing planner. Acceptance: mandatory CI on exact SHA, no lost gates, separate actual client trials. PARTIAL until CI and confirmed tag.
+- P0: do not expand mandatory [0.1.0](RELEASE_0_1_0.en.md) scope; #81, client pilot, exact pin/update/rollback, attested ZIP and Immutable Release remain open.
+- After release: measure context savings and time to acceptance on comparable tasks; if beneficial, move budget into Repository Workflow in a separate microversion with independent pin verification. Advisory planner is not an atomic lock.
+- After release: separate interactive architecture presentation prototype with actual statuses and safe fixtures; do not add GUI/mandatory dependencies to catalog. Criteria and triggers in protocol. NOT_STARTED.
+
 ## Status definitions
 
 - `COMPLETE`: the actual files and required test results exist, with limitations reported.
