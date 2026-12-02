@@ -7,7 +7,8 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 ## 0.0.114 — Simplify rules and bound the work queue
 
 - Concise standing instructions; the full former contract moves to AGENT_GATES without dropping safety gates. Added Algorithm First protocol and short continuation command.
-- Read-only planner adapter limits new write streams considering held tasks; tests cover budget, CI resumption and read-only. Candidate; CI results not yet verified.
+- Read-only planner adapter limits new write streams considering held tasks; tests cover budget, CI resumption and read-only. Local planner tests pass 7/7; CI for the updated commit has not run yet.
+- After excluding writes over budget, the adapter asks the planner to select again, preserving a read-only fallback in the same stream.
 - Published skill pins and 0.1.0 criteria unchanged.
 
 ## 0.0.113 — Isolated acceptance of four pins and staged update

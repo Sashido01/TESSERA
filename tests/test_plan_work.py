@@ -35,6 +35,15 @@ class WorkBudgetTests(unittest.TestCase):
         self.assertEqual([x["id"] for x in result["selection"]], ["d"])
         self.assertEqual(result["deferred"]["c"]["reason"], "WRITE_BUDGET")
 
+    def test_read_only_fallback_in_same_stream_after_write_budget(self):
+        data = snapshot(task("held-a", "core", "WAIT_CI"),
+                        task("held-b", "one", "WAIT_OWNER"),
+                        task("a-writer", "two"),
+                        task("z-reader", "two", read_only=True))
+        result = plan_work(data)
+        self.assertEqual([x["id"] for x in result["selection"]], ["z-reader"])
+        self.assertEqual(result["deferred"]["a-writer"]["reason"], "WRITE_BUDGET")
+
     def test_failed_ci_resume_does_not_consume_new_slot(self):
         data = snapshot(task("a", "core", "CI_FAILED"), task("b", "one", "IN_PROGRESS"),
                         task("c", "two"))
