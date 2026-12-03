@@ -1,4 +1,5 @@
 """Disposable fixtures for the public cleanup executor CLI."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -23,6 +24,8 @@ class CleanupExecutorTests(unittest.TestCase):
             target.parent.mkdir()
             original = b"synthetic cache bytes"
             target.write_bytes(original)
+            before_size = target.stat().st_size
+            before_digest = hashlib.sha256(original).hexdigest()
             capture = {"head-ref.txt": b"a" * 40 + b"\n", "head.z": b"", "index.z": b"",
                        "ignored.z": b"build/cache.tmp\0", "untracked.z": b""}
             plan = planner.plan(root, capture, dict(capture), [b"build"], True)
@@ -161,6 +164,8 @@ class CleanupExecutorTests(unittest.TestCase):
             target.parent.mkdir()
             original = b"synthetic cache bytes"
             target.write_bytes(original)
+            before_size = len(original)
+            before_digest = hashlib.sha256(original).hexdigest()
             sha = b"a" * 40
             capture = {
                 "head-ref.txt": sha + b"\n",
@@ -182,8 +187,15 @@ class CleanupExecutorTests(unittest.TestCase):
             self.assertEqual(staged.returncode, 0, staged.stdout + staged.stderr)
             staged_result = json.loads(staged.stdout)
             self.assertEqual(staged_result["status"], "STAGED")
+            self.assertEqual(staged_result["logical_bytes"], before_size)
+            self.assertEqual(staged_result["file_sha256"], before_digest)
+            self.assertFalse(staged_result["deletion_authorized"])
+            self.assertIsNone(staged_result["physical_reclaimable_bytes"])
             self.assertFalse(target.exists())
             operation_id = staged_result["operation_id"]
+            payload = root / ".cleanup-quarantine" / operation_id / "payload"
+            self.assertEqual(payload.stat().st_size, before_size)
+            self.assertEqual(payload.read_bytes(), original)
 
             target.write_bytes(b"new destination data")
             collision = subprocess.run(
@@ -203,6 +215,8 @@ class CleanupExecutorTests(unittest.TestCase):
             )
             self.assertEqual(restored.returncode, 0, restored.stdout + restored.stderr)
             self.assertEqual(json.loads(restored.stdout)["status"], "RESTORED")
+            self.assertEqual(target.stat().st_size, before_size)
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), before_digest)
             self.assertEqual(target.read_bytes(), original)
 
     def test_file_changed_after_plan_is_not_staged(self):

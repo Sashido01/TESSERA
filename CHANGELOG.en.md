@@ -6,6 +6,9 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 ## 0.0.115 — Isolate local tag operations from Codex Git context
 
+- PC03 integration is prepared: the executor only stages one file into quarantine or restores it; fixture coverage includes SHA/size metric comparisons. Actual project use, native CI for these additions and physical space reclamation are not verified.
+- Added a bilingual portable GitHub procedure for AI agents using the native connector or official `gh`, with exact-SHA and explicit write-authority checks.
+
 - `release_tag.py context` recognizes only well-formed indexed credential/network settings, reports categories, and never reads values. Other, incomplete, and ambiguous settings remain blocked before Git.
 - Local tag creation and verification use an allowlisted child Git environment; indexed settings are not forwarded and the parent environment is unchanged. An annotated disposable fixture tag was created and verified in the original Codex context; adapter/context tests pass 12/12. The first full Windows run in the inherited context finished FAIL (926 tests: 120 errors, 3 failures, 8 skipped), and the full skill suite finished FAIL (85 tests: 26 errors), because Git fixtures correctly refused the unsafe inherited context.
 - CATALOG.json now matches the prepared skill versions 0.0.8/0.0.7/0.0.4/0.0.4. These are target refs for independent publication after commit acceptance; they are not installable until the exact tags are created. The historical snapshot and pins in AGENT_PILOT remain unchanged.

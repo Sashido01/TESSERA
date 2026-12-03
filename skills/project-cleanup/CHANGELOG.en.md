@@ -4,6 +4,8 @@
 
 ## 0.0.4 — Avoid mutating process environment in tests
 
+- PC03 is documented as bounded manual stage/restore on disposable fixtures only: recheck SHA/size, refuse changes, conflicts and collisions, and recover after interruption. No permanent deletion or reclaimed-space claim; see `references/CLEANUP_EXECUTION.en.md`.
+
 The Git fixture test uses a temporary `os.environ` mapping replacement instead of `patch.dict`, which changes the whole process environment. Cleanup production code is unchanged. Windows suite: 53 tests, 2 skipped; the full catalog run used a separate test child.
 
 ## 0.0.3 — Stable root Git marker observation
