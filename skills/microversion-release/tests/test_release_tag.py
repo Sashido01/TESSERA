@@ -183,6 +183,9 @@ class FixtureContextTests(unittest.TestCase):
             env.update({
                 "HOME": root,
                 "USERPROFILE": root,
+                # Exercise a legacy Windows console even when this test runs
+                # under a UTF-8 terminal.
+                "PYTHONIOENCODING": "cp1252:strict",
                 "GIT_CONFIG_COUNT": "2",
                 "GIT_CONFIG_KEY_0": "credential.helper",
                 "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_HELPER",

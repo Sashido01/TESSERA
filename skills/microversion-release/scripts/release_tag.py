@@ -313,6 +313,15 @@ def create(repo: pathlib.Path, version: str, message: str, prefix: str = "",
 
 
 def main() -> int:
+    # Windows consoles can default to a legacy code page that cannot print the
+    # Russian status messages below. Escape only unsupported characters so a
+    # successful tag operation does not fail while reporting its result.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="backslashreplace")
+            except (OSError, ValueError):
+                pass
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     context_parser = sub.add_parser("context", help="Диагностика имён Git без чтения значений или запуска Git")

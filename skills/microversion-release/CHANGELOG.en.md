@@ -4,6 +4,8 @@
 
 ## 0.0.8 — Isolate safe local Git operations
 
+- Successful local tag CLI output now works with legacy Windows encodings by escaping unrepresentable characters. A regression forces `PYTHONIOENCODING=cp1252:strict` for an isolated create-and-verify fixture.
+
 - Allow only structurally valid indexed `credential.*` and network settings; their values are never read or passed to child Git. Other, incomplete, duplicate, and malformed entries are blocked before Git.
 - Diagnostics report category summaries only, run no Git, and do not claim release readiness. The first full local skill suite finished FAIL (85 tests: 26 errors) because Git fixtures refused the unsafe inherited context. Tests now replace `patch.dict` with a temporary mapping substitution that does not mutate the process; expectations cover aggregated indexed-setting names. The repeated Windows suite passed 85/85 in a child test process where `GIT_*` was removed only for that child. A separate inherited-context regression and subsequent `git init` passed; the production guard is unchanged. CI, wrapper provenance, and activation in Codex/Harness remain NOT_VERIFIED.
 
