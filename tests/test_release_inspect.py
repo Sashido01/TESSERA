@@ -200,15 +200,16 @@ class ReleaseInspectionTests(unittest.TestCase):
     def test_inherited_git_context_rejected(self):
         for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_REPLACE_REF_BASE",
                     "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_unexpected"):
-            with self.subTest(key=key), patch.dict(os.environ, {key: "unexpected"}):
+            with self.subTest(key=key), patch.object(inspect_module.os, "environ", {key: "unexpected"}):
                 with self.assertRaisesRegex(inspect_module.InspectionError, "GIT_CONTEXT_UNSAFE"):
                     inspect_module.inspect(self.repo, "0.1.0")
 
     def test_context_names_never_echo_unknown_suffixes_or_values(self):
-        with patch.dict(os.environ, {"GIT_CONFIG_COUNT": "synthetic private value",
-                                     "GIT_CONFIG_KEY_0": "synthetic private value",
-                                     "GIT_CONFIG_VALUE_private_marker": "synthetic private value",
-                                     "GIT_PAGER": "synthetic private value"}, clear=True):
+        fixture_environment = {"GIT_CONFIG_COUNT": "synthetic private value",
+                               "GIT_CONFIG_KEY_0": "synthetic private value",
+                               "GIT_CONFIG_VALUE_private_marker": "synthetic private value",
+                               "GIT_PAGER": "synthetic private value"}
+        with patch.object(inspect_module.os, "environ", fixture_environment):
             self.assertEqual(inspect_module.blocking_context_names(),
                              ["GIT_CONFIG_COUNT", "GIT_CONFIG_INDEXED_OTHER", "GIT_CONFIG_KEY_0"])
             with patch.object(inspect_module.subprocess, "run") as run:
@@ -217,8 +218,17 @@ class ReleaseInspectionTests(unittest.TestCase):
                 run.assert_not_called()
 
     def test_local_git_minimal_environment_and_timeout(self):
-        with patch.dict(os.environ, {"TESSERA_PRIVATE_MARKER": "synthetic",
-                                     "SSH_AUTH_SOCK": "synthetic", "GIT_AUTHOR_NAME": "synthetic"}):
+        synthetic = {"TESSERA_PRIVATE_MARKER": "synthetic",
+                     "SSH_AUTH_SOCK": "synthetic", "GIT_AUTHOR_NAME": "synthetic"}
+        real_getenv = os.getenv
+
+        def fixture_getenv(key, default=None):
+            if key in synthetic:
+                return synthetic[key]
+            return real_getenv(key, default)
+
+        with patch.object(inspect_module, "blocking_context_names", return_value=[]), \
+                patch.object(inspect_module.os, "getenv", side_effect=fixture_getenv):
             with patch.object(inspect_module.subprocess, "run") as run:
                 run.return_value = subprocess.CompletedProcess([], 0, "ok", "")
                 inspect_module.git(self.repo, "status")
@@ -228,7 +238,7 @@ class ReleaseInspectionTests(unittest.TestCase):
                 self.assertEqual(kwargs["timeout"], 30)
                 for key in ("TESSERA_PRIVATE_MARKER", "SSH_AUTH_SOCK", "GIT_AUTHOR_NAME"):
                     self.assertNotIn(key, kwargs["env"])
-                self.assertIn("TESSERA_PRIVATE_MARKER", os.environ)
+                self.assertEqual(inspect_module.os.getenv("TESSERA_PRIVATE_MARKER"), "synthetic")
                 run.side_effect = subprocess.TimeoutExpired("git", 30)
                 with self.assertRaisesRegex(inspect_module.InspectionError, "TIMEOUT"):
                     inspect_module.git(self.repo, "status")

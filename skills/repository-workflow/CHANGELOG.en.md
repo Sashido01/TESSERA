@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.4 — Avoid mutating process environment in tests
+
+The unsafe Git-context refusal test temporarily replaces the `os.environ` mapping and does not clear/restore the process environment with `patch.dict`. Worktree Inventory production code is unchanged. Windows suite: 41 tests, 1 skipped; Git initialization after the test passed in the original context.
+
 ## 0.0.3 — Reconcile worktree captures before debt closure
 
 - Optional read-only Worktree Inventory: two binary captures, bounded parse, ref and SHA format, branch/head/detached counts, distinct file identities. STALE on mismatch, never authorizes deletion, authenticity/current occupancy NOT_VERIFIED.

@@ -81,7 +81,8 @@ def check_commit_title(title: str) -> list[str]:
 
 def git(root: pathlib.Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", *args], cwd=root, text=True, capture_output=True, check=check
+        ["git", *args], cwd=root, text=True, encoding="utf-8",
+        capture_output=True, check=check
     )
 
 

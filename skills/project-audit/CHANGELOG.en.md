@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.7 — Avoid mutating process environment in tests
+
+Git Inspector tests temporarily replace the `os.environ` mapping instead of clearing and restoring the whole process with `patch.dict`. The production inspector and its fail-closed rules are unchanged. Windows suite: 76 tests, 1 skipped; a separate inherited-context check confirmed `GIT_*` names were preserved and a subsequent `git init` succeeded.
+
 ## 0.0.6 — Protect mutating Git fixtures
 
 Git Inspector unit-test setup refuses inherited Git_* except pager before fixture creation or Git mutation, separate regression. Production read-only inspector unchanged. Individual owner-pilot error causes NOT_DIAGNOSED; CI and client acceptance required.

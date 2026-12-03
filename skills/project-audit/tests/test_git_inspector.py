@@ -25,10 +25,23 @@ def require_fixture_context():
         raise RuntimeError("FIXTURE_GIT_CONTEXT_UNSAFE")
 
 
+def synthetic_environment(**overrides):
+    # Keep the real process mapping untouched. These selected OS variables are
+    # sufficient for temporary Git fixtures on Windows and POSIX.
+    safe_names = (
+        'PATH', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'SystemRoot',
+        'WINDIR', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA',
+        'LOCALAPPDATA', 'LANG', 'LC_ALL', 'LC_CTYPE', 'LC_MESSAGES', 'TZ',
+    )
+    result = {key: os.environ[key] for key in safe_names if key in os.environ}
+    result.update(overrides)
+    return result
+
+
 class FixtureContextTests(unittest.TestCase):
     def test_inherited_context_refuses_before_mutation(self):
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"):
-            with self.subTest(name=name), patch.dict(os.environ, {name: "fixture"}), \
+            with self.subTest(name=name), patch.object(os, 'environ', synthetic_environment(**{name: "fixture"})), \
                     patch.object(subprocess, "check_output") as git, \
                     patch.object(tempfile, "TemporaryDirectory") as temp:
                 case = Tests("test_clean_head")
@@ -71,12 +84,15 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(m.InspectError,'QUERY_FAILED'): m.observe(p)
     def test_inherited_git_context_ignored(self):
         self.commit()
-        with patch.dict(os.environ,{'GIT_DIR':'/invalid','GIT_WORK_TREE':'/invalid','GIT_CONFIG_COUNT':'1'}): self.assertTrue(m.observe(self.root)['worktree_clean'])
+        synthetic = synthetic_environment(GIT_DIR='/invalid', GIT_WORK_TREE='/invalid', GIT_CONFIG_COUNT='1')
+        with patch.object(os, 'environ', synthetic):
+            self.assertTrue(m.observe(self.root)['worktree_clean'])
     def test_child_environment_is_allowlisted(self):
-        with patch.dict(os.environ, {'TESSERA_SYNTHETIC': 'fixture',
-                                     'GIT_CONFIG_COUNT': '1',
-                                     'GIT_DIR': '/invalid',
-                                     'PYTHONPATH': '/invalid'}):
+        synthetic = synthetic_environment(TESSERA_SYNTHETIC='fixture',
+                                          GIT_CONFIG_COUNT='1',
+                                          GIT_DIR='/invalid',
+                                          PYTHONPATH='/invalid')
+        with patch.object(os, 'environ', synthetic):
             env = m.child_environment()
             for name in ('TESSERA_SYNTHETIC', 'GIT_CONFIG_COUNT', 'GIT_DIR', 'PYTHONPATH'):
                 self.assertNotIn(name, env)

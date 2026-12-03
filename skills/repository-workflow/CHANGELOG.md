@@ -2,6 +2,10 @@
 
 [**Русский — оригинал**](CHANGELOG.md) | [English — перевод](CHANGELOG.en.md)
 
+## 0.0.4 — Не изменять процессное окружение в тестах
+
+Тест отказа для небезопасного Git-контекста временно заменяет mapping `os.environ` и не очищает/восстанавливает среду процесса через `patch.dict`. Production-код Worktree Inventory не изменён. Windows suite: 41 тест, 1 skipped; проверка инициализации Git после теста прошла в исходном контексте.
+
 ## 0.0.3 — Сверять снимки worktrees перед закрытием долга
 
 - Опциональный read-only Worktree Inventory: два бинарных снимка, bounded parse, формат refs и SHA, счётчики branch/head/detached, проверка distinct file identities. STALE при расхождении, никогда не разрешает удаление, подлинность/текущая занятость NOT_VERIFIED.

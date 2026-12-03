@@ -21,8 +21,9 @@ if mode == 'dirty':
     sys.exit(0)
 version = '0.1.0' if mode in ('release', 'missing-tag') else '0.0.100'
 (root / 'VERSION').write_text(version + '\\n', encoding='utf-8')
-with (root / 'CHANGELOG.md').open('a', encoding='utf-8') as stream:
-    stream.write('## ' + version + ' — fixture\\n')
+for name in ('CHANGELOG.md', 'CHANGELOG.en.md'):
+    with (root / name).open('a', encoding='utf-8') as stream:
+        stream.write('## ' + version + ' — fixture\\n')
 subprocess.run(['git', 'add', '.'], check=True)
 subprocess.run(['git', 'commit', '-qm', 'Fixture change'], check=True)
 if mode == 'release':
@@ -53,7 +54,7 @@ class GuardedRunTests(unittest.TestCase):
                  'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA',
                  'HOMEDRIVE', 'HOMEPATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ') if k in os.environ}
         env.update(HOME=str(home), USERPROFILE=str(home))
-        patch = mock.patch.dict(os.environ, env, clear=True)
+        patch = mock.patch.object(os, 'environ', env)
         patch.start()
         self.addCleanup(patch.stop)
         self.git('init', '-q', '-b', 'main')
@@ -62,7 +63,8 @@ class GuardedRunTests(unittest.TestCase):
                            ('core.hooksPath', str(hooks))):
             self.git('config', key, value)
         (self.repo / 'VERSION').write_text('0.0.99\n', encoding='utf-8')
-        (self.repo / 'CHANGELOG.md').write_text('## 0.0.99 — fixture\n', encoding='utf-8')
+        for name in ('CHANGELOG.md', 'CHANGELOG.en.md'):
+            (self.repo / name).write_text('## 0.0.99 — fixture\n', encoding='utf-8')
         (self.repo / 'code.txt').write_text('old content', encoding='utf-8')
         self.git('add', '.')
         self.git('commit', '-qm', 'Fixture baseline')
@@ -84,7 +86,10 @@ class GuardedRunTests(unittest.TestCase):
                 str(self.tests), '--test-arg', test, *extra]
         if execute:
             args.append('--execute')
-        result = subprocess.run(args, capture_output=True, timeout=75)
+        child_env = {k: os.environ[k] for k in ('PATH', 'SystemRoot', 'WINDIR', 'COMSPEC',
+                     'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA',
+                     'HOMEDRIVE', 'HOMEPATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ') if k in os.environ}
+        result = subprocess.run(args, capture_output=True, timeout=75, env=child_env)
         return result.returncode, json.loads(result.stdout)
 
     def test_plan_never_runs_commands(self):

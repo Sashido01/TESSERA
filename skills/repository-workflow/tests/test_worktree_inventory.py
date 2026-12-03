@@ -117,7 +117,7 @@ class WorktreeTests(unittest.TestCase):
     def test_fixture_refuses_context_without_mutations(self):
         case = WorktreeTests('test_actual_git_worktrees')
         for key in ('GIT_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_VALUE_0'):
-            with self.subTest(key=key), patch.dict(os.environ, {key: 'fixture'}), \
+            with self.subTest(key=key), patch.object(os, 'environ', {key: 'fixture'}), \
                     patch.object(tempfile, 'TemporaryDirectory') as temp, \
                     patch.object(subprocess, 'run') as git:
                 with self.assertRaisesRegex(RuntimeError, 'FIXTURE_GIT_CONTEXT_UNSAFE'):

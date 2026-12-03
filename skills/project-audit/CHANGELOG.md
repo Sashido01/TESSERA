@@ -2,6 +2,10 @@
 
 [**Русский — оригинал**](CHANGELOG.md) | [English — перевод](CHANGELOG.en.md)
 
+## 0.0.7 — Не изменять процессное окружение в тестах
+
+Git Inspector tests временно подменяют mapping `os.environ` вместо очистки и восстановления всего процесса через `patch.dict`. Production inspector и его fail-closed правила не изменены. Windows suite: 76 тестов, 1 skipped; отдельная проверка в унаследованном контексте подтвердила сохранность имён `GIT_*` и успешный последующий `git init`.
+
 ## 0.0.6 — Защита изменяющих Git-фикстур
 
 Setup Git Inspector unit tests отказывает при наследуемых Git_* кроме pager до создания фикстуры и изменения Git, отдельная регрессия. Production read-only inspector неизменен. Причины всех ошибок локального пилота NOT_DIAGNOSED; CI и клиентская приёмка обязательны.

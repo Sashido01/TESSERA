@@ -4,6 +4,13 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.115 — Isolate local tag operations from Codex Git context
+
+- `release_tag.py context` recognizes only well-formed indexed credential/network settings, reports categories, and never reads values. Other, incomplete, and ambiguous settings remain blocked before Git.
+- Local tag creation and verification use an allowlisted child Git environment; indexed settings are not forwarded and the parent environment is unchanged. An annotated disposable fixture tag was created and verified in the original Codex context; adapter/context tests pass 12/12. The first full Windows run in the inherited context finished FAIL (926 tests: 120 errors, 3 failures, 8 skipped), and the full skill suite finished FAIL (85 tests: 26 errors), because Git fixtures correctly refused the unsafe inherited context.
+- The last verified skill pin remains 0.0.7 until CATALOG.json is synchronized after verifying and creating the exact tag for candidate 0.0.8.
+- Git-context tests no longer mutate process environment through `patch.dict`; synthetic settings use a temporary mapping replacement. Production `GIT_CONTEXT_UNSAFE` guards remain unchanged. On Windows, all 926 catalog tests passed (8 skipped) in a child test process with `GIT_*` removed only from that child's environment; four skill suites passed 255 tests (4 skipped), and focused modules passed 75/75. A separate inherited-context regression preserved the parent `GIT_*` names and a subsequent `git init` passed. Direct Git operations in the original unsafe Codex context remain blocked. Exact-head CI and wrapper provenance remain NOT_VERIFIED.
+
 ## 0.0.114 — Simplify rules and bound the work queue
 
 - Concise standing instructions; the full former contract moves to AGENT_GATES without dropping safety gates. Added Algorithm First protocol and short continuation command.
