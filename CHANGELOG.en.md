@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.116 — Fix Windows checks and skill pins
+
+- Fixed successful local tag CLI output for legacy Windows consoles; a regression runs an isolated fixture with `cp1252:strict`.
+- Synchronized CATALOG and independent skill versions to 0.0.9/0.0.7/0.0.4/0.0.4. The current refs are intended for publication after acceptance of the exact commit; installation by these refs remains blocked until tags exist.
+- The pilot check now verifies published tags, commits and trees against its named historical catalog snapshot `v0.0.110`, without treating old evidence as current.
+
 ## 0.0.115 — Isolate local tag operations from Codex Git context
 
 - `release_tag.py context` recognizes only well-formed indexed credential/network settings, reports categories, and never reads values. Other, incomplete, and ambiguous settings remain blocked before Git.

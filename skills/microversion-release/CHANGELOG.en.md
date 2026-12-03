@@ -2,6 +2,12 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.9 — Keep output safe on legacy Windows encodings
+
+- The regression also asserts a `PASS` status after successful create-and-verify; the encoding fix was introduced in 0.0.8.
+
+- Successful local tag CLI output escapes unrepresentable characters so Cyrillic cannot interrupt an operation after the tag was written. A regression forces `PYTHONIOENCODING=cp1252:strict` for an isolated create-and-verify fixture.
+
 ## 0.0.8 — Isolate safe local Git operations
 
 - Successful local tag CLI output now works with legacy Windows encodings by escaping unrepresentable characters. A regression forces `PYTHONIOENCODING=cp1252:strict` for an isolated create-and-verify fixture.

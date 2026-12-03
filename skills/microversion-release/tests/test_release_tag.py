@@ -198,6 +198,7 @@ class FixtureContextTests(unittest.TestCase):
                                      "--git-executable", fixture_git_executable()],
                                     env=env, capture_output=True, text=True, check=False, timeout=20)
             self.assertEqual(create.returncode, 0, "local tag creation should use the isolated Git child environment: " + create.stderr)
+            self.assertIn("PASS:", create.stdout)
             verify = subprocess.run([sys.executable, "-B", str(PATH), "verify", "0.1.0", "--repo", str(repo),
                                      "--isolate-indexed-config-for-local-only",
                                      "--git-executable", fixture_git_executable()],
