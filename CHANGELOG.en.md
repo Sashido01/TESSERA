@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.116 — Add GitHub access preflight
+
+- Repository Workflow 0.0.5: read-only `github_preflight.py` checks the selected HTTPS remote, effective Git identity, live Git and REST SHA, and tracking-ref freshness; bounded REST inventory with pagination and explicit refusal of incomplete results. Uses only native Git/gh, shell-free arguments and existing network configuration and optional trusted PowerShell Git/Gh helper; performs no writes or permission changes.
+- 36 new tests passed in a separate Linux fixture, including actual Git identity verification. Live execution from the fixture returned PARTIAL (Git DNS error, gh absent); Windows/Codex, full catalog, CI and closure of #81 are not verified. Published pins remain unchanged until acceptance.
+
 ## 0.0.115 — Isolate local tag operations from Codex Git context
 
 - PC03 integration is prepared: the executor only stages one file into quarantine or restores it; fixture coverage includes SHA/size metric comparisons. Actual project use, native CI for these additions and physical space reclamation are not verified.
