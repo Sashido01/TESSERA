@@ -156,6 +156,21 @@ def identity(info):
             getattr(info, "st_file_attributes", None))
 
 
+def identity_record(info):
+    """Private same-object metadata for a later, separately confirmed action."""
+    return {
+        "device": info.st_dev,
+        "inode": info.st_ino,
+        "size": info.st_size,
+        "mtime_ns": info.st_mtime_ns,
+        "type": stat.S_IFMT(info.st_mode),
+        "links": info.st_nlink,
+        "change_ns": info.st_ctime_ns,
+        "birthtime_ns": getattr(info, "st_birthtime_ns", None),
+        "attributes": getattr(info, "st_file_attributes", None),
+    }
+
+
 def read_record(path):
     before = path.lstat()
     require(stat.S_ISREG(before.st_mode) and not reparse(before) and
@@ -328,7 +343,8 @@ def plan(root, first, second, scopes, details=False):
             counts["review"] += 1
             logical += info.st_size
             if details:
-                entry = (info.st_size, "/".join(parts), kind, info.st_mtime_ns)
+                entry = (info.st_size, "/".join(parts), kind, info.st_mtime_ns,
+                         identity_record(info))
                 if len(private) < MAX_DETAILS:
                     heapq.heappush(private, entry)
                 elif entry > private[0]:
@@ -344,8 +360,9 @@ def plan(root, first, second, scopes, details=False):
                   elapsed_ms=round((time.monotonic() - started) * 1000))
     if details and status == "OBSERVED":
         result["private_review"] = [
-            {"relative_path": path, "logical_bytes": size, "category": kind, "mtime_ns": mtime}
-            for size, path, kind, mtime in sorted(private, reverse=True)
+            {"relative_path": path, "logical_bytes": size, "category": kind, "mtime_ns": mtime,
+             "identity": object_identity}
+            for size, path, kind, mtime, object_identity in sorted(private, reverse=True)
         ]
         result["private_details_complete"] = len(private) == counts["review"]
     return result

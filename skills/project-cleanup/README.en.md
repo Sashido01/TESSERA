@@ -2,7 +2,7 @@
 
 [Русский — оригинал](README.md) | **English — translation**
 
-Version 0.0.2 — PC02 candidate; 0.0.1 accepted by independent tag. A standalone skill for local and GitHub hygiene, storage measurement and growth prevention. Install the entire directory; see [SKILL](references/SKILL.en.md). No paid APIs or external packages required.
+Version 0.0.4 candidate: PC01/PC02 and bounded fixture-only PC03 stage/restore; 0.0.1 accepted by independent tag. A standalone skill for local and GitHub hygiene, storage measurement and growth prevention. Install the entire directory; see [SKILL](references/SKILL.en.md). No paid APIs or external packages required.
 
 ```bash
 python -B scripts/inventory.py --root <project-root>
@@ -20,3 +20,7 @@ Scope hardening: known credential-store directories are not enumerated; excluded
 ## Git-aware plan
 
 [PC02](references/CLEANUP_PLAN.en.md) — optional read-only `cleanup_plan.py` checks two explicitly supplied Git captures, bounded scopes and metadata. REVIEW only, never deletion authority. 28/28 Linux tests; native CI required. Actual execution, recovery and client pilot open.
+
+## PC03: reversible execution
+
+[PC03](references/CLEANUP_EXECUTION.en.md) stages one confirmed file in `.cleanup-quarantine` and restores it without overwriting. There is no permanent deletion and no physical reclaim claim. Synthetic fixtures cover the positive path, refusals, conflicts and recovery; native CI for this candidate and use on a real project remain NOT_VERIFIED.

@@ -1,6 +1,7 @@
 import json
 import os
 import pathlib
+import shutil
 import sys
 import subprocess
 import tempfile
@@ -29,17 +30,24 @@ def context_cli_fixture_env():
             "LC_CTYPE", "TZ") if (value := os.getenv(key)) is not None}
 
 
+def fixture_git_executable():
+    found = shutil.which("git")
+    if not found:
+        raise RuntimeError("FIXTURE_GIT_EXECUTABLE_MISSING")
+    return str(pathlib.Path(found).resolve(strict=True))
+
+
 def require_fixture_context():
-    # Real Git mutations in a disposable test must not inherit redirections
-    # or configuration overrides. Refuse before creating or touching fixtures.
-    if any(key.upper().startswith("GIT_") and key.upper() != "GIT_PAGER"
-           for key in os.environ):
+    # Kept as a testable preflight for production calls: fixture commands may
+    # opt in explicitly to the local-only child environment below.
+    blockers = module.blocking_context_names(isolate_indexed_config=True)
+    if blockers:
         raise RuntimeError("FIXTURE_GIT_CONTEXT_UNSAFE")
 
 
 class FixtureContextTests(unittest.TestCase):
     def test_context_cli_fixture_only_required_values(self):
-        with mock.patch.dict(os.environ, {"TESSERA_PRIVATE_FIXTURE": "synthetic",
+        with mock.patch.object(os, "environ", {"TESSERA_PRIVATE_FIXTURE": "synthetic",
                                            "GIT_CONFIG_COUNT": "synthetic",
                                            "SSH_AUTH_SOCK": "synthetic"}):
             env = context_cli_fixture_env()
@@ -48,22 +56,206 @@ class FixtureContextTests(unittest.TestCase):
 
     def test_inherited_context_refuses_before_mutation(self):
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0"):
-            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "fixture"}), \
-                    mock.patch.object(subprocess, "run") as git, \
-                    mock.patch.object(tempfile, "TemporaryDirectory") as temp:
-                case = ReleaseTagTests("test_create_and_verify_annotated")
-                with self.assertRaisesRegex(RuntimeError, "FIXTURE_GIT_CONTEXT_UNSAFE"):
-                    case.setUp()
+            with self.subTest(name=name), mock.patch.object(os, 'environ', {name: "fixture"}), \
+                    mock.patch.object(subprocess, "run") as git:
+                with self.assertRaisesRegex(module.TagError, "GIT_CONTEXT_UNSAFE"):
+                    module.child_environment(isolate_indexed_config=True)
                 git.assert_not_called()
-                temp.assert_not_called()
 
+
+    def test_context_cli_isolates_credential_and_network_overrides(self):
+        env = context_cli_fixture_env()
+        env.update({
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_HELPER",
+            "GIT_CONFIG_KEY_1": "url.https://example.invalid/.insteadOf",
+            "GIT_CONFIG_VALUE_1": "https://synthetic.invalid/",
+        })
+        proc = subprocess.run([sys.executable, "-B", str(PATH), "context",
+                               "--isolate-indexed-config-for-local-only"],
+                              env=env, capture_output=True, text=True, check=False, timeout=15)
+        output = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0)
+        self.assertFalse(any(value in output for value in (
+            "SYNTHETIC_PRIVATE_HELPER", "synthetic.invalid", "credential.helper")),
+            "context output must redact indexed configuration details")
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["context_status"], "GIT_CONFIG_ISOLATED_FOR_LOCAL_ONLY")
+        self.assertEqual(report["isolated_config_categories"], {"credential": 1, "network": 1})
+        self.assertEqual(report["git_execution"], "NOT_EXECUTED")
+        self.assertEqual(report["release_readiness"], "NOT_VERIFIED")
+
+
+    def test_create_requires_explicit_opt_in_before_isolating_indexed_overrides(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = pathlib.Path(root) / "repo"
+            repo.mkdir()
+            fixture_env = context_cli_fixture_env()
+            fixture_env.update({"HOME": root, "USERPROFILE": root,
+                                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                                "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1",
+                                "GIT_TERMINAL_PROMPT": "0"})
+
+            def fixture_git(*args):
+                return subprocess.run(["git", "-C", str(repo), *args], env=fixture_env,
+                                      capture_output=True, text=True, check=True, timeout=15)
+
+            fixture_git("init", "-q")
+            fixture_git("config", "user.name", "TESSERA Fixture")
+            fixture_git("config", "user.email", "fixture@example.invalid")
+            (repo / "README.md").write_text("# disposable fixture\n", encoding="utf-8")
+            fixture_git("add", "README.md")
+            fixture_git("commit", "-qm", "fixture")
+            env = context_cli_fixture_env()
+            env.update({"HOME": root, "USERPROFILE": root,
+                        "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.helper",
+                        "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_HELPER"})
+
+            result = subprocess.run([sys.executable, "-B", str(PATH), "create", "0.1.0",
+                                     "--repo", str(repo), "--message", "Релиз — disposable test",
+                                     "--git-executable", fixture_git_executable()],
+                                    env=env, capture_output=True, text=True, check=False, timeout=20)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("GIT_CONFIG_ISOLATION_REQUIRES_OPT_IN", result.stderr)
+            self.assertEqual(fixture_git("tag", "--list").stdout.strip(), "")
+
+
+    def test_create_requires_an_explicit_git_executable(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = pathlib.Path(root) / "repo"
+            repo.mkdir()
+            fixture_env = context_cli_fixture_env()
+            fixture_env.update({"HOME": root, "USERPROFILE": root,
+                                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                                "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1",
+                                "GIT_TERMINAL_PROMPT": "0"})
+
+            def fixture_git(*args):
+                return subprocess.run(["git", "-C", str(repo), *args], env=fixture_env,
+                                      capture_output=True, text=True, check=True, timeout=15)
+
+            fixture_git("init", "-q")
+            fixture_git("config", "user.name", "TESSERA Fixture")
+            fixture_git("config", "user.email", "fixture@example.invalid")
+            (repo / "README.md").write_text("# disposable fixture\n", encoding="utf-8")
+            fixture_git("add", "README.md")
+            fixture_git("commit", "-qm", "fixture")
+            env = context_cli_fixture_env()
+            env.update({"HOME": root, "USERPROFILE": root})
+            result = subprocess.run([sys.executable, "-B", str(PATH), "create", "0.1.0",
+                                     "--repo", str(repo), "--message", "Релиз — disposable test"],
+                                    env=env, capture_output=True, text=True,
+                                    check=False, timeout=20)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("--git-executable", result.stderr)
+            self.assertEqual(fixture_git("tag", "--list").stdout.strip(), "")
+
+
+    def test_create_and_verify_local_tag_with_indexed_overrides(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = pathlib.Path(root) / "repo"
+            repo.mkdir()
+            fixture_env = context_cli_fixture_env()
+            fixture_env.update({
+                "HOME": root,
+                "USERPROFILE": root,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_ALLOW_PROTOCOL": "",
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_TERMINAL_PROMPT": "0",
+            })
+
+            def fixture_git(*args):
+                return subprocess.run(["git", "-C", str(repo), *args], env=fixture_env,
+                                      capture_output=True, text=True, check=True, timeout=15)
+
+            fixture_git("init", "-q")
+            fixture_git("config", "user.name", "TESSERA Fixture")
+            fixture_git("config", "user.email", "fixture@example.invalid")
+            fixture_git("config", "tag.gpgsign", "false")
+            (repo / "README.md").write_text("# disposable fixture\n", encoding="utf-8")
+            fixture_git("add", "README.md")
+            fixture_git("commit", "-qm", "fixture")
+
+            env = context_cli_fixture_env()
+            env.update({
+                "HOME": root,
+                "USERPROFILE": root,
+                # Exercise a legacy Windows console even when this test runs
+                # under a UTF-8 terminal.
+                "PYTHONIOENCODING": "cp1252:strict",
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_0": "credential.helper",
+                "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_HELPER",
+                "GIT_CONFIG_KEY_1": "url.https://example.invalid/.insteadOf",
+                "GIT_CONFIG_VALUE_1": "https://synthetic.invalid/",
+            })
+            create = subprocess.run([sys.executable, "-B", str(PATH), "create", "0.1.0",
+                                     "--repo", str(repo), "--message", "Релиз — disposable test",
+                                     "--isolate-indexed-config-for-local-only",
+                                     "--git-executable", fixture_git_executable()],
+                                    env=env, capture_output=True, text=True, check=False, timeout=20)
+            self.assertEqual(create.returncode, 0, "local tag creation should use the isolated Git child environment: " + create.stderr)
+            self.assertIn("PASS:", create.stdout)
+            verify = subprocess.run([sys.executable, "-B", str(PATH), "verify", "0.1.0", "--repo", str(repo),
+                                     "--isolate-indexed-config-for-local-only",
+                                     "--git-executable", fixture_git_executable()],
+                                    env=env, capture_output=True, text=True, check=False, timeout=20)
+            self.assertEqual(verify.returncode, 0, "local tag verification should use the isolated Git child environment")
+            self.assertEqual(fixture_git("cat-file", "-t", "refs/tags/v0.1.0").stdout.strip(), "tag")
+            self.assertEqual(fixture_git("remote").stdout.strip(), "")
+
+    def test_unsafe_and_malformed_indexed_contexts_stay_blocked(self):
+        cases = (
+            ("core", {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath",
+                      "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_VALUE"}),
+            ("protocol", {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.ext.allow",
+                          "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_VALUE"}),
+            ("missing_pair", {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.helper"}),
+            ("malformed_count", {"GIT_CONFIG_COUNT": "synthetic private marker"}),
+            ("unindexed_parameters", {"GIT_CONFIG_PARAMETERS": "SYNTHETIC_PRIVATE_VALUE"}),
+        )
+        for label, overrides in cases:
+            with self.subTest(case=label):
+                env = context_cli_fixture_env()
+                env.update(overrides)
+                proc = subprocess.run([sys.executable, "-B", str(PATH), "context"],
+                                      env=env, capture_output=True, text=True, check=False, timeout=15)
+                output = proc.stdout + proc.stderr
+                self.assertEqual(proc.returncode, 1)
+                self.assertFalse(any(value in output for value in (
+                    "SYNTHETIC_PRIVATE_VALUE", "synthetic private marker", "core.hooksPath",
+                    "protocol.ext.allow", "credential.helper")),
+                    "unsafe context diagnostics must not disclose configuration contents")
+                report = json.loads(proc.stdout)
+                self.assertEqual(report["context_status"], "GIT_CONTEXT_UNSAFE")
+                self.assertEqual(report["git_execution"], "NOT_EXECUTED")
+                self.assertEqual(report["release_readiness"], "NOT_VERIFIED")
+
+    def test_indexed_parser_rejects_case_alias_duplicates_without_reading_values(self):
+        class ValuesUnread(dict):
+            def get(self, key, default=None):
+                if "VALUE_" in key.upper():
+                    raise AssertionError("indexed configuration values must never be read")
+                return super().get(key, default)
+
+        duplicate = ValuesUnread({
+            "GIT_CONFIG_COUNT": "1",
+            "git_config_key_0": "core.hooksPath",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "SYNTHETIC_PRIVATE_VALUE",
+        })
+        result = module.indexed_config_overrides(duplicate)
+        self.assertFalse(result["isolatable"])
 
 class ReleaseTagTests(unittest.TestCase):
     def test_import_origin(self):
         self.assertEqual(pathlib.Path(module.__file__).resolve(), PATH)
 
     def setUp(self):
-        require_fixture_context()
+        self.git_executable_path = fixture_git_executable()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = pathlib.Path(self.tmp.name)
@@ -75,34 +267,51 @@ class ReleaseTagTests(unittest.TestCase):
         self.cmd("commit", "-qm", "Добавлен проверочный репозиторий")
 
     def cmd(self, *args):
-        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+        return subprocess.run([self.git_executable_path, "-C", str(self.repo), *args],
+                              env=module.child_environment(isolate_indexed_config=True),
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def fixture_git(self, repo, *args, **kwargs):
+        kwargs.setdefault("isolate_indexed_config", True)
+        kwargs.setdefault("git_executable_path", self.git_executable_path)
+        return module.git(repo, *args, **kwargs)
+
+    def fixture_create(self, *args, **kwargs):
+        kwargs.setdefault("isolate_indexed_config", True)
+        kwargs.setdefault("git_executable_path", self.git_executable_path)
+        return module.create(*args, **kwargs)
+
+    def fixture_verify(self, *args, **kwargs):
+        kwargs.setdefault("isolate_indexed_config", True)
+        kwargs.setdefault("git_executable_path", self.git_executable_path)
+        return module.verify(*args, **kwargs)
 
     def test_missing_tag_rejected(self):
         with self.assertRaisesRegex(module.TagError, "RELEASE_NOT_TAGGED"):
-            module.verify(self.repo, "0.1.0")
+            self.fixture_verify(self.repo, "0.1.0")
 
     def test_create_and_verify_annotated(self):
-        sha = module.create(self.repo, "0.1.0", "Релиз 0.1.0 — проверена работа приложения")
-        self.assertEqual(sha, module.verify(self.repo, "0.1.0"))
+        sha = self.fixture_create(self.repo, "0.1.0", "Релиз 0.1.0 — проверена работа приложения")
+        self.assertEqual(sha, self.fixture_verify(self.repo, "0.1.0"))
         self.assertEqual(self.cmd("cat-file", "-t", "refs/tags/v0.1.0"), "tag")
-        self.assertEqual(sha, module.create(self.repo, "0.1.0", "Релиз повторно не создаётся"))
+        self.assertEqual(sha, self.fixture_create(self.repo, "0.1.0", "Релиз повторно не создаётся"))
 
     def test_lightweight_tag_rejected(self):
         self.cmd("tag", "v0.1.0")
         with self.assertRaisesRegex(module.TagError, "не аннотирован"):
-            module.verify(self.repo, "0.1.0")
+            self.fixture_verify(self.repo, "0.1.0")
 
     def test_wrong_target_rejected(self):
-        module.create(self.repo, "0.1.0", "Релиз 0.1.0 — первая запись")
+        self.fixture_create(self.repo, "0.1.0", "Релиз 0.1.0 — первая запись")
         (self.repo / "new.txt").write_text("changed", encoding="utf-8")
         self.cmd("add", "new.txt")
         self.cmd("commit", "-qm", "Добавлен дополнительный файл")
         with self.assertRaisesRegex(module.TagError, "не на HEAD"):
-            module.verify(self.repo, "0.1.0")
+            self.fixture_verify(self.repo, "0.1.0")
 
     def test_namespaced_tag(self):
-        sha = module.create(self.repo, "1.0.0", "Релиз навыка — закончена проверка", "microversion-release/")
-        self.assertEqual(module.verify(self.repo, "1.0.0", "microversion-release/"), sha)
+        sha = self.fixture_create(self.repo, "1.0.0", "Релиз навыка — закончена проверка", "microversion-release/")
+        self.assertEqual(self.fixture_verify(self.repo, "1.0.0", "microversion-release/"), sha)
 
     def test_invalid_release_version(self):
         for number in ("0.0.0", "0.0.99", "0.0.100", "0.1.1", "v0.1.0", "../0.1.0"):
@@ -113,14 +322,14 @@ class ReleaseTagTests(unittest.TestCase):
     def test_existing_incorrect_tag_never_overwritten(self):
         self.cmd("tag", "v0.1.0")
         with self.assertRaisesRegex(module.TagError, "не аннотирован"):
-            module.create(self.repo, "0.1.0", "Релиз 0.1.0 — всё готово")
+            self.fixture_create(self.repo, "0.1.0", "Релиз 0.1.0 — всё готово")
         self.assertEqual(self.cmd("cat-file", "-t", "refs/tags/v0.1.0"), "commit")
 
     def test_expected_head_mismatch_refuses_before_tagging(self):
         previous = self.cmd("rev-parse", "HEAD")
         self.cmd("commit", "--allow-empty", "-qm", "Новый коммит")
         with self.assertRaisesRegex(module.TagError, "проверенным коммитом"):
-            module.create(self.repo, "0.1.0", "Релиз — проверка SHA", expected_head=previous)
+            self.fixture_create(self.repo, "0.1.0", "Релиз — проверка SHA", expected_head=previous)
         self.assertEqual(self.cmd("tag", "--list", "v0.1.0"), "")
 
     def test_moved_head_does_not_tag_unverified_commit(self):
@@ -134,7 +343,7 @@ class ReleaseTagTests(unittest.TestCase):
 
         with mock.patch.object(module, "git", side_effect=move_head):
             with self.assertRaisesRegex(module.TagError, "проверенным коммитом"):
-                module.create(self.repo, "0.1.0", "Релиз — проверка гонки")
+                self.fixture_create(self.repo, "0.1.0", "Релиз — проверка гонки")
         self.assertEqual(self.cmd("rev-parse", "refs/tags/v0.1.0^{commit}"), previous)
         self.assertNotEqual(self.cmd("rev-parse", "HEAD"), previous)
 
@@ -142,13 +351,13 @@ class ReleaseTagTests(unittest.TestCase):
         self.cmd("tag", "-a", "inner", "-m", "Внутренний тег")
         self.cmd("tag", "-a", "v0.1.0", "-m", "Внешний тег", "inner")
         with self.assertRaisesRegex(module.TagError, "не на HEAD напрямую"):
-            module.verify(self.repo, "0.1.0")
+            self.fixture_verify(self.repo, "0.1.0")
 
     def test_alias_of_different_annotated_tag_rejected(self):
         self.cmd("tag", "-a", "other", "-m", "Другой тег")
         self.cmd("update-ref", "refs/tags/v0.1.0", self.cmd("rev-parse", "refs/tags/other"))
         with self.assertRaisesRegex(module.TagError, "имя объекта"):
-            module.verify(self.repo, "0.1.0")
+            self.fixture_verify(self.repo, "0.1.0")
 
     def test_inherited_git_dir_and_worktree_cannot_redirect_tag(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -157,10 +366,10 @@ class ReleaseTagTests(unittest.TestCase):
             subprocess.run(["git", "-C", str(other), "-c", "user.name=Test User",
                             "-c", "user.email=example@example.invalid", "commit",
                             "--allow-empty", "-qm", "Other fixture"], check=True)
-            with mock.patch.dict(os.environ, {"GIT_DIR": str(other / ".git"),
+            with mock.patch.object(os, "environ", {"GIT_DIR": str(other / ".git"),
                                               "GIT_WORK_TREE": str(self.repo.resolve())}):
                 with self.assertRaisesRegex(module.TagError, "внешнее окружение"):
-                    module.create(self.repo, "0.1.0", "Релиз — проверка окружения")
+                    self.fixture_create(self.repo, "0.1.0", "Релиз — проверка окружения")
             self.assertEqual(self.cmd("tag", "--list"), "")
             result = subprocess.run(["git", "-C", str(other), "tag", "--list"],
                                     check=True, capture_output=True, text=True)
@@ -170,16 +379,16 @@ class ReleaseTagTests(unittest.TestCase):
         for overrides in ({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.worktree",
                            "GIT_CONFIG_VALUE_0": str(self.repo)},
                           {"GIT_NAMESPACE": "fixture"}, {"GIT_OBJECT_DIRECTORY": "fixture"}):
-            with self.subTest(overrides=tuple(overrides)), mock.patch.dict(os.environ, overrides):
+            with self.subTest(overrides=tuple(overrides)), mock.patch.object(os, 'environ', overrides):
                 with self.assertRaisesRegex(module.TagError, "внешнее окружение"):
-                    module.verify(self.repo, "0.1.0")
+                    self.fixture_verify(self.repo, "0.1.0")
 
     def test_orphan_indexed_config_overrides_refused_before_git(self):
         for key in ("GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_unexpected"):
-            with self.subTest(key=key), mock.patch.dict(os.environ, {key: "synthetic"}):
+            with self.subTest(key=key), mock.patch.object(os, 'environ', {key: "synthetic"}):
                 with mock.patch.object(module.subprocess, "run") as run:
                     with self.assertRaisesRegex(module.TagError, "GIT_CONTEXT_UNSAFE"):
-                        module.create(self.repo, "0.1.0", "Релиз — проверка окружения")
+                        self.fixture_create(self.repo, "0.1.0", "Релиз — проверка окружения")
                     run.assert_not_called()
         self.assertEqual(self.cmd("tag", "--list"), "")
 
@@ -191,11 +400,11 @@ class ReleaseTagTests(unittest.TestCase):
                 ("GIT_TERMINAL_PROMPT", "GIT_TERMINAL_PROMPT"),
                 ("GIT_OPTIONAL_LOCKS", "GIT_OPTIONAL_LOCKS"),
                 ("GIT_PRIVATE_FIXTURE_MARKER", "GIT_CONTEXT_OTHER")):
-            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "synthetic"}), \
+            with self.subTest(name=name), mock.patch.object(os, 'environ', {name: "synthetic"}), \
                     mock.patch.object(module.subprocess, "run") as run:
                 self.assertEqual(module.blocking_context_names(), [diagnostic])
                 with self.assertRaisesRegex(module.TagError, "GIT_CONTEXT_UNSAFE"):
-                    module.create(self.repo, "0.1.0", "Релиз — проверка окружения")
+                    self.fixture_create(self.repo, "0.1.0", "Релиз — проверка окружения")
                 run.assert_not_called()
         self.assertEqual(self.cmd("tag", "--list"), "")
 
@@ -224,8 +433,7 @@ class ReleaseTagTests(unittest.TestCase):
         self.assertEqual(report["context_status"], "GIT_CONTEXT_UNSAFE")
         self.assertEqual(report["git_execution"], "NOT_EXECUTED")
         self.assertEqual(report["release_readiness"], "NOT_VERIFIED")
-        self.assertIn("GIT_CONFIG_KEY_0", report["blocking_names"])
-        self.assertIn("GIT_CONFIG_INDEXED_OTHER", report["blocking_names"])
+        self.assertEqual(report["blocking_names"], ["GIT_CONFIG_COUNT", "GIT_CONFIG_INDEXED_OTHER"])
         self.assertNotIn("GIT_PAGER", report["blocking_names"])
 
     def test_context_cli_without_blockers_does_not_prove_readiness(self):
@@ -239,13 +447,15 @@ class ReleaseTagTests(unittest.TestCase):
         self.assertEqual(report["release_readiness"], "NOT_VERIFIED")
 
     def test_git_child_receives_only_required_environment(self):
-        with mock.patch.dict(os.environ, {"TESSERA_PRIVATE_FIXTURE": "synthetic marker",
-                                          "GIT_COMMITTER_NAME": "Test Identity",
-                                          "GIT_PAGER": "synthetic marker",
-                                          "XDG_CONFIG_HOME": "synthetic config root"}):
+        synthetic = context_cli_fixture_env()
+        synthetic.update({"TESSERA_PRIVATE_FIXTURE": "synthetic marker",
+                          "GIT_COMMITTER_NAME": "Test Identity",
+                          "GIT_PAGER": "synthetic marker",
+                          "XDG_CONFIG_HOME": "synthetic config root"})
+        with mock.patch.object(os, "environ", synthetic):
             with mock.patch.object(module.subprocess, "run") as run:
                 run.return_value = subprocess.CompletedProcess([], 0, "", "")
-                module.git(self.repo, "rev-parse", "HEAD")
+                self.fixture_git(self.repo, "rev-parse", "HEAD")
                 env = run.call_args.kwargs["env"]
                 self.assertNotIn("TESSERA_PRIVATE_FIXTURE", env)
                 self.assertNotIn("GIT_PAGER", env)
@@ -259,13 +469,15 @@ class ReleaseTagTests(unittest.TestCase):
 
 
     def test_git_lookup_ignores_empty_and_relative_path(self):
-        with self.assertRaisesRegex(module.TagError, "GIT_EXECUTABLE_NOT_FOUND"):
-            module.git_executable({"PATH": os.pathsep.join(("", ".", "relative"))})
+        with self.assertRaisesRegex(module.TagError, "GIT_EXECUTABLE_NOT_ABSOLUTE"):
+            module.git_executable("relative\\git.exe")
+        with self.assertRaisesRegex(module.TagError, "GIT_EXECUTABLE_REQUIRED"):
+            module.git_executable(None)
 
     def test_git_invocation_uses_absolute_executable_and_timeout(self):
         with mock.patch.object(module.subprocess, "run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, "", "")
-            module.git(self.repo, "rev-parse", "HEAD")
+            self.fixture_git(self.repo, "rev-parse", "HEAD")
             argv = run.call_args.args[0]
             kwargs = run.call_args.kwargs
             self.assertTrue(pathlib.Path(argv[0]).is_absolute())
@@ -277,26 +489,26 @@ class ReleaseTagTests(unittest.TestCase):
         with mock.patch.object(module.subprocess, "run", side_effect=subprocess.TimeoutExpired(
                 ["git"], 60, output=b"synthetic private stdout", stderr=b"synthetic private stderr")):
             with self.assertRaisesRegex(module.TagError, "GIT_TIMEOUT") as caught:
-                module.git(self.repo, "rev-parse", "HEAD")
+                self.fixture_git(self.repo, "rev-parse", "HEAD")
             self.assertNotIn("synthetic private", str(caught.exception))
 
     def test_git_failure_does_not_expose_diagnostics(self):
         with mock.patch.object(module.subprocess, "run", return_value=subprocess.CompletedProcess(
                 [], 1, "synthetic private stdout", "synthetic private stderr")):
             with self.assertRaisesRegex(module.TagError, "GIT_EXECUTION_FAILED") as caught:
-                module.git(self.repo, "rev-parse", "HEAD")
+                self.fixture_git(self.repo, "rev-parse", "HEAD")
             self.assertNotIn("synthetic private", str(caught.exception))
 
     def test_git_output_limit_applies_even_if_failure_allowed(self):
         with mock.patch.object(module, "MAX_GIT_OUTPUT", 10), mock.patch.object(
                 module.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "123456", "12345")):
             with self.assertRaisesRegex(module.TagError, "GIT_OUTPUT_LIMIT"):
-                module.git(self.repo, "rev-parse", "HEAD", check=False)
+                self.fixture_git(self.repo, "rev-parse", "HEAD", check=False)
 
     def test_git_unavailable_fails_closed(self):
         with mock.patch.object(module, "git_executable", side_effect=OSError("synthetic private path")):
             with self.assertRaisesRegex(module.TagError, "GIT_EXECUTION_FAILED") as caught:
-                module.git(self.repo, "rev-parse", "HEAD")
+                self.fixture_git(self.repo, "rev-parse", "HEAD")
             self.assertNotIn("synthetic private", str(caught.exception))
 
 

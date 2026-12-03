@@ -406,7 +406,7 @@ class PlanTests(unittest.TestCase):
 
 class GitFixtureTests(unittest.TestCase):
     def test_unsafe_git_context_refused(self):
-        with patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1"}):
+        with patch.object(os, "environ", {"GIT_CONFIG_COUNT": "1"}):
             with self.assertRaisesRegex(RuntimeError, "FIXTURE_GIT_CONTEXT_UNSAFE"):
                 fixture_env()
 

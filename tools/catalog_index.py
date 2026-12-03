@@ -90,10 +90,12 @@ def check_source(root):
     require(sorted(actual) == [r["id"] for r in rows], "CATALOG_SKILL_SET")
     for row in rows:
         folder = root / row["path"]
-        require((folder / "VERSION").is_file() and not (folder / "VERSION").is_symlink()
-                and (folder / "VERSION").read_text(encoding="utf-8").strip() == row["version"]
+        version_file = folder / "VERSION"
+        require(version_file.is_file() and not version_file.is_symlink()
                 and (folder / "SKILL.md").is_file() and not (folder / "SKILL.md").is_symlink(),
                 "CATALOG_SOURCE_VERSION")
+        source_version = version(version_file.read_text(encoding="utf-8").strip())
+        require(source_version >= version(row["version"]), "CATALOG_SOURCE_VERSION")
     return rows
 
 

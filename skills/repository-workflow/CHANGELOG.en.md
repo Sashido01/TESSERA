@@ -2,6 +2,12 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.4 — Avoid mutating process environment in tests
+
+- Added a portable bilingual GitHub procedure for AI agents: connector or official `gh`, separate authentication checks, exact SHAs, least authority, safer Actions, and distinct reporting for local commit, push, PR, CI, merge and release.
+
+The unsafe Git-context refusal test temporarily replaces the `os.environ` mapping and does not clear/restore the process environment with `patch.dict`. Worktree Inventory production code is unchanged. Windows suite: 41 tests, 1 skipped; Git initialization after the test passed in the original context.
+
 ## 0.0.3 — Reconcile worktree captures before debt closure
 
 - Optional read-only Worktree Inventory: two binary captures, bounded parse, ref and SHA format, branch/head/detached counts, distinct file identities. STALE on mismatch, never authorizes deletion, authenticity/current occupancy NOT_VERIFIED.

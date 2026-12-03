@@ -22,7 +22,7 @@ def encoded(obj):
 
 
 class CatalogIndexTests(unittest.TestCase):
-    def test_exact_repository_source(self):
+    def test_repository_source_not_older_than_published_pins(self):
         rows = c.check_source(ROOT)
         self.assertGreaterEqual(len(rows), 1)
 
@@ -53,7 +53,9 @@ class CatalogIndexTests(unittest.TestCase):
             (root / "skills/alpha/SKILL.md").write_text("fixture")
             version = root / "skills/alpha/VERSION"
             version.write_text("0.0.2")
-            with self.assertRaisesRegex(c.CatalogError, "SOURCE_VERSION"):
+            self.assertEqual(c.check_source(root), index()["skills"])
+            version.write_text("0.0.0")
+            with self.assertRaisesRegex(c.CatalogError, "CATALOG_SOURCE_VERSION"):
                 c.check_source(root)
             version.write_text("0.0.1")
             self.assertEqual(c.check_source(root), index()["skills"])

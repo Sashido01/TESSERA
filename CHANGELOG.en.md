@@ -4,6 +4,18 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.115 — Isolate local tag operations from Codex Git context
+
+- PC03 integration is prepared: the executor only stages one file into quarantine or restores it; fixture coverage includes SHA/size metric comparisons. Actual project use, native CI for these additions and physical space reclamation are not verified.
+- Added a bilingual portable GitHub procedure for AI agents using the native connector or official `gh`, with exact-SHA and explicit write-authority checks.
+
+- `release_tag.py context` recognizes only well-formed indexed credential/network settings, reports categories, and never reads values. Other, incomplete, and ambiguous settings remain blocked before Git.
+- Local tag creation and verification use an allowlisted child Git environment; indexed settings are not forwarded and the parent environment is unchanged. An annotated disposable fixture tag was created and verified in the original Codex context; adapter/context tests pass 12/12. The first full Windows run in the inherited context finished FAIL (926 tests: 120 errors, 3 failures, 8 skipped), and the full skill suite finished FAIL (85 tests: 26 errors), because Git fixtures correctly refused the unsafe inherited context.
+- CATALOG.json now matches the prepared skill versions 0.0.8/0.0.7/0.0.4/0.0.4. These are target refs for independent publication after commit acceptance; they are not installable until the exact tags are created. The historical snapshot and pins in AGENT_PILOT remain unchanged.
+- Fixed successful local tag CLI output on legacy Windows consoles, where Cyrillic previously caused `UnicodeEncodeError` after tag creation; an isolated regression uses `cp1252:strict` and checks the PASS status.
+- The pilot test verifies documented tags, commits and trees against its named historical catalog snapshot `v0.0.110`; old evidence is not treated as the current pin.
+- Git-context tests no longer mutate process environment through `patch.dict`; synthetic settings use a temporary mapping replacement. Production `GIT_CONTEXT_UNSAFE` guards remain unchanged. On Windows, all 926 catalog tests passed (8 skipped) in a child test process with `GIT_*` removed only from that child's environment; four skill suites passed 255 tests (4 skipped), and focused modules passed 75/75. A separate inherited-context regression preserved the parent `GIT_*` names and a subsequent `git init` passed. Direct Git operations in the original unsafe Codex context remain blocked. Exact-head CI and wrapper provenance remain NOT_VERIFIED.
+
 ## 0.0.114 — Simplify rules and bound the work queue
 
 - Concise standing instructions; the full former contract moves to AGENT_GATES without dropping safety gates. Added Algorithm First protocol and short continuation command.

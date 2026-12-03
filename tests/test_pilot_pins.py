@@ -1,7 +1,9 @@
 """Keep the executable four-skill pilot consistent with reviewed published pins."""
 import json
+import os
 import pathlib
 import re
+import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -26,16 +28,28 @@ class PilotPinsTests(unittest.TestCase):
             self.assertTrue(pin.startswith("refs/tags/" + skill + "/v"))
         return mapping
 
-    def test_current_pins_match_catalog_and_skill_versions(self):
-        catalog = json.loads((ROOT / "CATALOG.json").read_text(encoding="utf-8"))
-        expected = {row["id"]: row["ref"] for row in catalog["skills"]}
+    def git(self, *args):
+        env = {key: value for key, value in os.environ.items()
+               if not (key.upper().startswith("GIT_") and key.upper() != "GIT_PAGER")}
+        result = subprocess.run(["git", "-C", str(ROOT), *args], env=env,
+                                capture_output=True, text=True, check=True, timeout=15)
+        return result.stdout.strip()
+
+    def test_documented_pins_match_the_verified_catalog_snapshot(self):
+        match = re.search(r"Verified catalog snapshot: `([^`]+)`", self.read("AGENT_PILOT.en.md"))
+        self.assertIsNotNone(match)
+        snapshot = match.group(1)
+        catalog = json.loads(self.git("show", f"{snapshot}:CATALOG.json"))
+        expected = {row["id"]: (row["ref"], row["version"]) for row in catalog["skills"]}
         self.assertEqual(set(expected), SKILLS)
-        for row in catalog["skills"]:
-            self.assertEqual((ROOT / row["path"] / "VERSION").read_text(encoding="utf-8").strip(),
-                             row["version"])
         for name in ("AGENT_PILOT.md", "AGENT_PILOT.en.md"):
-            self.assertEqual({skill: row[0] for skill, row in self.mapping(self.read(name)).items()},
-                             expected)
+            for skill, (pin, commit, tree) in self.mapping(self.read(name)).items():
+                self.assertEqual((pin, pin.rsplit("/v", 1)[1]), expected[skill])
+                self.assertEqual(self.git("cat-file", "-t", pin), "tag")
+                self.assertEqual(self.git("rev-parse", pin + "^{commit}"), commit)
+                self.assertEqual(self.git("rev-parse", commit + ":skills/" + skill), tree)
+                self.assertEqual(self.git("show", commit + ":skills/" + skill + "/VERSION"),
+                                 expected[skill][1])
 
     def test_remote_install_requires_separate_home(self):
         for name in ("AGENT_PILOT.md", "AGENT_PILOT.en.md"):

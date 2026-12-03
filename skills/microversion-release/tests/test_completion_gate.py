@@ -15,6 +15,15 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 
+def synthetic_environment(**overrides):
+    keys = ('PATH', 'SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP',
+            'TMPDIR', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'LANG',
+            'LC_ALL', 'LC_CTYPE', 'TZ')
+    result = {key: os.environ[key] for key in keys if key in os.environ}
+    result.update(overrides)
+    return result
+
+
 class CompletionGateTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -32,7 +41,7 @@ class CompletionGateTests(unittest.TestCase):
                  'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA',
                  'HOMEDRIVE', 'HOMEPATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ') if k in os.environ}
         clean.update(HOME=str(self.home), USERPROFILE=str(self.home))
-        env_patch = mock.patch.dict(os.environ, clean, clear=True)
+        env_patch = mock.patch.object(os, 'environ', clean)
         env_patch.start()
         self.addCleanup(env_patch.stop)
         self.git('init', '-q', '-b', 'main')
@@ -172,13 +181,13 @@ class CompletionGateTests(unittest.TestCase):
         self.assertEqual(self.check()['reason'], 'GATE_NONLINEAR_OR_BASELINE_MISMATCH')
 
     def test_inherited_context_refused_before_git(self):
-        with mock.patch.dict(os.environ, {'GIT_CONFIG_KEY_0': 'fixture'}), \
+        with mock.patch.object(os, 'environ', {'GIT_CONFIG_KEY_0': 'fixture'}), \
                 mock.patch.object(gate.subprocess, 'run') as command:
             self.assertEqual(self.check()['reason'], 'GATE_GIT_CONTEXT_UNSAFE')
             command.assert_not_called()
 
     def test_preserve_xdg_config_location_without_git_invocation(self):
-        with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': 'synthetic config root'}), \
+        with mock.patch.object(os, 'environ', synthetic_environment(XDG_CONFIG_HOME='synthetic config root')), \
                 mock.patch.object(gate.subprocess, 'run') as command:
             inspector = gate.Inspector(self.repo)
             self.assertEqual(inspector.env['XDG_CONFIG_HOME'], 'synthetic config root')
@@ -213,9 +222,10 @@ class CompletionGateTests(unittest.TestCase):
 
     def test_cli_exit_codes(self):
         args = [sys.executable, '-B', str(SOURCE), 'check', '--repo', str(self.repo), '--baseline', self.base]
-        self.assertEqual(subprocess.run(args, capture_output=True, timeout=35).returncode, 0)
+        env = synthetic_environment()
+        self.assertEqual(subprocess.run(args, capture_output=True, timeout=35, env=env).returncode, 0)
         (self.repo / 'dirty.txt').touch()
-        self.assertEqual(subprocess.run(args, capture_output=True, timeout=35).returncode, 1)
+        self.assertEqual(subprocess.run(args, capture_output=True, timeout=35, env=env).returncode, 1)
 
 
 if __name__ == '__main__':

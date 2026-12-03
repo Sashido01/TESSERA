@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from core import release_remote, release_report
+from core import release_inspect, release_remote, release_report
 
 
 class RemoteReleaseTests(unittest.TestCase):
@@ -184,9 +184,19 @@ class RemoteReleaseTests(unittest.TestCase):
                 self.assertIn("REMOTE_QUERY_FAILED", report["problems"])
 
     def test_remote_environment_fixed_and_no_raw_credentials(self):
-        with patch.dict(os.environ, {"TESSERA_PRIVATE_MARKER": "synthetic",
-                                     "GIT_SSH_COMMAND": "synthetic",
-                                     "GH_TOKEN": "synthetic", "SSH_AUTH_SOCK": "synthetic"}):
+        synthetic = {"TESSERA_PRIVATE_MARKER": "synthetic",
+                     "GIT_SSH_COMMAND": "synthetic", "GH_TOKEN": "synthetic",
+                     "SSH_AUTH_SOCK": "synthetic"}
+        real_getenv = os.getenv
+
+        def fixture_getenv(key, default=None):
+            if key in synthetic:
+                return synthetic[key]
+            return real_getenv(key, default)
+
+        # Model a clean child context without clearing/restoring the host environment.
+        with patch.object(release_inspect, "blocking_context_names", return_value=[]), \
+                patch.object(os, "getenv", side_effect=fixture_getenv):
             with patch.object(release_remote.subprocess, "run") as run:
                 release_remote.query_remote(self.repo, "origin", "refs/tags/v0.0.9", 15)
                 args, kwargs = run.call_args
