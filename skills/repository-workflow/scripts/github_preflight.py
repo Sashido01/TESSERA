@@ -32,6 +32,49 @@ COLLECTIONS = {
 }
 
 
+# Explicit adapter contract: a trusted script with Mode and CommandArgs.
+# Constant PowerShell code; all variable data is passed as JSON on stdin.
+POWERSHELL_DRIVER = r'''
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+try {
+    $req = ConvertFrom-Json -AsHashtable -InputObject ([Console]::In.ReadToEnd())
+    if ($req.mode -notin @('Git','Gh')) { throw 'HELPER_MODE_INVALID' }
+    $helper = [string]$req.helper
+    $command = Get-Command -Name $helper -CommandType ExternalScript -ErrorAction Stop
+    if (-not $command.Parameters.ContainsKey('Mode') -or -not $command.Parameters.ContainsKey('CommandArgs')) {
+        throw 'HELPER_INTERFACE_INVALID'
+    }
+    $bound = @{Mode=[string]$req.mode; CommandArgs=[string[]]@($req.argv)}
+    $global:LASTEXITCODE = $null
+    # Capture streams by record type, not by stripping arbitrary text lines.
+    $records = @(& $helper @bound 3>&1 4>&1 5>&1 6>&1)
+    $invoked = $?
+    $code = $LASTEXITCODE
+    if ($null -eq $code -or (-not $invoked -and $code -eq 0)) { throw 'HELPER_EXIT_UNKNOWN' }
+    $diagnosticCount = 0
+    foreach ($record in $records) {
+        if ($record -is [System.Management.Automation.InformationRecord] -or
+            $record -is [System.Management.Automation.WarningRecord] -or
+            $record -is [System.Management.Automation.VerboseRecord] -or
+            $record -is [System.Management.Automation.DebugRecord]) {
+            $diagnosticCount++
+        } elseif ($record -is [string]) {
+            [Console]::Out.WriteLine([string]$record)
+        } else { throw 'HELPER_OUTPUT_TYPE_INVALID' }
+    }
+    if ($diagnosticCount -gt 0) {
+        [Console]::Error.WriteLine('HELPER_DIAGNOSTIC_RECORDS=' + $diagnosticCount)
+    }
+    exit ([int]$code)
+} catch {
+    [Console]::Error.WriteLine('HELPER_BINDING_OR_OUTPUT_FAILED')
+    exit 125
+}
+'''
+
+
 @dataclass(frozen=True)
 class Result:
     code: int | None
@@ -78,19 +121,21 @@ class Runner:
         except (OSError, ValueError, RuntimeError):
             return Result(None, reason="TOOL_PATH_INVALID", attempts=0)
         command = [executable, *args]
+        stdin_options = {"stdin": subprocess.DEVNULL}
         if via_helper:
             helper = trusted_helper(self.network_helper, self.root)
             if helper is None:
                 return Result(None, reason="NETWORK_HELPER_INVALID", attempts=0)
-            # Invoke -File, not -Command. Keep the complete endpoint as one argv
-            # element and use positional Git/Gh modes; no script interpolation.
-            command = [executable, "-NoProfile", "-File", str(helper),
-                       "Git" if tool == "git" else "Gh", *args]
+            # Named array binding is required: -File positional arguments cannot
+            # reliably bind a PowerShell array. No input is interpolated into code.
+            command = [executable, "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_DRIVER]
+            stdin_options = {"input": json.dumps({"helper": str(helper),
+                "mode": "Git" if tool == "git" else "Gh", "argv": args},
+                ensure_ascii=True).encode("utf-8")}
         for attempt in range(1, (2 if retry else 1) + 1):
             try:
                 p = self.execute(command, cwd=self.root, env=self.env,
-                                 stdin=subprocess.DEVNULL, capture_output=True,
-                                 timeout=20, shell=False)
+                                 capture_output=True, timeout=20, shell=False, **stdin_options)
                 if p.returncode == 0:
                     if len(p.stdout) > 1024 * 1024:
                         return Result(0, reason="OUTPUT_LIMIT", attempts=attempt)
@@ -194,6 +239,8 @@ def git_probe(runner, repo, branch, expected_name, expected_email):
     after = runner.call("git", ["remote", "get-url", "--all", "origin"])
     expected = re.fullmatch(r"([0-9a-f]{40})\t" + re.escape(ref) + r"\r?\n?", live.out) if live.ok else None
     observed = expected[1] if expected and valid_oid(expected[1]) else None
+    if live.ok and observed is None:
+        live = Result(live.code, reason="REMOTE_REF_OUTPUT_INVALID", attempts=live.attempts)
     h = head.out.strip() if head.ok and valid_oid(head.out.strip()) else None
     l = local.out.strip() if local.ok and valid_oid(local.out.strip()) else None
     if not after.ok or after.out != remote.out:
@@ -213,10 +260,14 @@ def gh_probe(runner, repo, branch):
     verified = isinstance(value, dict) and isinstance(value.get("full_name"), str) and value["full_name"].casefold() == repo.casefold()
     default_branch = value.get("default_branch") if verified else None
     verified = verified and isinstance(default_branch, str) and valid_branch(default_branch)
+    if p.ok and not verified:
+        p = Result(p.code, reason="REPOSITORY_OUTPUT_INVALID", attempts=p.attempts)
     ref = api(runner, f"repos/{repo}/git/ref/heads/{branch}", "{ref, sha: .object.sha, type: .object.type}") if verified else None
     obj = parse_json(ref) if ref else None
     sha = obj.get("sha") if isinstance(obj, dict) and obj.get("ref") == f"refs/heads/{branch}" and obj.get("type") == "commit" else None
     sha = sha if valid_oid(sha) else None
+    if ref and ref.ok and sha is None:
+        ref = Result(ref.code, reason="REF_OUTPUT_INVALID", attempts=ref.attempts)
     return {"status": "PASS" if auth.ok and verified and sha else "BLOCKED", "auth": auth.public(),
             "rest": p.public(), "ref_probe": ref.public() if ref else None,
             "repository_verified": bool(verified), "remote_sha": sha,
@@ -248,6 +299,8 @@ def inventory(runner, repo, max_pages):
             p = api(runner, f"repos/{repo}/{route}?{query}per_page=100&page={page}", projection)
             value = parse_json(p)
             if not isinstance(value, list) or len(value) > 100 or any(not valid_row(name, row) for row in value):
+                if p.ok:
+                    p = Result(p.code, reason="PAGE_OUTPUT_INVALID", attempts=p.attempts)
                 collections[name] = {**blocked("PAGE_FAILED_OR_INVALID"), "pages_complete": page - 1,
                                      "observed_count": len(rows), "last_request": p.public()}
                 break

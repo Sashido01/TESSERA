@@ -232,6 +232,18 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(data['status'], 'PARTIAL')
         self.assertFalse(data['inventory_branch_agrees'])
 
+    def test_mixed_git_output_is_refused_not_filtered(self):
+        self.r.git(['ls-remote','--exit-code','--refs','origin','refs/heads/main'], 'route: proxy\n'+SHA+'\trefs/heads/main\n')
+        result = self.git()
+        self.assertIsNone(result['remote_sha'])
+        self.assertEqual(result['remote_probe']['reason'], 'REMOTE_REF_OUTPUT_INVALID')
+
+    def test_mixed_rest_output_is_refused_not_filtered(self):
+        self.r.set('gh', ['api','--hostname','github.com','--method','GET',f'repos/{REPO}','--jq','{full_name, default_branch}'], gp.Result(0, 'route: proxy\n'+json.dumps({'full_name':REPO,'default_branch':BRANCH})))
+        result = gp.gh_probe(self.r, REPO, BRANCH)
+        self.assertFalse(result['repository_verified'])
+        self.assertEqual(result['rest']['reason'], 'REPOSITORY_OUTPUT_INVALID')
+
     def test_validation(self):
         for bad in ['-x/main','example/..','example/x?foo','example/x&foo','https://github.com/example/sample']:
             self.assertFalse(gp.valid_repo(bad), bad)
@@ -293,11 +305,13 @@ class RunnerTests(unittest.TestCase):
             url = 'repos/example/sample/issues?state=open&per_page=100&page=1'
             gp.api(self.runner, url, 'map({number})')
             args, kwargs = self.execute.call_args
-            self.assertEqual(args[0][1:5], ['-NoProfile', '-File', str(helper.resolve()), 'Gh'])
-            self.assertIn(url, args[0])
+            self.assertEqual(args[0][1:5], ['-NoProfile', '-NonInteractive', '-Command', gp.POWERSHELL_DRIVER])
+            self.assertNotIn(url, args[0])
+            self.assertEqual(json.loads(kwargs['input']), {'helper':str(helper.resolve()), 'mode':'Gh', 'argv':['api','--hostname','github.com','--method','GET',url,'--jq','map({number})']})
             self.assertFalse(kwargs['shell'])
+            self.assertNotIn('stdin', kwargs)
             self.runner.call('git', ['ls-remote', '--exit-code', '--refs', 'origin', 'refs/heads/main'], retry=True)
-            self.assertEqual(self.execute.call_args.args[0][1:5], ['-NoProfile', '-File', str(helper.resolve()), 'Git'])
+            self.assertEqual(json.loads(self.execute.call_args.kwargs['input'])['mode'], 'Git')
             self.runner.call('git', ['var', 'GIT_AUTHOR_IDENT'])
             self.assertEqual(self.execute.call_args.args[0][1:], ['var', 'GIT_AUTHOR_IDENT'])
 
@@ -322,7 +336,7 @@ class RunnerTests(unittest.TestCase):
             self.execute.return_value = subprocess.CompletedProcess([], 1, b'', b'connection reset')
             result = self.runner.call('gh', ['api'], retry=True)
             self.assertEqual(result.attempts, 2)
-            self.assertTrue(all(call.args[0][1:5] == ['-NoProfile', '-File', str(helper.resolve()), 'Gh'] for call in self.execute.call_args_list))
+            self.assertTrue(all(call.args[0][1:5] == ['-NoProfile', '-NonInteractive', '-Command', gp.POWERSHELL_DRIVER] and json.loads(call.kwargs['input'])['mode']=='Gh' for call in self.execute.call_args_list))
 
     def test_debug_context_refused_without_removal(self):
         self.runner.env['GIT_TRACE_CURL'] = 'configured-private-path'
@@ -340,6 +354,45 @@ class RunnerTests(unittest.TestCase):
         for raw, reason in [(b'x' * (1024*1024+1), 'OUTPUT_LIMIT'), (b'\xff', 'INVALID_UTF8')]:
             self.execute.return_value = subprocess.CompletedProcess([], 0, raw, b'')
             self.assertEqual(self.runner.call('gh', ['api']).reason, reason)
+
+
+@unittest.skipUnless(shutil.which('pwsh.exe' if os.name=='nt' else 'pwsh'), 'PowerShell unavailable')
+class NativePowerShellTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / 'checkout'
+        self.root.mkdir()
+        self.helper = Path(self.tmp.name) / 'network fixture.ps1'
+        self.runner = gp.Runner(self.root, network_helper=self.helper)
+
+    def test_named_binding_separates_information_stream(self):
+        self.helper.write_text("""[CmdletBinding()]param([string]$Mode='Diagnose',[string[]]$CommandArgs)
+Write-Host 'private diagnostic banner'
+Write-Warning 'private warning'
+Write-Output (ConvertTo-Json -InputObject @{mode=$Mode; argv=@($CommandArgs)} -Compress)
+exit 0
+""", encoding='utf-8')
+        argv=['api','--method','GET','repos/example/sample/issues?state=open&per_page=100&page=2','--jq','map({name: .name, quote: "a b"})']
+        result=self.runner.call('gh',argv)
+        self.assertTrue(result.ok, result.public())
+        self.assertEqual(json.loads(result.out), {'mode':'Gh','argv':argv})
+        self.assertNotIn('private',result.out)
+
+    def test_exit_and_success_stream_pollution_not_hidden(self):
+        self.helper.write_text("""param([string]$Mode,[string[]]$CommandArgs)
+Write-Host 'diagnostic'
+Write-Output 'unexpected success-stream line'
+Write-Output '{}'
+exit 7
+""",encoding='utf-8')
+        result=self.runner.call('gh',['api'])
+        self.assertEqual(result.code,7)
+        self.assertFalse(result.ok)
+        self.helper.write_text(self.helper.read_text(encoding='utf-8').replace('exit 7','exit 0'),encoding='utf-8')
+        result=self.runner.call('gh',['api'])
+        self.assertTrue(result.ok)
+        self.assertIsNone(gp.parse_json(result))
 
 
 class NativeGitTests(unittest.TestCase):

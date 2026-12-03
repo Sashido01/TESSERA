@@ -7,7 +7,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 ## 0.0.116 — Add GitHub access preflight
 
 - Repository Workflow 0.0.5: read-only `github_preflight.py` checks the selected HTTPS remote, effective Git identity, live Git and REST SHA, and tracking-ref freshness; bounded REST inventory with pagination and explicit refusal of incomplete results. Uses only native Git/gh, shell-free arguments and existing network configuration and optional trusted PowerShell Git/Gh helper; performs no writes or permission changes.
-- 36 new tests passed in a separate Linux fixture, including actual Git identity verification. Live execution from the fixture returned PARTIAL (Git DNS error, gh absent); Windows/Codex, full catalog, CI and closure of #81 are not verified. Published pins remain unchanged until acceptance.
+- Fixed PowerShell array binding and separated typed diagnostic records from machine output; mixed success-stream text is rejected. Linux: 38 of 40 focused tests passed, two PowerShell tests skipped; all 40 checked in the owner Windows terminal, including real PowerShell fixtures. Git and REST SHAs were checked through the selected helper; bounded inventory explicitly reports incompleteness. Actual Codex acceptance, CI and #81 closure remain separate checks. Published pins remain unchanged until acceptance.
 
 ## 0.0.115 — Isolate local tag operations from Codex Git context
 

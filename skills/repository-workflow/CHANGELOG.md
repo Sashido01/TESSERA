@@ -5,7 +5,7 @@
 ## 0.0.5 — Проверять GitHub и Git-контекст перед операциями
 
 - Добавлен опциональный read-only помощник GitHub: точный HTTPS origin, проверка ожидаемых author/committer, два независимых сетевых наблюдения SHA, актуальность tracking ref, REST вместо зависимости от GraphQL, опциональный PowerShell Git/Gh adapter, ограниченная пагинация и безопасные JSON-статусы. Нет автоматических fetch/push/merge, изменений конфигурации, выбора обходного маршрута или полномочий на запись.
-- 36 новых тестов PASS в отдельном Linux-стенде; положительный live GitHub/gh и Windows/Codex остаются NOT_VERIFIED. См. [GITHUB_AGENT](references/GITHUB_AGENT.md).
+- Исправлена привязка `Mode`/`CommandArgs`, диагностика отделяется по типам записей PowerShell. 38/40 тестов прошли в Linux (два PowerShell пропущены); 40/40 в терминале владельца Windows и подтверждена сверка SHA через выбранный helper. Реальный Codex и CI остаются отдельной приёмкой. См. [GITHUB_AGENT](references/GITHUB_AGENT.md).
 
 ## 0.0.4 — Не изменять процессное окружение в тестах
 
