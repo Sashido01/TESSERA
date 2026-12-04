@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.117 — Updated prerelease acceptance
+
+- Refreshed verified pins and README catalog from v0.0.116; added a check that README matches the published pilot. Preserved historical client trial evidence.
+- Recorded GitHub-first development and mandatory safe synchronization before narrow local trials.
+- Reviewed 20 HIGH occurrences from exact 0.0.116 CI; two YR4 matches remain unidentified. Raw policy FAIL retained, G09 and #81 open. New CI pending.
+
 ## 0.0.116 — Add GitHub access preflight
 
 - Repository Workflow 0.0.5: read-only `github_preflight.py` checks the selected HTTPS remote, effective Git identity, live Git and REST SHA, and tracking-ref freshness; bounded REST inventory with pagination and explicit refusal of incomplete results. Uses only native Git/gh, shell-free arguments and existing network configuration and optional trusted PowerShell Git/Gh helper; performs no writes or permission changes.

@@ -26,3 +26,20 @@
 ## Координаты всех сообщённых HIGH/CRITICAL occurrences — кандидат
 
 Закреплённая модель [Finding 2.13.7](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/models.py) сериализует occurrences как список с file/start_line/end_line; пустой внутренний список получает первичное место. Первичный finding может группировать несколько occurrences. Новый ограниченный вывод high_occurrence_locations использует только допустимый путь из фактической component inventory и проверенные числовые координаты, severity и rule; без snippets, raw URLs, fingerprints, сообщений, provenance или иных metadata. Отдельно считаются группы без списка, сообщённые occurrences, unresolved и omitted; лимит 1000 строк, при достижении оставшиеся считаются omitted. Это не доказательство полноты внутренней дедупликации, не автоматический triage и не изменение findings/score/suppression. Два новых regression methods, живой CI обязателен. Использовать для G09: проверить каждый сообщённый HIGH/CRITICAL occurrence и сопоставить с точным Git snapshot, не принимать вывод о безопасности по одному primary location.
+
+## 04.12.2026 — сверка G09, v0.0.116
+
+Точный commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, [main CI 47313244713](https://github.com/Sashido01/TESSERA/actions/runs/47313244713), catalog job 144973678232. SkillSpector 2.13.7, direct coverage 26/26, 35/35, 24/24, 30/30 файлов, 100%; integrated execution PASS; raw policy FAIL всех четырёх. 20 HIGH (6+1+11+2), 0 CRITICAL findings; агрегированный severity CRITICAL не равен отдельной CRITICAL находке. Ничего не подавлено. Все 20 сообщённых координат, включая повторные occurrences, сверены с точным commit.
+
+| Навык / правило | Координаты (число) | Оценка конкретного совпадения |
+| --- | --- | --- |
+| Microversion / AR3 | references/INTEGRATION.en.md:57; scripts/completion_gate.py:218 (2) | Запрет обхода политики, а не разрешение обхода; внешний Stop marker требует доверенной настройки. |
+| Microversion / E2 | scripts/completion_gate.py:65; scripts/release_tag.py:131 (2) | Перебор имён для отказа/классификации; COUNT и KEY читаются отдельно, VALUE не читается. Происхождение wrapper и политика открыты. |
+| Microversion / YR4 | references/INTEGRATION.en.md:57; scripts/completion_gate.py:34 (2) | UNRESOLVED: общий ID YARA охватывает несколько сигнатур; конкретная не установлена. Воспроизвести на закреплённом scanner. |
+| Audit / E2 | tests/test_git_inspector.py:24 (1) | Проверка имён и отказ до disposable fixture. |
+| Cleanup / AR3 | references/CLEANUP_PLAN.en.md:23 (1) | Запрет обхода и ограничение области, не разрешение действий. |
+| Cleanup / E2 | tests/test_cleanup_plan.py:33 (1) | Проверка имён перед fixture. |
+| Cleanup / PE3 | scripts/inventory.py:21 ×2, :86; tests/test_inventory.py:50, :55 ×3, :56 ×2 (9) | Константы защищённых имён и синтетические имена fixture; category сравнивает имена; тест запрещает open/Path.open/os.open. Совпадения не доказывают чтение секретов; metadata traversal и гонки отдельно. |
+| Workflow / E2 | tests/test_github_preflight.py:402; tests/test_worktree_inventory.py:30 (2) | Проверки имён с отказом до disposable fixtures; реальный транспорт Git и полномочия отдельно. |
+
+Итого AR3=3, E2=6, PE3=9, YR4=2. Для 18 совпадений установлена предметная причина; это не автоматическое исключение, снижение тяжести или закрытие риска. Две YR4 требуют точной идентификации сигнатуры. G09 PARTIAL; отдельно проверить YR4, применимость advisory, TOCTOU и ресурсные ограничения. Клиентский gate #81 OPEN.
