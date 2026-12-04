@@ -4,6 +4,8 @@
 
 TESSERA is a public library of portable Agent Skills, not a consuming application. Canonical repository: `Sashido01/TESSERA`.
 
+**GitHub-first for TESSERA:** primary development, PRs, checks and release operations use GitHub. Local Codex is reserved for necessary native tests or operations unavailable remotely. Before local work, fetch refs, inspect cleanliness, branch, worktrees and unique changes, then synchronize safely without losing data. Publish local changes promptly through protected PRs and CI. Lack of local access must not block independent GitHub-only work. This is TESSERA's development policy, not a portability restriction on its skills.
+
 ## Every stage
 1. Reconcile Git, current version, unfinished checks, [roadmap](docs/ROADMAP.en.md), [debt](docs/TECHNICAL_DEBT.en.md), and applicable skills. Do not repeat a full audit without changed inputs. Select one verifiable goal.
 2. **Algorithm First:** prefer native tools, existing scripts and verifiable algorithms; use AI for semantic decisions, diagnosis and design. Check existing mechanisms before introducing new ones.

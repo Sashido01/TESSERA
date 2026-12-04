@@ -26,3 +26,20 @@ The pinned upstream CLI exits 1 if the risk score exceeds 50 even when execution
 ## Reported HIGH/CRITICAL occurrence coordinates — candidate
 
 Pinned [Finding model 2.13.7](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/models.py) serializes occurrences as a list with file/start_line/end_line; an empty internal list gets the primary location. A finding can group multiple occurrences. Bounded high_occurrence_locations emits only approved observed component inventory paths, checked numeric coordinates, severity and rule; no snippets, raw URLs, fingerprints, messages, provenance or arbitrary metadata. Separately count missing groups, reported occurrences, unresolved and omitted; limit 1000 rows, remaining counted as omitted. Not proof of completeness of internal deduplication, not automated triage, no findings/score/suppression changes. Two regression methods; live CI required. G09: review each reported HIGH/CRITICAL occurrence against exact Git snapshot, never accept safety based on primary location alone.
+
+## 4 December 2026 — G09 review, v0.0.116
+
+Exact commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, [main CI 47313244713](https://github.com/Sashido01/TESSERA/actions/runs/47313244713), catalog job 144973678232. SkillSpector 2.13.7, direct coverage 26/26, 35/35, 24/24, 30/30 files, 100%; integrated execution PASS; raw policy FAIL for all four skills. 20 HIGH (6+1+11+2), 0 CRITICAL findings; aggregate CRITICAL severity is not a CRITICAL finding. No suppression. All 20 reported coordinates, including repeated occurrences, were checked against this exact commit.
+
+| Skill / rule | Coordinates (count) | Specific-match review |
+| --- | --- | --- |
+| Microversion / AR3 | references/INTEGRATION.en.md:57; scripts/completion_gate.py:218 (2) | Negative safety directions, not permission to bypass policy; external Stop marker needs trusted configuration. |
+| Microversion / E2 | scripts/completion_gate.py:65; scripts/release_tag.py:131 (2) | Name enumeration for rejection/classification; COUNT and KEY read separately, never VALUE. Actual wrapper provenance/policy open. |
+| Microversion / YR4 | references/INTEGRATION.en.md:57; scripts/completion_gate.py:34 (2) | UNRESOLVED: generic YARA ID covers multiple signatures; exact signature not identified. Reproduce with pinned scanner. |
+| Audit / E2 | tests/test_git_inspector.py:24 (1) | Names-only guard rejects before disposable fixture. |
+| Cleanup / AR3 | references/CLEANUP_PLAN.en.md:23 (1) | Prohibits bypass and limits scope; no authorization. |
+| Cleanup / E2 | tests/test_cleanup_plan.py:33 (1) | Names-only guard before fixture. |
+| Cleanup / PE3 | scripts/inventory.py:21 ×2, :86; tests/test_inventory.py:50, :55 ×3, :56 ×2 (9) | Protected-name constants and synthetic fixture literals; category compares names; test forbids open/Path.open/os.open. No evidence of secret reads in these matches; metadata traversal and races separate. |
+| Workflow / E2 | tests/test_github_preflight.py:402; tests/test_worktree_inventory.py:30 (2) | Names-only guards before disposable fixtures; actual Git transport/authority separate. |
+
+Totals AR3=3, E2=6, PE3=9, YR4=2. Contextual explanations for 18 matches are not automatic exclusions, severity reductions or risk closure. Two YR4 matches require exact signature identification. G09 PARTIAL; review YR4, advisory applicability, TOCTOU and resource bounds separately. Client gate #81 OPEN.

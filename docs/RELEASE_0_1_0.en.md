@@ -4,6 +4,8 @@
 
 Status: approved preparation plan (not a 0.1.0 release). On 26 November 2026 owner approved complete basic versions of all three skills, mandatory Codex/Harness enforcement and GitHub Immutable Release with attested ZIP. Baseline v0.0.84: commit df8116f35fdfe2ccb7ee4a4316053455c407d3e9, main CI 45834594641 SUCCESS 6/6, exact annotated tag object 7a1d8d334612fe6c8b60c63ecb4b73a75a763c08. No dummy microversions.
 
+**Current checkpoint — 4 December 2026:** v0.0.116, `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, main CI 47313244713 SUCCESS 6/6; exact annotated catalog and four independent skill refs verified (see [pilot pins](AGENT_PILOT.en.md)). PR #123 merged, remote branch removed; #78 CLOSED, #81 OPEN. G09 PARTIAL: 20 HIGH, 0 CRITICAL findings, raw FAIL for all four; see [review](SKILLSPECTOR_REVIEW.en.md). No 0.1.0 readiness claim. GitHub-first for development; local work only for required native/client trials after safe remote synchronization. Historical snapshots below remain evidence, not current status.
+
 ## Product boundary
 
 Three standalone skills: Microversion Release, Project Audit, Repository Workflow. RU-first + EN, offline helpers, verifiable sources and official exact-tag distribution. Full local Git without GitHub. Codex and DeepSeek Harness are target actual acceptance environments. Do not claim Claude Code/Hermes compatibility without actual separate trials; no paid APIs, third-party managers or mandatory service. Extended graphs, automatic DELTA reuse, semantic level V, extra platforms and optimizations are outside minimum readiness of these three skills without separate owner agreement. Mandatory unfinished protection is not a future feature.

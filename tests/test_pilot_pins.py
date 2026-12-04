@@ -81,3 +81,16 @@ class PilotPinsTests(unittest.TestCase):
                 command = re.findall(r"gh skill install Sashido01/TESSERA skills/project-cleanup --pin ("+PIN+r")",
                                      text.split("\n## ", 2)[1])
                 self.assertEqual(command, [mapping["project-cleanup"][0]])
+
+    def test_readme_catalog_matches_published_pilot(self):
+        for pilot, readme in (("AGENT_PILOT.md", "README.md"),
+                              ("AGENT_PILOT.en.md", "README.en.md")):
+            mapping = self.mapping(self.read(pilot))
+            body = (ROOT / readme).read_text(encoding="utf-8")
+            rows = re.findall(
+                r"(?m)^\| \[[^\n]+\]\(skills/([a-z-]+)/README(?:\.en)?\.md\) \| [^\n]+? \| ([0-9]+\.[0-9]+\.[0-9]+) — [^\n]+ \|$",
+                body,
+            )
+            self.assertEqual(len(rows), len(SKILLS))
+            self.assertEqual(dict(rows), {skill: row[0].rsplit("/v", 1)[1]
+                                          for skill, row in mapping.items()})
