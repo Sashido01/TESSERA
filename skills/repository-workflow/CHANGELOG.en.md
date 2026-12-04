@@ -2,6 +2,11 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.5 — Check GitHub and Git context before operations
+
+- Added an optional read-only GitHub helper: exact HTTPS origin, expected author/committer, two independent live SHA observations, tracking-ref freshness, REST without a GraphQL dependency, optional PowerShell Git/Gh adapter, bounded pagination and safe JSON status. No automatic fetch/push/merge, configuration changes, alternate-route bypass or write authority.
+- Fixed `Mode`/`CommandArgs` binding and separated PowerShell diagnostics by record type. Linux: 38/40 tests passed (two PowerShell tests skipped); owner Windows terminal: 40/40 and live SHA agreement through the selected helper. Actual Codex and CI acceptance remain separate. See [GITHUB_AGENT](references/GITHUB_AGENT.en.md).
+
 ## 0.0.4 — Avoid mutating process environment in tests
 
 - Added a portable bilingual GitHub procedure for AI agents: connector or official `gh`, separate authentication checks, exact SHAs, least authority, safer Actions, and distinct reporting for local commit, push, PR, CI, merge and release.
