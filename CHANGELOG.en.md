@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.118 — Clarified YARA warning diagnostics
+
+- Added bounded identification of the reviewed YR4 signature; unknown formats remain unresolved. Scores and findings are unchanged.
+- Documented the likely cause of two warnings and added a regression test; actual scanner confirmation pending in CI.
+
 ## 0.0.117 — Updated prerelease acceptance
 
 - Refreshed verified pins and README catalog from v0.0.116; added a check that README matches the published pilot. Preserved historical client trial evidence.

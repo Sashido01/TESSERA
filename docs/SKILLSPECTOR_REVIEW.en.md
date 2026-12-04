@@ -43,3 +43,9 @@ Exact commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, [main CI 47313244713](h
 | Workflow / E2 | tests/test_github_preflight.py:402; tests/test_worktree_inventory.py:30 (2) | Names-only guards before disposable fixtures; actual Git transport/authority separate. |
 
 Totals AR3=3, E2=6, PE3=9, YR4=2. Contextual explanations for 18 matches are not automatic exclusions, severity reductions or risk closure. Two YR4 matches require exact signature identification. G09 PARTIAL; review YR4, advisory applicability, TOCTOU and resource bounds separately. Client gate #81 OPEN.
+
+## YR4 clarification — candidate 0.0.118
+
+Comparing the two findings with pinned [agent_skills.yar v2.13.7](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/yara_rules/agent_skills.yar) (blob bd9f0064fdfb9906824a98419c43c334a86540b4) points to agent_skill_prompt_injection_hidden_instructions. INTEGRATION.en.md matches model context and a negative direction preserving policy (line 57); completion_gate.py matches the LLM substring in fullmatch (line 34) and the negative direction (line 218). This is source-level condition checking, not an actual YARA rerun.
+
+For confirmation by the pinned scanner, yara_signature on HIGH/CRITICAL occurrences with ID YR4 contains only the fixed reviewed signature identifier for an exact match of the public explanation, or UNRESOLVED. Format checked against [static_yara](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/analyzers/static_yara.py), [Finding.to_dict](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/models.py) and [deduplicate](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/deduplicate.py). No raw messages, arbitrary identifiers or snippets are exported. Limits, findings, severity, score and suppression remain unchanged. Added a regression test for exact matching and refusal of unknown formats. Actual host/container CI pending; G09 PARTIAL.

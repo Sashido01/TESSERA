@@ -25,6 +25,13 @@ LEVELS = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO", "NONE"}
 ID = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,79}\Z")
 PUBLIC_RELATIVE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9][A-Za-z0-9_.-]*)*\Z")
 MAX_LOCATION_ROWS = 1000
+# Exact public explanation of the reviewed built-in signature in 2.13.7.
+# Source: agent_skills.yar, static_yara._build_message, Finding.to_dict.
+YR4_SIGNATURE = "agent_skill_prompt_injection_hidden_instructions"
+YR4_EXPLANATION = (
+    "YARA rule '" + YR4_SIGNATURE + "': "
+    "Prompt injection or hidden instructions embedded in AI agent skill text [agent_skills]"
+)
 # Fixed public identifiers from inspection_ledger.ParserCheck, pinned v2.13.7.
 PARSER_CHECKS = frozenset("""
 command_word_unquoted_characters command_argument_characters command_word_boundary
@@ -71,6 +78,14 @@ def high_occurrence_locations(rows, expected):
             missing_groups += 1
             continue
         total += len(occurrences)
+        # Exact classification-equivalent matches share the public explanation.
+        # Unknown formats stay unresolved; never emit the raw explanation.
+        signature = {}
+        if row["id"] == "YR4":
+            explanation = row.get("explanation")
+            signature = {"yara_signature": YR4_SIGNATURE
+                         if isinstance(explanation, str) and explanation == YR4_EXPLANATION
+                         else "UNRESOLVED"}
         for occurrence in occurrences:
             if len(locations) >= MAX_LOCATION_ROWS:
                 omitted += 1
@@ -79,7 +94,7 @@ def high_occurrence_locations(rows, expected):
             if location is None:
                 unresolved += 1
                 continue
-            locations.append({"rule": row["id"], "severity": row["severity"], **location})
+            locations.append({"rule": row["id"], "severity": row["severity"], **location, **signature})
     return {
         "high_occurrence_groups": groups,
         "high_occurrence_groups_missing": missing_groups,
@@ -87,7 +102,8 @@ def high_occurrence_locations(rows, expected):
         "high_occurrences_unresolved": unresolved,
         "high_occurrences_omitted": omitted,
         "high_occurrence_locations": sorted(locations, key=lambda x: (
-            x["rule"], x["file"], x["start_line"], x["end_line"] or 0, x["severity"])),
+            x["rule"], x["file"], x["start_line"], x["end_line"] or 0, x["severity"],
+            x.get("yara_signature", ""))),
         "high_occurrence_scope": "REPORTED_HIGH_CRITICAL_ONLY_NOT_INDEPENDENT_COVERAGE",
     }
 
