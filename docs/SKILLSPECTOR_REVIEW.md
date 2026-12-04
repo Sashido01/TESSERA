@@ -43,3 +43,9 @@
 | Workflow / E2 | tests/test_github_preflight.py:402; tests/test_worktree_inventory.py:30 (2) | Проверки имён с отказом до disposable fixtures; реальный транспорт Git и полномочия отдельно. |
 
 Итого AR3=3, E2=6, PE3=9, YR4=2. Для 18 совпадений установлена предметная причина; это не автоматическое исключение, снижение тяжести или закрытие риска. Две YR4 требуют точной идентификации сигнатуры. G09 PARTIAL; отдельно проверить YR4, применимость advisory, TOCTOU и ресурсные ограничения. Клиентский gate #81 OPEN.
+
+## Уточнение YR4 — кандидат 0.0.118
+
+Сопоставление двух находок с закреплённым [agent_skills.yar v2.13.7](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/yara_rules/agent_skills.yar) (blob bd9f0064fdfb9906824a98419c43c334a86540b4) указывает на agent_skill_prompt_injection_hidden_instructions. В INTEGRATION.en.md совпали контекст модели и отрицательное указание о сохранении политики (строка 57); в completion_gate.py — подстрока LLM в имени fullmatch (строка 34) и отрицательное указание (строка 218). Это сопоставление условий по исходникам, не повторный запуск YARA.
+
+Для проверки штатным scanner поле yara_signature у HIGH/CRITICAL occurrences с ID YR4 содержит только фиксированный идентификатор известной сигнатуры при точном совпадении публичного explanation либо UNRESOLVED. Формат сверён с [static_yara](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/analyzers/static_yara.py), [Finding.to_dict](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/models.py) и [deduplicate](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/deduplicate.py). Сырые сообщения, произвольные идентификаторы и snippets не выводятся. Лимиты, findings, severity, score, suppression не меняются. Добавлен тест точного совпадения и отказа от неизвестных форматов. Реальный host/container CI ожидается; G09 PARTIAL.
