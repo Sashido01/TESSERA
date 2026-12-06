@@ -199,6 +199,47 @@ class SkillSpectorTests(unittest.TestCase):
         self.assertNotIn("private", str(result))
         self.assertEqual(result["findings"], 3)
 
+    def test_reviewed_yara_signature_is_exact_and_bounded(self):
+        data = self.report()
+        explanation = (
+            "YARA rule 'agent_skill_prompt_injection_hidden_instructions': "
+            "Prompt injection or hidden instructions embedded in AI agent skill text [agent_skills]"
+        )
+        data["issues"] = [
+            {"id": "YR4", "severity": "HIGH", "explanation": explanation,
+             "occurrences": [{"file": "SKILL.md", "start_line": 1},
+                             {"file": "SKILL.md", "start_line": 2}]},
+            {"id": "YR4", "severity": "HIGH", "explanation": explanation + " private suffix",
+             "occurrences": [{"file": "SKILL.md", "start_line": 3}]},
+            {"id": "YR4", "severity": "HIGH", "explanation": {"private": "identifier"},
+             "occurrences": [{"file": "SKILL.md", "start_line": 4}]},
+            {"id": "YR4", "severity": "HIGH",
+             "occurrences": [{"file": "SKILL.md", "start_line": 5}]},
+            {"id": "E2", "severity": "HIGH", "explanation": explanation,
+             "occurrences": [{"file": "SKILL.md", "start_line": 6}]},
+            {"id": "YR4", "severity": "MEDIUM", "explanation": explanation,
+             "occurrences": [{"file": "SKILL.md", "start_line": 7}]},
+        ]
+        data["analysis_completeness"].update({"findings_before_filtering": 6,
+                                             "findings_after_filtering": 6})
+        data["risk_assessment"] = {"score": 75, "severity": "HIGH"}
+        result = self.check(data, rc=1)
+        rows = {row["start_line"]: row for row in result["high_occurrence_locations"]}
+        self.assertEqual(set(rows), {1, 2, 3, 4, 5, 6})
+        for line in (1, 2):
+            self.assertEqual(rows[line]["yara_signature"],
+                             "agent_skill_prompt_injection_hidden_instructions")
+        for line in (3, 4, 5):
+            self.assertEqual(rows[line]["yara_signature"], "UNRESOLVED")
+        self.assertNotIn("yara_signature", rows[6])
+        self.assertEqual(result["high_occurrences_reported"], 6)
+        self.assertEqual(result["findings"], 6)
+        self.assertEqual(result["risk_score"], 75)
+        self.assertEqual(result["scanner_exit"], 1)
+        self.assertEqual(result["suppressed_count"], 0)
+        self.assertNotIn("private", str(result))
+        self.assertNotIn(explanation, str(result))
+
     def test_high_occurrence_output_limit_and_malformed_group(self):
         data = self.report()
         data["issues"] = [
