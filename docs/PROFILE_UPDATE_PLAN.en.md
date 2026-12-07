@@ -85,3 +85,7 @@ Integrated preflight for one, multiple or all selected skills. New and independe
 PR #114 passed CI 46138842130 and was merged. Main verification and tag pending.
 
 Added sequential application of selected skills. All selected items are checked before writes; a separate write-once receipt binds the initial plan and journals. Errors stop the operation; verified skills are not applied again. Ten disposable-directory tests. Batch is not atomic: partial completion remains for explicit resumption. Source trust, exclusive access, power-loss durability, lockfile, production CLI and live acceptance remain open.
+
+## Live independent pin acceptance candidate
+
+The existing read-only gh CI check now runs the live resolver for published v0.0.118 (four independent pins) and v0.0.113 (the previous Microversion Release). Actual installed files, metadata and gh lockfile are checked in separate temporary homes; independent Git trees are exported from exact commits. Exclusive disposable copies then exercise duplicate and local edit refusal, mixed install/update/no-op, repeated execution and rollback while retaining neighboring skills. No runtime updater, owner profile lockfile mutation, concurrent writer safety, power-loss durability or client activation is claimed. CI pending. G03/G04/UP01/UP02 remain PARTIAL until actual acceptance.

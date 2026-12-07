@@ -225,6 +225,16 @@ def main():
                              else "UPDATE_RUNTIME_FAILED"), file=sys.stderr)
         return 1
     print("GH_SKILL_UPDATE_PASS: " + json.dumps(result, sort_keys=True))
+    from check_official_catalog_pins import accept as accept_catalog
+    from catalog_index import CatalogError
+    try:
+        live = accept_catalog(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+    except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
+            subprocess.SubprocessError) as exc:
+        code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else "CATALOG_LIVE_RUNTIME"
+        print("BLOCKED: " + code, file=sys.stderr)
+        return 1
+    print("GH_CATALOG_PINS_PASS: " + json.dumps(live, sort_keys=True))
     return 0
 
 

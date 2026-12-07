@@ -1,0 +1,238 @@
+"""Live pinned gh acceptance; exclusive CI fixtures, never an owner profile."""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+
+from catalog_index import (CatalogError, REPO, decode, gh_transport, resolve,
+                           require, oid)
+from check_official_local_install import (VERSION, fixture_env, run_command,
+                                          safe_destination, tree_fingerprint)
+from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
+from check_official_skill_update import snapshot
+from gh_stage import verify
+from profile_batch import preflight
+from profile_batch_apply import execute, LOGS
+from profile_rollback import restore
+
+# Published catalog snapshots. Never use floating main for a fixture install.
+CURRENT = "0.0.118"
+PREVIOUS = "0.0.113"
+UPDATED = "microversion-release"
+MISSING = "project-cleanup"
+NAMES = {"microversion-release", "project-audit", "project-cleanup", "repository-workflow"}
+
+
+def encoded(resolution):
+    return json.dumps(resolution, sort_keys=True).encode("utf-8")
+
+
+def export_raw(repo, env, root, resolution):
+    """Export bounded regular tracked blobs from the exact resolved skill trees."""
+    root.mkdir()
+    for row in resolution["skills"]:
+        tree = oid(row["tree"])
+        require(git_bytes(repo, env, "rev-parse", row["commit"] + ":" + row["path"])
+                .decode("ascii").strip() == tree, "CATALOG_LIVE_GIT_TREE")
+        records = git_bytes(repo, env, "ls-tree", "-r", "-z", tree).split(b"\0")
+        target = root / row["id"]
+        target.mkdir()
+        names = set()
+        total = 0
+        for record in filter(None, records):
+            meta, name_bytes = record.split(b"\t", 1)
+            mode, kind, sha = meta.decode("ascii").split()
+            name = name_bytes.decode("utf-8")
+            path = pathlib.PurePosixPath(name)
+            require(mode == "100644" and kind == "blob" and name not in names
+                    and not path.is_absolute() and path.as_posix() == name
+                    and name != "." and ".." not in path.parts and "\\" not in name
+                    and len(names) < MAX_FILES, "CATALOG_LIVE_RAW_ENTRY")
+            names.add(name)
+            size = int(git_bytes(repo, env, "cat-file", "-s", oid(sha)))
+            total += size
+            require(0 <= size <= MAX_BYTES and total <= MAX_BYTES,
+                    "CATALOG_LIVE_RAW_LIMIT")
+            data = git_bytes(repo, env, "cat-file", "blob", sha)
+            require(len(data) == size, "CATALOG_LIVE_RAW_SIZE")
+            dest = target / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as stream:
+                stream.write(data)
+        require({"SKILL.md", "VERSION"} <= names, "CATALOG_LIVE_RAW_REQUIRED")
+
+
+def verify_lock(path, resolution):
+    """Validate actual gh lockfile source, independent pin and tree metadata."""
+    require(path.is_file() and not path.is_symlink()
+            and 0 < path.stat().st_size <= 128 * 1024, "CATALOG_LIVE_LOCK_FILE")
+    data = decode(path.read_bytes(), 128 * 1024)
+    require(isinstance(data, dict) and data.get("version") == 3
+            and isinstance(data.get("skills"), dict), "CATALOG_LIVE_LOCK_FORMAT")
+    rows = {r["id"]: r for r in resolution["skills"]}
+    require(set(data["skills"]) == set(rows), "CATALOG_LIVE_LOCK_SET")
+    for name, row in rows.items():
+        entry = data["skills"][name]
+        expected = {"source": REPO, "sourceType": "github",
+                    "sourceUrl": "https://github.com/" + REPO + ".git",
+                    "skillPath": row["path"] + "/SKILL.md",
+                    "skillFolderHash": row["tree"], "pinnedRef": row["ref"]}
+        require(isinstance(entry, dict)
+                and all(entry.get(k) == v for k, v in expected.items())
+                and all(isinstance(entry.get(k), str) and entry[k]
+                        for k in ("installedAt", "updatedAt")), "CATALOG_LIVE_LOCK_PIN")
+
+
+def accept(repo, cli, token):
+    require(bool(token.strip()), "CATALOG_LIVE_READ_TOKEN")
+    repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
+    before = tree_fingerprint(repo / "skills")
+    with tempfile.TemporaryDirectory(prefix="tessera-live-catalog-") as folder:
+        temp = pathlib.Path(folder).resolve()
+
+        def isolated(label):
+            home = temp / label
+            home.mkdir()
+            env = fixture_env(home)
+            env.update(GH_TOKEN=token, GH_TELEMETRY="off",
+                       GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
+            return home, env
+
+        new_home, env = isolated("new-gh")
+        old_home, old_env = isolated("old-gh")
+        new = resolve(gh_transport(cli, env=env, cwd=new_home), CURRENT,
+                      all_skills=True, operation="update")
+        old = resolve(gh_transport(cli, env=old_env, cwd=old_home), PREVIOUS,
+                      skills=(UPDATED,), operation="update")
+        require({row["id"] for row in new["skills"]} == NAMES
+                and len(old["skills"]) == 1, "CATALOG_LIVE_SELECTION")
+        raw, old_raw = temp / "raw", temp / "old-raw"
+        export_raw(repo, env, raw, new)
+        export_raw(repo, old_env, old_raw, old)
+
+        def gh(home, env, *args):
+            return run_command(subprocess.run, [str(cli), *args], cwd=home, env=env)
+
+        def install(home, env, dest, resolution):
+            ver = gh(home, env, "version")
+            require(ver.returncode == 0 and bool(re.match(
+                r"^gh version " + re.escape(VERSION) + r" \(", ver.stdout)),
+                "CATALOG_LIVE_GH_VERSION")
+            for row in resolution["skills"]:
+                safe_destination(dest, row["id"])
+                result = gh(home, env, "skill", "install", REPO, row["path"],
+                            "--pin", row["ref"], "--dir", str(dest))
+                require(result.returncode == 0, "CATALOG_LIVE_INSTALL")
+            result = gh(home, env, "skill", "list", "--dir", str(dest),
+                        "--json", "skillName,sourceURL,version,pinned,path")
+            require(result.returncode == 0, "CATALOG_LIVE_LIST")
+            listed = json.loads(result.stdout)
+            require(isinstance(listed, list) and len(listed) == len(resolution["skills"])
+                    and all(isinstance(x, dict) for x in listed), "CATALOG_LIVE_LIST")
+            rows = {r["skillName"]: r for r in listed}
+            require(set(rows) == {r["id"] for r in resolution["skills"]}, "CATALOG_LIVE_LIST_SET")
+            for row in resolution["skills"]:
+                actual = rows[row["id"]]
+                require(actual.get("pinned") is True
+                        and actual.get("sourceURL") == "https://github.com/" + REPO
+                        and actual.get("version") == row["ref"].removeprefix("refs/tags/")
+                        and actual.get("path") == str(dest / row["id"]), "CATALOG_LIVE_LIST_PIN")
+            lock = pathlib.Path(env["HOME"]) / ".agents" / ".skill-lock.json"
+            verify_lock(lock, resolution)
+            return lock
+
+        stage, baseline = temp / "stage", temp / "baseline"
+        lock = install(new_home, env, stage, new)
+        old_lock = install(old_home, old_env, baseline, old)
+        new_json, old_json = encoded(new), encoded(old)
+        verify(raw, stage, new_json)
+        verify(old_raw, baseline, old_json)
+
+        # A duplicate in the fresh installed set must not mutate bytes or lock.
+        row = next(r for r in new["skills"] if r["id"] == UPDATED)
+        before_duplicate, lock_bytes = tree_fingerprint(stage), lock.read_bytes()
+        duplicate = gh(new_home, env, "skill", "install", REPO, row["path"],
+                       "--pin", row["ref"], "--dir", str(stage))
+        require(duplicate.returncode != 0 and "already installed" in duplicate.stderr.lower()
+                and tree_fingerprint(stage) == before_duplicate and lock.read_bytes() == lock_bytes,
+                "CATALOG_LIVE_DUPLICATE")
+
+        # Filesystem transaction uses independently verified installed copies.
+        # The two gh homes remain distinct: this does NOT update a profile lockfile.
+        profile, backup, logs = (temp / n for n in ("profile", "backup", "logs"))
+        for path in (profile, backup, logs):
+            path.mkdir()
+        for name in sorted(NAMES - {UPDATED, MISSING}):
+            shutil.copytree(stage / name, profile / name)
+        shutil.copytree(baseline / UPDATED, profile / UPDATED)
+        other = profile / "fixture-unselected"
+        other.mkdir()
+        (other / "marker").write_bytes(b"synthetic unrelated skill\n")
+        original = {name: snapshot(profile / name) for name in NAMES - {MISSING}}
+        stage_before = {name: snapshot(stage / name) for name in NAMES}
+
+        def plan():
+            return preflight(profile, stage, raw, new_json, baseline=baseline,
+                             baseline_raw=old_raw, baseline_resolution=old_json)
+
+        marker = profile / UPDATED / ".owner-test-marker"
+        marker.write_bytes(b"synthetic local edit\n")
+        changed = snapshot(profile / UPDATED)
+        try:
+            plan()
+        except CatalogError as exc:
+            require(str(exc) == "BATCH_PLAN_BLOCKED", "CATALOG_LIVE_EDIT_REASON")
+        else:
+            raise CatalogError("CATALOG_LIVE_EDIT_ACCEPTED")
+        require(snapshot(profile / UPDATED) == changed
+                and not (profile / MISSING).exists()
+                and not list(backup.iterdir()) and not list(logs.iterdir())
+                and all(snapshot(stage / name) == data for name, data in stage_before.items()),
+                "CATALOG_LIVE_EDIT_MUTATED")
+        marker.unlink()
+        require(snapshot(profile / UPDATED) == original[UPDATED], "CATALOG_LIVE_OLD_COPY")
+        contract = plan()
+        require({r["id"]: r["operation"] for r in contract["records"]} ==
+                {UPDATED: "update", MISSING: "install"}
+                and {r["id"] for r in contract["skipped"]} == NAMES - {UPDATED, MISSING},
+                "CATALOG_LIVE_PLAN")
+        for record in contract["records"]:
+            for name in LOGS:
+                (logs / record["id"] / name).mkdir(parents=True)
+        result = execute(profile, stage, backup, logs, contract)
+        require(set(result["completed"]) == {UPDATED, MISSING}, "CATALOG_LIVE_APPLY")
+        verify(raw, profile, new_json)
+        require(snapshot(backup / UPDATED) == original[UPDATED], "CATALOG_LIVE_BACKUP")
+        require(execute(profile, stage, backup, logs, contract) == result,
+                "CATALOG_LIVE_RESUME")
+        noop = temp / "noop"
+        noop.mkdir()
+        for name in NAMES:
+            shutil.copytree(profile / name, noop / name)
+        nochange = preflight(profile, noop, raw, new_json)
+        require(not nochange["records"] and len(nochange["skipped"]) == len(NAMES),
+                "CATALOG_LIVE_NOOP")
+        restore(profile, stage, backup, logs / UPDATED / "forward", logs / UPDATED / "rollback")
+        verify(old_raw, profile, old_json)
+        require(snapshot(profile / UPDATED) == original[UPDATED]
+                and snapshot(stage / UPDATED) == stage_before[UPDATED]
+                and all(snapshot(profile / name) == stage_before[name] for name in NAMES - {UPDATED})
+                and (other / "marker").read_bytes() == b"synthetic unrelated skill\n",
+                "CATALOG_LIVE_ROLLBACK")
+        verify_lock(lock, new)
+        verify_lock(old_lock, old)
+        require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
+
+    return {"status": "PASS", "catalog": CURRENT, "previous_catalog": PREVIOUS,
+            "catalog_commit": new["catalog_commit"], "pins": new["skills"],
+            "resolver_api_calls": new["api_calls"] + old["api_calls"],
+            "actual_gh_install_and_listing": "PASS", "fresh_gh_lock_metadata": "PASS",
+            "raw_and_stage": "PASS", "duplicate": "PASS", "local_edit_refusal": "PASS",
+            "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
+            "file_rollback": "PASS", "unselected_preservation": "PASS",
+            "profile_lockfile_apply": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
+            "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
