@@ -12,7 +12,11 @@ from unittest import mock
 SOURCE = Path(__file__).resolve().parents[1] / 'scripts' / 'completion_gate.py'
 spec = importlib.util.spec_from_file_location('completion_gate_fixture', SOURCE)
 gate = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(gate)
+sys.path.insert(0, str(SOURCE.parent))
+try:
+    spec.loader.exec_module(gate)
+finally:
+    sys.path.pop(0)
 
 
 def synthetic_environment(**overrides):
@@ -78,6 +82,24 @@ class CompletionGateTests(unittest.TestCase):
     def payload(self, active=False):
         return json.dumps({'hook_event_name': 'Stop', 'cwd': str(self.repo),
                            'stop_hook_active': active}).encode()
+
+    def test_scoped_safe_directory_requires_opt_in_and_exact_root(self):
+        scoped = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                  "GIT_CONFIG_VALUE_0": self.repo.as_posix(), "GIT_CONFIG_KEY_1": "safe.directory",
+                  "GIT_CONFIG_VALUE_1": self.repo.as_posix() + "/*"}
+        env = dict(os.environ, **scoped)
+        with mock.patch.object(os, "environ", env):
+            self.assertEqual(self.check()["reason"], "GATE_GIT_CONTEXT_UNSAFE")
+            result = gate.check(self.repo, self.base, bilingual=True,
+                                allow_scoped_safe_directory=True)
+            self.assertEqual(result["status"], "STRUCTURE_VERIFIED")
+            self.assertEqual(gate.Inspector(self.repo, allow_scoped_safe_directory=True)
+                             .env["GIT_CONFIG_COUNT"], "1")
+            self.assertEqual(env["GIT_CONFIG_COUNT"], "2")
+            env["GIT_CONFIG_VALUE_1"] = "*"
+            self.assertEqual(gate.check(self.repo, self.base, bilingual=True,
+                                       allow_scoped_safe_directory=True)["reason"],
+                             "GATE_GIT_CONTEXT_UNSAFE")
 
     def test_no_change_is_not_release_readiness(self):
         result = self.check()

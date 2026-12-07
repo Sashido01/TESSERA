@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import stat
 import subprocess
 import sys
 
@@ -152,8 +153,69 @@ def blocking_context_names(*, isolate_indexed_config: bool = False) -> list[str]
     return sorted(found)
 
 
-def child_environment(*, isolate_indexed_config: bool = False) -> dict[str, str]:
+def indexed_config_names(env):
+    return {key for key in env if key.upper() == "GIT_CONFIG_COUNT"
+            or key.upper().startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+
+
+def scoped_git_config(repo, env=None):
+    """Recognize only the selected root (and Codex's redundant root/* entry).
+
+    Owner opt-in is required by the caller. Never infer ownership or sandbox
+    provenance from these variables. Only read VALUE for the exact validated
+    safe.directory keys; never print them. The child receives the narrower
+    root-only entry. No inherited process environment is mutated.
+    """
+    env = os.environ if env is None else env
+    names = indexed_config_names(env)
+    if not names:
+        return {}
+    count = env.get("GIT_CONFIG_COUNT")
+    if count not in ("1", "2"):
+        raise TagError("GIT_SCOPED_CONFIG_UNSAFE")
+    expected = {"GIT_CONFIG_COUNT"}
+    for i in range(int(count)):
+        expected.update((f"GIT_CONFIG_KEY_{i}", f"GIT_CONFIG_VALUE_{i}"))
+    if names != expected or any(env.get(f"GIT_CONFIG_KEY_{i}") != "safe.directory"
+                                for i in range(int(count))):
+        raise TagError("GIT_SCOPED_CONFIG_UNSAFE")
+    try:
+        root = pathlib.Path(repo).resolve(strict=True)
+        gitdir = root / ".git"
+        info = gitdir.lstat()
+        # Do not extend trust to a worktree pointer, symlink or junction.
+        if (not root.is_dir() or root == root.parent or not stat.S_ISDIR(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & 0x400
+                or gitdir.resolve(strict=True) != gitdir):
+            raise TagError("GIT_SCOPED_ROOT_UNSAFE")
+        canonical = root.as_posix()
+        if (not canonical or canonical.startswith("//") or
+                any(c in canonical for c in ("*", "?", "\x00", "\r", "\n"))):
+            raise TagError("GIT_SCOPED_ROOT_UNSAFE")
+        # No case folding, interpolation, parent traversal or unrelated scope.
+        # Windows accepts both separators; POSIX backslash is a literal.
+        values = [env.get(f"GIT_CONFIG_VALUE_{i}") for i in range(int(count))]
+        if any(not isinstance(value, str) or len(value) > 4096 for value in values):
+            raise TagError("GIT_SCOPED_CONFIG_UNSAFE")
+        if os.name == "nt":
+            values = [value.replace("\\", "/") for value in values]
+        if values != ([canonical] if count == "1" else [canonical, canonical + "/*"]):
+            raise TagError("GIT_SCOPED_CONFIG_UNSAFE")
+    except (OSError, RuntimeError) as exc:
+        raise TagError("GIT_SCOPED_ROOT_UNSAFE") from exc
+    return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory",
+            "GIT_CONFIG_VALUE_0": canonical}
+
+
+def child_environment(*, isolate_indexed_config: bool = False,
+                      scoped_repo=None) -> dict[str, str]:
+    if scoped_repo is not None and isolate_indexed_config:
+        raise TagError("GIT_CONTEXT_OPT_IN_CONFLICT")
+    scoped = {} if scoped_repo is None else scoped_git_config(scoped_repo)
     blockers = blocking_context_names(isolate_indexed_config=isolate_indexed_config)
+    if scoped:
+        blockers = [name for name in blockers if name not in
+                    ("GIT_CONFIG_COUNT", "GIT_CONFIG_INDEXED_OTHER")]
     if blockers:
         reason = ("GIT_CONFIG_ISOLATION_REQUIRES_OPT_IN"
                   if "GIT_CONFIG_ISOLATION_REQUIRES_OPT_IN" in blockers else "GIT_CONTEXT_UNSAFE")
@@ -164,6 +226,7 @@ def child_environment(*, isolate_indexed_config: bool = False) -> dict[str, str]
         if value is not None:
             result[key] = value
     result.update(LOCAL_GIT_DEFAULTS)
+    result.update(scoped)
     return result
 
 
@@ -186,8 +249,10 @@ def git_executable(explicit_path: pathlib.Path | str | None) -> pathlib.Path:
 
 def git(repo: pathlib.Path, *args: str, check: bool = True,
         isolate_indexed_config: bool = False,
+        allow_scoped_safe_directory: bool = False,
         git_executable_path: pathlib.Path | str | None = None) -> subprocess.CompletedProcess[str]:
-    env = child_environment(isolate_indexed_config=isolate_indexed_config)
+    env = child_environment(isolate_indexed_config=isolate_indexed_config,
+                            scoped_repo=repo if allow_scoped_safe_directory else None)
     try:
         executable = git_executable(git_executable_path)
         repository = repo.resolve(strict=True)
@@ -225,9 +290,11 @@ OID = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})\Z")
 
 def head_commit(repo: pathlib.Path, expected_head: str | None = None,
                 *, isolate_indexed_config: bool = False,
+                allow_scoped_safe_directory: bool = False,
                 git_executable_path: pathlib.Path | str | None = None) -> str:
     commit = git(repo, "rev-parse", "--verify", "HEAD^{commit}",
                  isolate_indexed_config=isolate_indexed_config,
+                 allow_scoped_safe_directory=allow_scoped_safe_directory,
                  git_executable_path=git_executable_path).stdout.strip()
     if not OID.fullmatch(commit):
         raise TagError("RELEASE_NOT_TAGGED: некорректный SHA HEAD")
@@ -239,19 +306,23 @@ def head_commit(repo: pathlib.Path, expected_head: str | None = None,
 
 def verify(repo: pathlib.Path, version: str, prefix: str = "",
            *, expected_head: str | None = None, isolate_indexed_config: bool = False,
+           allow_scoped_safe_directory: bool = False,
            git_executable_path: pathlib.Path | str | None = None) -> str:
     tag = name_for(version, prefix)
     repo = repo.resolve(strict=True)
     top = pathlib.Path(git(repo, "rev-parse", "--show-toplevel",
                            isolate_indexed_config=isolate_indexed_config,
+                           allow_scoped_safe_directory=allow_scoped_safe_directory,
                            git_executable_path=git_executable_path).stdout.strip()).resolve()
     if top != repo:
         raise TagError("Укажите корень репозитория Git, а не вложенный каталог")
     commit = head_commit(repo, expected_head, isolate_indexed_config=isolate_indexed_config,
+                         allow_scoped_safe_directory=allow_scoped_safe_directory,
                          git_executable_path=git_executable_path)
     ref = f"refs/tags/{tag}"
     obj = git(repo, "rev-parse", "--verify", ref, check=False,
               isolate_indexed_config=isolate_indexed_config,
+              allow_scoped_safe_directory=allow_scoped_safe_directory,
               git_executable_path=git_executable_path)
     if obj.returncode != 0:
         raise TagError(f"RELEASE_NOT_TAGGED: отсутствует тег {tag}")
@@ -261,11 +332,13 @@ def verify(repo: pathlib.Path, version: str, prefix: str = "",
     # Inspect a fixed object, not a ref that could change between reads.
     kind = git(repo, "cat-file", "-t", oid,
                isolate_indexed_config=isolate_indexed_config,
+               allow_scoped_safe_directory=allow_scoped_safe_directory,
                git_executable_path=git_executable_path).stdout.strip()
     if kind != "tag":
         raise TagError(f"RELEASE_NOT_TAGGED: тег {tag} не аннотирован")
     annotated = git(repo, "cat-file", "-p", oid,
                     isolate_indexed_config=isolate_indexed_config,
+                    allow_scoped_safe_directory=allow_scoped_safe_directory,
                     git_executable_path=git_executable_path).stdout
     header, separator, message = annotated.partition("\n\n")
     if not separator or not message.strip():
@@ -274,9 +347,11 @@ def verify(repo: pathlib.Path, version: str, prefix: str = "",
     if fields[:3] != [f"object {commit}", "type commit", f"tag {tag}"]:
         raise TagError(f"RELEASE_NOT_TAGGED: {tag} указывает не на HEAD напрямую или имя объекта не совпадает")
     if (head_commit(repo, isolate_indexed_config=isolate_indexed_config,
+                    allow_scoped_safe_directory=allow_scoped_safe_directory,
                     git_executable_path=git_executable_path) != commit or
             git(repo, "rev-parse", "--verify", ref,
                 isolate_indexed_config=isolate_indexed_config,
+                allow_scoped_safe_directory=allow_scoped_safe_directory,
                 git_executable_path=git_executable_path).stdout.strip() != oid):
         raise TagError("RELEASE_NOT_TAGGED: HEAD или ссылка тега изменились во время проверки")
     return oid
@@ -284,6 +359,7 @@ def verify(repo: pathlib.Path, version: str, prefix: str = "",
 
 def create(repo: pathlib.Path, version: str, message: str, prefix: str = "",
            *, expected_head: str | None = None, isolate_indexed_config: bool = False,
+           allow_scoped_safe_directory: bool = False,
            git_executable_path: pathlib.Path | str | None = None) -> str:
     tag = name_for(version, prefix)
     if not message.strip() or len(message.strip()) < 12:
@@ -291,24 +367,30 @@ def create(repo: pathlib.Path, version: str, message: str, prefix: str = "",
     repo = repo.resolve(strict=True)
     top = pathlib.Path(git(repo, "rev-parse", "--show-toplevel",
                            isolate_indexed_config=isolate_indexed_config,
+                           allow_scoped_safe_directory=allow_scoped_safe_directory,
                            git_executable_path=git_executable_path).stdout.strip()).resolve()
     if top != repo:
         raise TagError("Укажите корень репозитория Git")
     commit = head_commit(repo, expected_head, isolate_indexed_config=isolate_indexed_config,
+                         allow_scoped_safe_directory=allow_scoped_safe_directory,
                          git_executable_path=git_executable_path)
     exists = git(repo, "rev-parse", "--verify", f"refs/tags/{tag}", check=False,
                  isolate_indexed_config=isolate_indexed_config,
+                 allow_scoped_safe_directory=allow_scoped_safe_directory,
                  git_executable_path=git_executable_path)
     if exists.returncode == 0:
         return verify(repo, version, prefix, expected_head=commit,
                       isolate_indexed_config=isolate_indexed_config,
+                      allow_scoped_safe_directory=allow_scoped_safe_directory,
                       git_executable_path=git_executable_path)
     # Explicit target prevents tagging a different HEAD if another writer moves it.
     git(repo, "tag", "-a", tag, "-m", message.strip(), commit,
         isolate_indexed_config=isolate_indexed_config,
+        allow_scoped_safe_directory=allow_scoped_safe_directory,
         git_executable_path=git_executable_path)
     return verify(repo, version, prefix, expected_head=commit,
                   isolate_indexed_config=isolate_indexed_config,
+                  allow_scoped_safe_directory=allow_scoped_safe_directory,
                   git_executable_path=git_executable_path)
 
 
@@ -335,6 +417,8 @@ def main() -> int:
         p.add_argument("--expected-head", help="Полный SHA ранее проверенного релизного коммита")
         p.add_argument("--isolate-indexed-config-for-local-only", action="store_true",
                        help="Явно изолировать indexed credential/network config только для локального Git")
+        p.add_argument("--allow-scoped-safe-directory", action="store_true",
+                       help="Явно подтвердить доверенный корень и точный inherited safe.directory")
         p.add_argument("--git-executable", type=pathlib.Path, required=True,
                        help="Явный абсолютный путь к предварительно проверенному Git executable вне проекта")
         if action == "create":
@@ -366,11 +450,13 @@ def main() -> int:
         sha = (create(args.repo, args.version, args.message, args.prefix,
                       expected_head=args.expected_head,
                       isolate_indexed_config=args.isolate_indexed_config_for_local_only,
+                      allow_scoped_safe_directory=args.allow_scoped_safe_directory,
                       git_executable_path=args.git_executable)
                if args.command == "create" else
                verify(args.repo, args.version, args.prefix,
                       expected_head=args.expected_head,
                       isolate_indexed_config=args.isolate_indexed_config_for_local_only,
+                      allow_scoped_safe_directory=args.allow_scoped_safe_directory,
                       git_executable_path=args.git_executable))
     except (OSError, TagError) as exc:
         print(f"BLOCKED / RELEASE_NOT_TAGGED: {exc}", file=sys.stderr)

@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.126 — Supported scoped Git context in Codex
+
+- Explicit root-only opt-in for the Windows sandbox's exact safe.directory entries. The child retains only the selected root, without changing parent environment or accepting mixed/unknown overrides. Added real Git and structural gate regressions. CI and actual client retry pending.
+
 ## 0.0.125 — Completed the release archive contents
 
 - Included the already tested profile coordination and recovery libraries with their complete local import closure in the source ZIP. Archive checks reject missing dependencies; the CI harness is not distributed. Historical archive formats are unchanged. CI pending.
