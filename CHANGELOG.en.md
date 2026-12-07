@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.119 — Fixed YARA signature identification
+
+- Match the exact pattern field of the pinned YR4 report instead of the generic explanation. Unknown values remain unresolved; scores, rules and suppressions are unchanged.
+- The negative static fixture now requires detection and exact identification of the reviewed signature by the actual scanner. CI pending.
+
 ## 0.0.118 — Clarified YARA warning diagnostics
 
 - Added bounded identification of the reviewed YR4 signature; unknown formats remain unresolved. Scores and findings are unchanged.
