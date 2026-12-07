@@ -8,6 +8,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 - Semgrep runs through a restricted Docker adapter with the same version, hashed dependencies, rules and exclusions. The exact contract, result, input files and network-disabled container configuration are checked. No host fallback; live CI pending.
 - Recorded verified remote installation of four independent pins and YR4 identification. Owner profiles were not modified.
+- Restored headroom for Gitleaks history scanning after main 0.0.120 failed at the previous deadline: 540 → 660 seconds within the unchanged 20-minute job limit. Added safe progress and timeout diagnostics; coverage and parity checks are unchanged.
 
 ## 0.0.120 — Added live independent tag acceptance
 

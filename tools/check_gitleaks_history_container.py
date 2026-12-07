@@ -20,12 +20,12 @@ from check_gitleaks_history import (inventory, checked_blob_batch, history_batch
                                     history_snapshot, MAX_BLOBS, MAX_TOTAL, MAX_FILE)
 from check_gitleaks_review import VERSION, synthetic_marker
 from check_nvidia_tier1 import require
-from check_official_local_install import fixture_env
+from check_official_local_install import fixture_env, InstallCheckError
 
 BATCH_COUNT = 256
 MAX_CONTAINERS = 2
 BATCH_BYTES = 16 * 1024 * 1024
-DEADLINE = 540
+DEADLINE = 660  # 480 s host + 660 s isolated = 1140 s; job hard limit 1200 s.
 CONTROLS = ("clean_fixture", "negative_allow_fixture", "fixture_redaction",
             "fixture_top_level_entries_unchanged")
 RULE = re.compile(r"[a-z0-9][a-z0-9_-]{0,99}\Z")
@@ -166,6 +166,24 @@ def scan_batches(repo, env, blobs, deadline, execute, workers):
                 yield batch, counts
 
 
+def execute_batch(cli, records, deadline):
+    remaining = deadline - time.monotonic()
+    require(remaining > 0, "HISTORY_CONTAINER_DEADLINE")
+    try:
+        report, digest = run_records(cli, records, timeout=min(300, remaining))
+    except subprocess.TimeoutExpired as exc:
+        # Never print command arguments, captured output or source data.
+        raise InstallCheckError("HISTORY_CONTAINER_BATCH_TIMEOUT") from exc
+    return validate_batch(report, records, digest)
+
+
+def progress(batches_done, seen, total, started, workers):
+    print("GITLEAKS_HISTORY_PROGRESS: " + json.dumps({
+        "batches_done": batches_done, "blobs_done": seen, "blobs_total": total,
+        "container_workers": workers, "elapsed_seconds": round(time.monotonic() - started, 2),
+    }, sort_keys=True), file=sys.stderr, flush=True)
+
+
 def accept(repo, cli, host_path):
     require(sys.platform == "linux" and os.getuid() != 0, "HISTORY_CONTAINER_RUNNER_SCOPE")
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
@@ -178,10 +196,7 @@ def accept(repo, cli, host_path):
         host = read_host(host_path, blobs)
 
         def execute(records):
-            remaining = DEADLINE - (time.monotonic() - started)
-            require(remaining > 0, "HISTORY_CONTAINER_DEADLINE")
-            report, digest = run_records(cli, records, timeout=min(300, remaining))
-            return validate_batch(report, records, digest)
+            return execute_batch(cli, records, started + DEADLINE)
 
         # Simulate the two contents enumerated by the independent host history fixture.
         marker = synthetic_marker()
@@ -192,6 +207,7 @@ def accept(repo, cli, host_path):
         counts = collections.Counter()
         total = empty = batch_count = 0
         workers = container_workers()
+        progress(0, 0, len(blobs), started, workers)
         for batch, batch_counts in scan_batches(repo, env, blobs, started + DEADLINE,
                                                 execute, workers):
             counts.update(batch_counts)
@@ -201,6 +217,7 @@ def accept(repo, cli, host_path):
                 total += size
                 empty += int(size == 0)
             batch_count += 1
+            progress(batch_count, len(seen), len(blobs), started, workers)
         require(time.monotonic() - started < DEADLINE and seen == set(blobs)
                 and total == sum(blobs.values()) and inventory(repo, env) == blobs,
                 "HISTORY_CONTAINER_COVERAGE")
@@ -225,8 +242,11 @@ def main():
     args = parser.parse_args()
     try:
         report = accept(args.repo, args.cli, args.host_report)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError):
-        print("BLOCKED: GITLEAKS_HISTORY_CONTAINER_FAILED", file=sys.stderr)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+        code = str(exc) if isinstance(exc, InstallCheckError) else ""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,100}", code):
+            code = "GITLEAKS_HISTORY_CONTAINER_FAILED"
+        print("BLOCKED: " + code, file=sys.stderr)
         return 1
     print("GITLEAKS_HISTORY_CONTAINER_PASS: " + json.dumps(report, sort_keys=True))
     return 0
