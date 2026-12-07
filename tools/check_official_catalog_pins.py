@@ -1,7 +1,10 @@
 """Live pinned gh acceptance; exclusive CI fixtures, never an owner profile."""
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import sys
 import pathlib
 import re
 import shutil
@@ -10,14 +13,17 @@ import tempfile
 
 from catalog_index import (CatalogError, REPO, decode, gh_transport, resolve,
                            require, oid)
-from check_official_local_install import (VERSION, fixture_env, run_command,
+from check_official_local_install import (VERSION, InstallCheckError, fixture_env, run_command,
                                           safe_destination, tree_fingerprint)
 from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
 from check_official_skill_update import snapshot
 from gh_stage import verify
 from profile_batch import preflight
+from profile_plan import ordinary_root
 from profile_batch_apply import execute, LOGS
 from profile_rollback import restore
+from profile_lock import (plan as lock_plan, swap as lock_swap, rollback_one,
+                          parse as lock_parse, encoded as lock_encode, NAME as LOCK_NAME)
 
 # Published catalog snapshots. Never use floating main for a fixture install.
 CURRENT = "0.0.118"
@@ -87,17 +93,45 @@ def verify_lock(path, resolution):
                         for k in ("installedAt", "updatedAt")), "CATALOG_LIVE_LOCK_PIN")
 
 
-def accept(repo, cli, token):
+def windows_runner_temp():
+    # This guard scopes the test driver to the explicitly selected ephemeral
+    # hosted runner. Environment labels are not a security or auth boundary.
+    require(sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("RUNNER_OS") == "Windows"
+            and bool(os.environ.get("RUNNER_TEMP")), "CATALOG_WINDOWS_RUNNER")
+    return ordinary_root(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))
+
+
+def windows_fixture_env(env, home):
+    # Only for isolated homes in a disposable hosted CI runner. Go's actual
+    # os.UserHomeDir on Windows reads USERPROFILE, not HOME or GH_CONFIG_DIR.
+    require(bool(os.environ.get("SystemRoot")), "CATALOG_WINDOWS_SYSTEM_ROOT")
+    user_home = pathlib.Path(env["HOME"])
+    env.update(USERPROFILE=str(user_home), SystemRoot=os.environ["SystemRoot"])
+    for key, leaf in (("APPDATA", "appdata"), ("LOCALAPPDATA", "localappdata"),
+                      ("TEMP", "tmp")):
+        folder = home / leaf
+        folder.mkdir()
+        env[key] = str(folder)
+    env["TMP"] = env["TEMP"]
+
+
+def accept(repo, cli, token, *, windows_ci=False):
     require(bool(token.strip()), "CATALOG_LIVE_READ_TOKEN")
+    require((sys.platform == "win32") == windows_ci, "CATALOG_LIVE_PLATFORM_SCOPE")
+    parent = windows_runner_temp() if windows_ci else None
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
     before = tree_fingerprint(repo / "skills")
-    with tempfile.TemporaryDirectory(prefix="tessera-live-catalog-") as folder:
+    with tempfile.TemporaryDirectory(prefix="tessera-live-catalog-", dir=parent) as folder:
         temp = pathlib.Path(folder).resolve()
 
         def isolated(label):
             home = temp / label
             home.mkdir()
             env = fixture_env(home)
+            if windows_ci:
+                windows_fixture_env(env, home)
             env.update(GH_TOKEN=token, GH_TELEMETRY="off",
                        GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
             return home, env
@@ -161,8 +195,8 @@ def accept(repo, cli, token):
                 and tree_fingerprint(stage) == before_duplicate and lock.read_bytes() == lock_bytes,
                 "CATALOG_LIVE_DUPLICATE")
 
-        # Filesystem transaction uses independently verified installed copies.
-        # The two gh homes remain distinct: this does NOT update a profile lockfile.
+        # Filesystem and lockfile transaction uses independently verified copies.
+        # All three homes and transaction roots are disposable and exclusive.
         profile, backup, logs = (temp / n for n in ("profile", "backup", "logs"))
         for path in (profile, backup, logs):
             path.mkdir()
@@ -172,6 +206,20 @@ def accept(repo, cli, token):
         other = profile / "fixture-unselected"
         other.mkdir()
         (other / "marker").write_bytes(b"synthetic unrelated skill\n")
+        # Simulate the installed set using actual gh lock entries from the pins.
+        profile_home, profile_env = isolated("profile-gh")
+        lock_root = pathlib.Path(profile_env["HOME"]) / ".agents"
+        lock_root.mkdir()
+        original_lock = lock_parse(lock.read_bytes())
+        del original_lock["skills"][MISSING]
+        original_lock["skills"][UPDATED] = lock_parse(old_lock.read_bytes())["skills"][UPDATED]
+        original_lock["skills"]["fixture-unselected"] = {"source": "fixture/other", "pinnedRef": "fixture"}
+        original_lock["dismissed"] = {"fixture-unselected": True}
+        before_lock = lock_encode(original_lock)
+        (lock_root / LOCK_NAME).write_bytes(before_lock)
+        lock_stage, lock_backup, lock_journal = (temp / n for n in ("lock-stage", "lock-backup", "lock-journal"))
+        for path in (lock_stage, lock_backup, lock_journal):
+            path.mkdir()
         original = {name: snapshot(profile / name) for name in NAMES - {MISSING}}
         stage_before = {name: snapshot(stage / name) for name in NAMES}
 
@@ -203,9 +251,29 @@ def accept(repo, cli, token):
         for record in contract["records"]:
             for name in LOGS:
                 (logs / record["id"] / name).mkdir(parents=True)
+        after_lock = lock_plan(before_lock, lock.read_bytes(), old_lock.read_bytes(), contract, old_json)
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_PREPARE")
         result = execute(profile, stage, backup, logs, contract)
         require(set(result["completed"]) == {UPDATED, MISSING}, "CATALOG_LIVE_APPLY")
         verify(raw, profile, new_json)
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock) == "LOCK_APPLIED"
+                and (lock_root / LOCK_NAME).read_bytes() == after_lock
+                and (lock_backup / LOCK_NAME).read_bytes() == before_lock, "CATALOG_LIVE_LOCK_APPLY")
+        # Verify the resulting profile via actual gh without reinstallation.
+        listed = gh(profile_home, profile_env, "skill", "list", "--dir", str(profile),
+                    "--json", "skillName,sourceURL,version,pinned,path")
+        require(listed.returncode == 0, "CATALOG_LIVE_PROFILE_LIST")
+        observed = {r["skillName"]: r for r in json.loads(listed.stdout)}
+        require(NAMES <= set(observed), "CATALOG_LIVE_PROFILE_LIST_SET")
+        for row in new["skills"]:
+            actual = observed[row["id"]]
+            require(actual["pinned"] is True and actual["version"] == row["ref"].removeprefix("refs/tags/")
+                    and actual["sourceURL"] == "https://github.com/" + REPO
+                    and actual["path"] == str(profile / row["id"]),
+                    "CATALOG_LIVE_PROFILE_PIN")
+        require((lock_root / LOCK_NAME).read_bytes() == after_lock, "CATALOG_LIVE_PROFILE_LIST_MUTATED")
         require(snapshot(backup / UPDATED) == original[UPDATED], "CATALOG_LIVE_BACKUP")
         require(execute(profile, stage, backup, logs, contract) == result,
                 "CATALOG_LIVE_RESUME")
@@ -214,10 +282,42 @@ def accept(repo, cli, token):
         for name in NAMES:
             shutil.copytree(profile / name, noop / name)
         nochange = preflight(profile, noop, raw, new_json)
+        require(lock_plan(after_lock, lock.read_bytes(), None, nochange, None) == after_lock,
+                "CATALOG_LIVE_LOCK_NOOP")
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock) == "LOCK_APPLIED", "CATALOG_LIVE_LOCK_REPEAT")
         require(not nochange["records"] and len(nochange["skipped"]) == len(NAMES),
                 "CATALOG_LIVE_NOOP")
+        # Reverse only the updated skill; keep the newly installed skill and others.
+        new_row = next(r for r in new["skills"] if r["id"] == UPDATED)
+        restored_lock = rollback_one(after_lock, before_lock, UPDATED, new_row, old["skills"][0])
+        reverse_stage, reverse_backup, reverse_journal = (temp / n for n in ("reverse-stage", "reverse-backup", "reverse-journal"))
+        for path in (reverse_stage, reverse_backup, reverse_journal):
+            path.mkdir()
+        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
+                          after_lock, restored_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_REVERSE_PREPARE")
         restore(profile, stage, backup, logs / UPDATED / "forward", logs / UPDATED / "rollback")
+        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
+                          after_lock, restored_lock) == "LOCK_APPLIED", "CATALOG_LIVE_LOCK_REVERSE")
+        restored = lock_parse((lock_root / LOCK_NAME).read_bytes())
+        expected = lock_parse(after_lock)
+        expected["skills"][UPDATED] = original_lock["skills"][UPDATED]
+        require(restored == expected and restored["dismissed"] == original_lock["dismissed"]
+                and (reverse_backup / LOCK_NAME).read_bytes() == after_lock,
+                "CATALOG_LIVE_LOCK_RESTORED")
         verify(old_raw, profile, old_json)
+        listed = gh(profile_home, profile_env, "skill", "list", "--dir", str(profile),
+                    "--json", "skillName,sourceURL,version,pinned,path")
+        require(listed.returncode == 0, "CATALOG_LIVE_ROLLBACK_LIST")
+        observed = {r["skillName"]: r for r in json.loads(listed.stdout)}
+        for row in new["skills"]:
+            wanted = old["skills"][0] if row["id"] == UPDATED else row
+            actual = observed[row["id"]]
+            require(actual["pinned"] is True
+                    and actual["version"] == wanted["ref"].removeprefix("refs/tags/")
+                    and actual["sourceURL"] == "https://github.com/" + REPO
+                    and actual["path"] == str(profile / row["id"]), "CATALOG_LIVE_ROLLBACK_PIN")
+        require((lock_root / LOCK_NAME).read_bytes() == restored_lock, "CATALOG_LIVE_ROLLBACK_LIST_MUTATED")
         require(snapshot(profile / UPDATED) == original[UPDATED]
                 and snapshot(stage / UPDATED) == stage_before[UPDATED]
                 and all(snapshot(profile / name) == stage_before[name] for name in NAMES - {UPDATED})
@@ -227,12 +327,37 @@ def accept(repo, cli, token):
         verify_lock(old_lock, old)
         require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
 
-    return {"status": "PASS", "catalog": CURRENT, "previous_catalog": PREVIOUS,
+    return {"status": "PASS", "platform": sys.platform, "catalog": CURRENT, "previous_catalog": PREVIOUS,
             "catalog_commit": new["catalog_commit"], "pins": new["skills"],
             "resolver_api_calls": new["api_calls"] + old["api_calls"],
             "actual_gh_install_and_listing": "PASS", "fresh_gh_lock_metadata": "PASS",
             "raw_and_stage": "PASS", "duplicate": "PASS", "local_edit_refusal": "PASS",
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
             "file_rollback": "PASS", "unselected_preservation": "PASS",
-            "profile_lockfile_apply": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
+            "profile_lockfile_apply": "DISPOSABLE_PASS", "profile_lockfile_rollback": "DISPOSABLE_PASS",
+            "owner_profile": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
             "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=pathlib.Path, required=True)
+    parser.add_argument("--cli", type=pathlib.Path, required=True)
+    parser.add_argument("--windows-ci", action="store_true", required=True)
+    args = parser.parse_args()
+    try:
+        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                        windows_ci=args.windows_ci)
+    except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
+            TypeError, KeyError, subprocess.SubprocessError) as exc:
+        code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else ""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,100}", code):
+            code = "CATALOG_WINDOWS_RUNTIME"
+        print("BLOCKED: " + code, file=sys.stderr)
+        return 1
+    print("GH_CATALOG_PINS_PASS: " + json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

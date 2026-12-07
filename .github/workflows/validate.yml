@@ -367,6 +367,29 @@ jobs:
         run: python -B tools/run_skill_tests.py
       - name: Запустить полный unit suite каталога на Windows
         run: python -B -m unittest discover -s tests -v
+      - name: Проверить реальные pins и lockfile на Windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'tessera-gh-windows-2.105.0'
+          if (Test-Path -LiteralPath $stage) { throw 'Fixture directory already exists' }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          try {
+            $archive = Join-Path $stage 'gh.zip'
+            curl.exe --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 120 --proto '=https' --proto-redir '=https' --output $archive https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_windows_amd64.zip
+            if ($LASTEXITCODE -ne 0) { throw 'gh download failed' }
+            if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627') { throw 'gh archive hash mismatch' }
+            $expanded = Join-Path $stage 'expanded'
+            Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+            $executables = @(Get-ChildItem -LiteralPath $expanded -Filter gh.exe -Recurse -File)
+            if ($executables.Count -ne 1) { throw 'Unexpected gh archive layout' }
+            python -B tools/check_official_catalog_pins.py --repo . --cli $executables[0].FullName --windows-ci
+            if ($LASTEXITCODE -ne 0) { throw 'Windows pin acceptance failed' }
+          } finally {
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop
+          }
 
   validate:
     name: validate

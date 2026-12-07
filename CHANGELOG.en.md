@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.122 — Coordinated lockfile updates
+
+- Added gh lockfile validation and merge against exact previous and new pins; neighboring entries and the original copy are retained. Preparation, recovery and rollback are tested in disposable profiles with actual gh list. Owner profiles are untouched; CI pending.
+- Added the live pins and lockfile scenario to the required Windows CI check with hash-pinned gh 2.105.0 and disposable homes.
+- PR #129 passed all five required jobs: 936 tests (3 skips), containerized Semgrep and 2033 Git blobs with no findings, parity confirmed.
+
 ## 0.0.121 — Isolated static Semgrep
 
 - Semgrep runs through a restricted Docker adapter with the same version, hashed dependencies, rules and exclusions. The exact contract, result, input files and network-disabled container configuration are checked. No host fallback; live CI pending.
