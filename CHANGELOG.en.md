@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.120 — Added live independent tag acceptance
+
+- CI uses actual gh for the four independent v0.0.118 pins, verifies Git trees, metadata, lockfile and duplicate refusal in isolated temporary homes.
+- Disposable copies exercise missing-skill install, staged update, local edit refusal, no-op and rollback retaining other skills. No production lockfile updater or client acceptance is claimed; CI pending.
+- PR #127 passed all five required jobs; the actual scanner identified both YR4 signatures. Raw FAIL retained, G09 remains PARTIAL; 0.0.119 main CI pending.
+
 ## 0.0.119 — Fixed YARA signature identification
 
 - Match the exact pattern field of the pinned YR4 report instead of the generic explanation. Unknown values remain unresolved; scores, rules and suppressions are unchanged.

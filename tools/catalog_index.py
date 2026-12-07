@@ -248,7 +248,7 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
             "publication": "NOT_VERIFIED", "snapshot_atomic": False, "api_calls": calls}
 
 
-def gh_transport(executable):
+def gh_transport(executable, *, env=None, cwd=None):
     require(executable.is_absolute() and executable.is_file(), "CATALOG_GH_PATH")
     deadline = time.monotonic() + MAX_SECONDS
 
@@ -260,7 +260,7 @@ def gh_transport(executable):
         run = subprocess.run([str(executable), "api", "--hostname", "github.com",
                               "--method", "GET", "repos/" + REPO + "/" + path],
                              stdin=subprocess.DEVNULL, capture_output=True,
-                             timeout=min(20, remaining), check=False)
+                             timeout=min(20, remaining), check=False, env=env, cwd=cwd)
         require(run.returncode == 0 and time.monotonic() < deadline, "CATALOG_API_FAILED")
         return decode(run.stdout, MAX_REPLY)
     return get
