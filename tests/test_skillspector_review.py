@@ -201,23 +201,24 @@ class SkillSpectorTests(unittest.TestCase):
 
     def test_reviewed_yara_signature_is_exact_and_bounded(self):
         data = self.report()
-        explanation = (
+        pattern = (
             "YARA rule 'agent_skill_prompt_injection_hidden_instructions': "
             "Prompt injection or hidden instructions embedded in AI agent skill text [agent_skills]"
         )
         data["issues"] = [
-            {"id": "YR4", "severity": "HIGH", "explanation": explanation,
+            {"id": "YR4", "severity": "HIGH", "pattern": pattern,
+             "explanation": "generic rule description",
              "occurrences": [{"file": "SKILL.md", "start_line": 1},
                              {"file": "SKILL.md", "start_line": 2}]},
-            {"id": "YR4", "severity": "HIGH", "explanation": explanation + " private suffix",
+            {"id": "YR4", "severity": "HIGH", "pattern": pattern + " private suffix",
              "occurrences": [{"file": "SKILL.md", "start_line": 3}]},
-            {"id": "YR4", "severity": "HIGH", "explanation": {"private": "identifier"},
+            {"id": "YR4", "severity": "HIGH", "pattern": {"private": "identifier"},
              "occurrences": [{"file": "SKILL.md", "start_line": 4}]},
-            {"id": "YR4", "severity": "HIGH",
+            {"id": "YR4", "severity": "HIGH", "explanation": pattern,
              "occurrences": [{"file": "SKILL.md", "start_line": 5}]},
-            {"id": "E2", "severity": "HIGH", "explanation": explanation,
+            {"id": "E2", "severity": "HIGH", "pattern": pattern,
              "occurrences": [{"file": "SKILL.md", "start_line": 6}]},
-            {"id": "YR4", "severity": "MEDIUM", "explanation": explanation,
+            {"id": "YR4", "severity": "MEDIUM", "pattern": pattern,
              "occurrences": [{"file": "SKILL.md", "start_line": 7}]},
         ]
         data["analysis_completeness"].update({"findings_before_filtering": 6,
@@ -238,7 +239,8 @@ class SkillSpectorTests(unittest.TestCase):
         self.assertEqual(result["scanner_exit"], 1)
         self.assertEqual(result["suppressed_count"], 0)
         self.assertNotIn("private", str(result))
-        self.assertNotIn(explanation, str(result))
+        self.assertNotIn(pattern, str(result))
+        self.assertNotIn("generic rule description", str(result))
 
     def test_high_occurrence_output_limit_and_malformed_group(self):
         data = self.report()
