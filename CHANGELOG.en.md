@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.121 — Isolated static Semgrep
+
+- Semgrep runs through a restricted Docker adapter with the same version, hashed dependencies, rules and exclusions. The exact contract, result, input files and network-disabled container configuration are checked. No host fallback; live CI pending.
+- Recorded verified remote installation of four independent pins and YR4 identification. Owner profiles were not modified.
+
 ## 0.0.120 — Added live independent tag acceptance
 
 - CI uses actual gh for the four independent v0.0.118 pins, verifies Git trees, metadata, lockfile and duplicate refusal in isolated temporary homes.
