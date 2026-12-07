@@ -18,6 +18,8 @@ from gh_stage import verify
 from profile_batch import preflight
 from profile_batch_apply import execute, LOGS
 from profile_rollback import restore
+from profile_lock import (plan as lock_plan, swap as lock_swap, rollback_one,
+                          parse as lock_parse, encoded as lock_encode, NAME as LOCK_NAME)
 
 # Published catalog snapshots. Never use floating main for a fixture install.
 CURRENT = "0.0.118"
@@ -161,8 +163,8 @@ def accept(repo, cli, token):
                 and tree_fingerprint(stage) == before_duplicate and lock.read_bytes() == lock_bytes,
                 "CATALOG_LIVE_DUPLICATE")
 
-        # Filesystem transaction uses independently verified installed copies.
-        # The two gh homes remain distinct: this does NOT update a profile lockfile.
+        # Filesystem and lockfile transaction uses independently verified copies.
+        # All three homes and transaction roots are disposable and exclusive.
         profile, backup, logs = (temp / n for n in ("profile", "backup", "logs"))
         for path in (profile, backup, logs):
             path.mkdir()
@@ -172,6 +174,20 @@ def accept(repo, cli, token):
         other = profile / "fixture-unselected"
         other.mkdir()
         (other / "marker").write_bytes(b"synthetic unrelated skill\n")
+        # Simulate the installed set using actual gh lock entries from the pins.
+        profile_home, profile_env = isolated("profile-gh")
+        lock_root = pathlib.Path(profile_env["HOME"]) / ".agents"
+        lock_root.mkdir()
+        original_lock = lock_parse(lock.read_bytes())
+        del original_lock["skills"][MISSING]
+        original_lock["skills"][UPDATED] = lock_parse(old_lock.read_bytes())["skills"][UPDATED]
+        original_lock["skills"]["fixture-unselected"] = {"source": "fixture/other", "pinnedRef": "fixture"}
+        original_lock["dismissed"] = {"fixture-unselected": True}
+        before_lock = lock_encode(original_lock)
+        (lock_root / LOCK_NAME).write_bytes(before_lock)
+        lock_stage, lock_backup, lock_journal = (temp / n for n in ("lock-stage", "lock-backup", "lock-journal"))
+        for path in (lock_stage, lock_backup, lock_journal):
+            path.mkdir()
         original = {name: snapshot(profile / name) for name in NAMES - {MISSING}}
         stage_before = {name: snapshot(stage / name) for name in NAMES}
 
@@ -203,9 +219,27 @@ def accept(repo, cli, token):
         for record in contract["records"]:
             for name in LOGS:
                 (logs / record["id"] / name).mkdir(parents=True)
+        after_lock = lock_plan(before_lock, lock.read_bytes(), old_lock.read_bytes(), contract, old_json)
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_PREPARE")
         result = execute(profile, stage, backup, logs, contract)
         require(set(result["completed"]) == {UPDATED, MISSING}, "CATALOG_LIVE_APPLY")
         verify(raw, profile, new_json)
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock) == "LOCK_APPLIED"
+                and (lock_root / LOCK_NAME).read_bytes() == after_lock
+                and (lock_backup / LOCK_NAME).read_bytes() == before_lock, "CATALOG_LIVE_LOCK_APPLY")
+        # Verify the resulting profile via actual gh without reinstallation.
+        listed = gh(profile_home, profile_env, "skill", "list", "--dir", str(profile),
+                    "--json", "skillName,sourceURL,version,pinned,path")
+        require(listed.returncode == 0, "CATALOG_LIVE_PROFILE_LIST")
+        observed = {r["skillName"]: r for r in json.loads(listed.stdout)}
+        require(NAMES <= set(observed), "CATALOG_LIVE_PROFILE_LIST_SET")
+        for row in new["skills"]:
+            actual = observed[row["id"]]
+            require(actual["pinned"] is True and actual["version"] == row["ref"].removeprefix("refs/tags/"),
+                    "CATALOG_LIVE_PROFILE_PIN")
+        require((lock_root / LOCK_NAME).read_bytes() == after_lock, "CATALOG_LIVE_PROFILE_LIST_MUTATED")
         require(snapshot(backup / UPDATED) == original[UPDATED], "CATALOG_LIVE_BACKUP")
         require(execute(profile, stage, backup, logs, contract) == result,
                 "CATALOG_LIVE_RESUME")
@@ -214,9 +248,29 @@ def accept(repo, cli, token):
         for name in NAMES:
             shutil.copytree(profile / name, noop / name)
         nochange = preflight(profile, noop, raw, new_json)
+        require(lock_plan(after_lock, lock.read_bytes(), None, nochange, None) == after_lock,
+                "CATALOG_LIVE_LOCK_NOOP")
+        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
+                          before_lock, after_lock) == "LOCK_APPLIED", "CATALOG_LIVE_LOCK_REPEAT")
         require(not nochange["records"] and len(nochange["skipped"]) == len(NAMES),
                 "CATALOG_LIVE_NOOP")
+        # Reverse only the updated skill; keep the newly installed skill and others.
+        new_row = next(r for r in new["skills"] if r["id"] == UPDATED)
+        restored_lock = rollback_one(after_lock, before_lock, UPDATED, new_row, old["skills"][0])
+        reverse_stage, reverse_backup, reverse_journal = (temp / n for n in ("reverse-stage", "reverse-backup", "reverse-journal"))
+        for path in (reverse_stage, reverse_backup, reverse_journal):
+            path.mkdir()
+        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
+                          after_lock, restored_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_REVERSE_PREPARE")
         restore(profile, stage, backup, logs / UPDATED / "forward", logs / UPDATED / "rollback")
+        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
+                          after_lock, restored_lock) == "LOCK_APPLIED", "CATALOG_LIVE_LOCK_REVERSE")
+        restored = lock_parse((lock_root / LOCK_NAME).read_bytes())
+        expected = lock_parse(after_lock)
+        expected["skills"][UPDATED] = original_lock["skills"][UPDATED]
+        require(restored == expected and restored["dismissed"] == original_lock["dismissed"]
+                and (reverse_backup / LOCK_NAME).read_bytes() == after_lock,
+                "CATALOG_LIVE_LOCK_RESTORED")
         verify(old_raw, profile, old_json)
         require(snapshot(profile / UPDATED) == original[UPDATED]
                 and snapshot(stage / UPDATED) == stage_before[UPDATED]
@@ -234,5 +288,6 @@ def accept(repo, cli, token):
             "raw_and_stage": "PASS", "duplicate": "PASS", "local_edit_refusal": "PASS",
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
             "file_rollback": "PASS", "unselected_preservation": "PASS",
-            "profile_lockfile_apply": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
+            "profile_lockfile_apply": "DISPOSABLE_PASS", "profile_lockfile_rollback": "DISPOSABLE_PASS",
+            "owner_profile": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
             "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
