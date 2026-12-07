@@ -3,6 +3,7 @@ import io
 import threading
 import pathlib
 import sys
+import subprocess
 import tempfile
 import time
 import unittest
@@ -158,6 +159,22 @@ class HistoryContainerTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     list(c.scan_batches(None, {}, {"a"*40: 1}, deadline, None, workers))
                 read.assert_not_called()
+
+    def test_batch_timeout_redacted_and_bounded(self):
+        with mock.patch.object(c, "run_records", side_effect=subprocess.TimeoutExpired(["private-path"], 10)) as run:
+            with self.assertRaisesRegex(RuntimeError, "^HISTORY_CONTAINER_BATCH_TIMEOUT$"):
+                c.execute_batch(None, [(0, b"x")], time.monotonic() + 10)
+            self.assertGreater(run.call_args.kwargs["timeout"], 0)
+            self.assertLessEqual(run.call_args.kwargs["timeout"], 10)
+        with mock.patch.object(c, "run_records") as run:
+            with self.assertRaisesRegex(RuntimeError, "DEADLINE"):
+                c.execute_batch(None, [(0, b"x")], 0)
+            run.assert_not_called()
+
+    def test_history_budget_retains_hard_job_reserve(self):
+        self.assertEqual(h.MAX_SECONDS, 480)
+        self.assertEqual(c.DEADLINE, 660)
+        self.assertGreaterEqual(1200 - h.MAX_SECONDS - c.DEADLINE, 60)
 
     def test_snapshot_order_independent(self):
         self.assertEqual(h.history_snapshot({"a": 1, "b": 2}), h.history_snapshot({"b": 2, "a": 1}))

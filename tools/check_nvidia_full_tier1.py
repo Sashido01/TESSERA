@@ -268,6 +268,9 @@ def accept(repo, cli, skillspector, bandit, gitleaks, semgrep, semgrep_rules, ba
     semgrep_rules = semgrep_rules.resolve(strict=True)
     bandit_packages = bandit_packages.resolve(strict=True)
     sp_packages = sp_packages.resolve(strict=True)
+    from check_integrated_semgrep import package_root, packages
+    semgrep_packages = package_root(semgrep)
+    semgrep_before = packages(semgrep_packages)
     bandit_ini = semgrep_rules.parent / "bandit.ini"
     from check_integrated_bandit import ini_ok
     ini_ok(bandit_ini.read_bytes())
@@ -306,10 +309,19 @@ def accept(repo, cli, skillspector, bandit, gitleaks, semgrep, semgrep_rules, ba
                            + ")\nfrom check_integrated_skillspector import main\nsys.exit(main(sys.argv[1:], "
                            + repr(str(temp)) + ", " + repr(str(sp_packages)) + "))\n", encoding="utf-8")
         sp_shim.chmod(0o700)
+        semgrep_shim = private_bin / "semgrep"
+        semgrep_receipts = temp / "semgrep-receipts"
+        semgrep_receipts.mkdir()
+        semgrep_shim.write_text("#!" + sys.executable + "\nimport sys\nsys.path.insert(0, "
+                                + repr(str(pathlib.Path(__file__).resolve().parent))
+                                + ")\nfrom check_integrated_semgrep import main\nsys.exit(main(sys.argv[1:], "
+                                + repr(str(temp)) + ", " + repr(str(semgrep_packages)) + ", "
+                                + repr(str(semgrep_rules)) + "))\n", encoding="utf-8")
+        semgrep_shim.chmod(0o700)
         env.update({"PATH": os.pathsep.join((str(private_bin), str(cli.parent), "/usr/bin", "/bin")),
                     "SKILLEVALUATOR_SKILLSPECTOR_PATH": str(sp_shim),
                     "SKILLEVALUATOR_BANDIT_PATH": str(bandit_shim),
-                    "SKILLEVALUATOR_SEMGREP_PATH": str(semgrep),
+                    "SKILLEVALUATOR_SEMGREP_PATH": str(semgrep_shim),
                     "SKILLEVALUATOR_REQUIRE_SEMGREP": "1",
                     "SEMGREP_SEND_METRICS": "off",
                     "SEMGREP_ENABLE_VERSION_CHECK": "0",
@@ -320,7 +332,7 @@ def accept(repo, cli, skillspector, bandit, gitleaks, semgrep, semgrep_rules, ba
         require(shutil.which("gitleaks", path=env["PATH"]) == str(shim)
                 and shutil.which("bandit", path=env["PATH"]) == str(bandit_shim)
                 and shutil.which("skillspector", path=env["PATH"]) == str(sp_shim)
-                and shutil.which("semgrep", path=env["PATH"]) is None,
+                and shutil.which("semgrep", path=env["PATH"]) == str(semgrep_shim),
                 "FULL_TIER1_SCANNER_RESOLUTION")
         def run(path, args, timeout=15, *, cwd=temp):
             return subprocess.run([str(path), *args], cwd=cwd, env=env,
@@ -337,10 +349,12 @@ def accept(repo, cli, skillspector, bandit, gitleaks, semgrep, semgrep_rules, ba
         require(version.returncode == 0 and re.search(rb"\bbandit 1\.9\.4\b", version.stdout),
                 "FULL_TIER1_BANDIT_VERSION")
         bandit_probe = bandit_control(run, bandit_shim, temp, bandit_ini)
-        version = run(semgrep, ["--version"], 30)
+        version = run(semgrep_shim, ["--version"], 115)
         require(version.returncode == 0 and version.stdout.strip() == SEMGREP_VERSION.encode(),
                 "FULL_TIER1_SEMGREP_VERSION")
-        semgrep_probe = semgrep_control(run, semgrep, semgrep_rules, temp)
+        semgrep_probe = semgrep_control(run, semgrep_shim, semgrep_rules, temp)
+        require(run(semgrep_shim, ["scan", "--config", "auto"]).returncode == 2,
+                "FULL_TIER1_SEMGREP_REJECT")
         version = run(shim, ["version"])
         require(version.returncode == 0 and version.stdout.strip() == b"8.30.1",
                 "FULL_TIER1_GITLEAKS_VERSION")
@@ -371,16 +385,21 @@ def accept(repo, cli, skillspector, bandit, gitleaks, semgrep, semgrep_rules, ba
                     "FULL_TIER1_BANDIT_RECEIPT")
             require(any(x.name.startswith(skill.name + "-") for x in sp_receipts.iterdir()),
                     "FULL_TIER1_SP_RECEIPT")
+            require(len([x for x in semgrep_receipts.iterdir()
+                         if x.name.startswith(skill.name + "-")]) == 1,
+                    "FULL_TIER1_SEMGREP_RECEIPT")
         require(results and tree_fingerprint(source) == before
                 and tree_fingerprint(original) == before, "FULL_TIER1_SOURCE_MUTATED")
         require(not (temp / "runtime" / "skillspector").exists()
                 and not (temp / "runtime" / "gitleaks").exists()
-                and not (temp / "runtime" / "bandit").exists(), "FULL_TIER1_MANAGED_FALLBACK")
+                and not (temp / "runtime" / "bandit").exists()
+                and not (temp / "runtime" / "semgrep").exists(), "FULL_TIER1_MANAGED_FALLBACK")
         require(hashlib.sha256(gitleaks.read_bytes()).hexdigest() == GITLEAKS_SHA,
                 "FULL_TIER1_GITLEAKS_CHANGED")
+        require(packages(semgrep_packages) == semgrep_before, "FULL_TIER1_SEMGREP_PACKAGES")
     return {"execution": "PASS", "scope": "INTEGRATED_STATIC_TIER1", "checks": CHECKS.split(","),
             "llm": "DISABLED", "semgrep": "EXECUTED", "skills": results,
-            "semgrep_control": semgrep_probe,
+            "semgrep_control": semgrep_probe, "semgrep_isolation": "DOCKER_RESTRICTED_SNAPSHOT",
             "policy": "ADVISORY_FINDINGS", "certification": "NOT_VERIFIED",
             "live_shim_control": control, "gitleaks_isolation": "DOCKER_RESTRICTED_SNAPSHOT",
             "bandit_isolation": "DOCKER_RESTRICTED_SNAPSHOT", "bandit_control": bandit_probe,
