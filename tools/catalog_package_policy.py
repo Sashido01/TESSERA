@@ -14,7 +14,9 @@ GH_STAGE_FILE = "tools/gh_stage.py"
 
 
 def update_files(version):
-    return UPDATE_FILES | ({GH_STAGE_FILE} if tuple(map(int, version.split("."))) >= (0, 0, 98) else set())
+    v = tuple(map(int, version.split(".")))
+    return (UPDATE_FILES | ({GH_STAGE_FILE} if v >= (0, 0, 98) else set())
+            | ({"tools/catalog_raw.py"} if v >= (0, 0, 123) else set()))
 
 
 BASE_FILES = frozenset({"LICENSE", "README.md", "README.en.md", "VERSION"})

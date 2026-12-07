@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.123 — Added exact tree acquisition through the API
+
+- Selected raw Git trees are downloaded via GitHub GET without cloning history. Hashes, modes, safe names, bounds and repeated ref observations are checked; writes are confined to a new stage. Added tests and comparison with independent Git snapshots on Linux/Windows; CI pending.
+- PR #130 passed all five required jobs: install, update and lockfile rollback in disposable profiles on both OSes confirmed. Owner profiles were not modified.
+
 ## 0.0.122 — Coordinated lockfile updates
 
 - Added gh lockfile validation and merge against exact previous and new pins; neighboring entries and the original copy are retained. Preparation, recovery and rollback are tested in disposable profiles with actual gh list. Owner profiles are untouched; CI pending.

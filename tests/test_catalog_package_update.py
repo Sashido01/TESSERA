@@ -119,6 +119,11 @@ class UpdatePackageTests(unittest.TestCase):
         for version in ("0.0.98", "0.1.0"):
             self.assertIn("tools/gh_stage.py", update_files(version))
 
+    def test_raw_export_version_gate(self):
+        self.assertNotIn("tools/catalog_raw.py", update_files("0.0.122"))
+        for version in ("0.0.123", "0.1.0"):
+            self.assertIn("tools/catalog_raw.py", update_files(version))
+
     def test_version_gate(self):
         for version in ("0.0.21", "0.0.96"):
             self.assertFalse(requires_update_files(version))

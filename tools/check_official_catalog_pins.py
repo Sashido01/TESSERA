@@ -18,6 +18,7 @@ from check_official_local_install import (VERSION, InstallCheckError, fixture_en
 from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
 from check_official_skill_update import snapshot
 from gh_stage import verify
+from catalog_raw import prepare as prepare_raw
 from profile_batch import preflight
 from profile_plan import ordinary_root
 from profile_batch_apply import execute, LOGS
@@ -147,6 +148,13 @@ def accept(repo, cli, token, *, windows_ci=False):
         raw, old_raw = temp / "raw", temp / "old-raw"
         export_raw(repo, env, raw, new)
         export_raw(repo, old_env, old_raw, old)
+        # One selected real pin via GitHub GET only; compare with independent Git bytes.
+        selected = resolve(gh_transport(cli, env=env, cwd=new_home), CURRENT,
+                           skills=("repository-workflow",), operation="update")
+        api_raw = temp / "api-raw"
+        api_proof = prepare_raw(gh_transport(cli, env=env, cwd=new_home), selected, api_raw)
+        require(tree_fingerprint(api_raw / "repository-workflow") ==
+                tree_fingerprint(raw / "repository-workflow"), "CATALOG_LIVE_API_RAW_PARITY")
 
         def gh(home, env, *args):
             return run_command(subprocess.run, [str(cli), *args], cwd=home, env=env)
@@ -330,6 +338,9 @@ def accept(repo, cli, token, *, windows_ci=False):
     return {"status": "PASS", "platform": sys.platform, "catalog": CURRENT, "previous_catalog": PREVIOUS,
             "catalog_commit": new["catalog_commit"], "pins": new["skills"],
             "resolver_api_calls": new["api_calls"] + old["api_calls"],
+            "raw_api_resolver_calls": selected["api_calls"],
+            "raw_api_download_calls": api_proof["download_api_calls"],
+            "raw_api_git_parity": "PASS",
             "actual_gh_install_and_listing": "PASS", "fresh_gh_lock_metadata": "PASS",
             "raw_and_stage": "PASS", "duplicate": "PASS", "local_edit_refusal": "PASS",
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
