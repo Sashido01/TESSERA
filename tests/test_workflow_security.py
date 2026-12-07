@@ -120,6 +120,17 @@ class WorkflowSecurityTests(unittest.TestCase):
         )
         self.assertTrue(any("ZIP после тестов" in e for e in module.validate_workflow(modified)))
 
+    def test_windows_live_pins_cannot_be_skipped_or_retargeted(self):
+        for old, new in (
+                ("--windows-ci", ""),
+                ("8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627", "0" * 64),
+                ("--cli $executables[0].FullName", "--cli gh"),
+                ("Windows pin acceptance failed", "ignored")):
+            with self.subTest(old=old):
+                changed = WORKFLOW.replace(old, new)
+                self.assertNotEqual(changed, WORKFLOW)
+                self.assertIn("PARALLEL_WINDOWS_SCOPE_INVALID", module.validate_workflow(changed))
+
     def test_remote_install_is_required(self):
         modified = WORKFLOW.replace("run: python tools/check_official_remote_install.py", "run: echo")
         self.assertTrue(any("удалённой проверки" in e for e in module.validate_workflow(modified)))

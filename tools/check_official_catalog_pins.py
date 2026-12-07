@@ -1,7 +1,10 @@
 """Live pinned gh acceptance; exclusive CI fixtures, never an owner profile."""
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import sys
 import pathlib
 import re
 import shutil
@@ -10,12 +13,13 @@ import tempfile
 
 from catalog_index import (CatalogError, REPO, decode, gh_transport, resolve,
                            require, oid)
-from check_official_local_install import (VERSION, fixture_env, run_command,
+from check_official_local_install import (VERSION, InstallCheckError, fixture_env, run_command,
                                           safe_destination, tree_fingerprint)
 from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
 from check_official_skill_update import snapshot
 from gh_stage import verify
 from profile_batch import preflight
+from profile_plan import ordinary_root
 from profile_batch_apply import execute, LOGS
 from profile_rollback import restore
 from profile_lock import (plan as lock_plan, swap as lock_swap, rollback_one,
@@ -89,17 +93,45 @@ def verify_lock(path, resolution):
                         for k in ("installedAt", "updatedAt")), "CATALOG_LIVE_LOCK_PIN")
 
 
-def accept(repo, cli, token):
+def windows_runner_temp():
+    # This guard scopes the test driver to the explicitly selected ephemeral
+    # hosted runner. Environment labels are not a security or auth boundary.
+    require(sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("RUNNER_OS") == "Windows"
+            and bool(os.environ.get("RUNNER_TEMP")), "CATALOG_WINDOWS_RUNNER")
+    return ordinary_root(pathlib.Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))
+
+
+def windows_fixture_env(env, home):
+    # Only for isolated homes in a disposable hosted CI runner. Go's actual
+    # os.UserHomeDir on Windows reads USERPROFILE, not HOME or GH_CONFIG_DIR.
+    require(bool(os.environ.get("SystemRoot")), "CATALOG_WINDOWS_SYSTEM_ROOT")
+    user_home = pathlib.Path(env["HOME"])
+    env.update(USERPROFILE=str(user_home), SystemRoot=os.environ["SystemRoot"])
+    for key, leaf in (("APPDATA", "appdata"), ("LOCALAPPDATA", "localappdata"),
+                      ("TEMP", "tmp")):
+        folder = home / leaf
+        folder.mkdir()
+        env[key] = str(folder)
+    env["TMP"] = env["TEMP"]
+
+
+def accept(repo, cli, token, *, windows_ci=False):
     require(bool(token.strip()), "CATALOG_LIVE_READ_TOKEN")
+    require((sys.platform == "win32") == windows_ci, "CATALOG_LIVE_PLATFORM_SCOPE")
+    parent = windows_runner_temp() if windows_ci else None
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
     before = tree_fingerprint(repo / "skills")
-    with tempfile.TemporaryDirectory(prefix="tessera-live-catalog-") as folder:
+    with tempfile.TemporaryDirectory(prefix="tessera-live-catalog-", dir=parent) as folder:
         temp = pathlib.Path(folder).resolve()
 
         def isolated(label):
             home = temp / label
             home.mkdir()
             env = fixture_env(home)
+            if windows_ci:
+                windows_fixture_env(env, home)
             env.update(GH_TOKEN=token, GH_TELEMETRY="off",
                        GH_NO_EXTENSION_UPDATE_NOTIFIER="1")
             return home, env
@@ -295,7 +327,7 @@ def accept(repo, cli, token):
         verify_lock(old_lock, old)
         require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
 
-    return {"status": "PASS", "catalog": CURRENT, "previous_catalog": PREVIOUS,
+    return {"status": "PASS", "platform": sys.platform, "catalog": CURRENT, "previous_catalog": PREVIOUS,
             "catalog_commit": new["catalog_commit"], "pins": new["skills"],
             "resolver_api_calls": new["api_calls"] + old["api_calls"],
             "actual_gh_install_and_listing": "PASS", "fresh_gh_lock_metadata": "PASS",
@@ -305,3 +337,27 @@ def accept(repo, cli, token):
             "profile_lockfile_apply": "DISPOSABLE_PASS", "profile_lockfile_rollback": "DISPOSABLE_PASS",
             "owner_profile": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
             "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=pathlib.Path, required=True)
+    parser.add_argument("--cli", type=pathlib.Path, required=True)
+    parser.add_argument("--windows-ci", action="store_true", required=True)
+    args = parser.parse_args()
+    try:
+        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                        windows_ci=args.windows_ci)
+    except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
+            TypeError, KeyError, subprocess.SubprocessError) as exc:
+        code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else ""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,100}", code):
+            code = "CATALOG_WINDOWS_RUNTIME"
+        print("BLOCKED: " + code, file=sys.stderr)
+        return 1
+    print("GH_CATALOG_PINS_PASS: " + json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
