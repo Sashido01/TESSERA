@@ -23,6 +23,7 @@ from profile_batch import preflight
 from profile_plan import ordinary_root
 from profile_batch_apply import execute, LOGS
 from profile_rollback import restore
+from profile_transaction import apply as coordinated_apply, rollback as coordinated_rollback
 from profile_lock import (plan as lock_plan, swap as lock_swap, rollback_one,
                           parse as lock_parse, encoded as lock_encode, NAME as LOCK_NAME)
 
@@ -193,6 +194,8 @@ def accept(repo, cli, token, *, windows_ci=False):
         new_json, old_json = encoded(new), encoded(old)
         verify(raw, stage, new_json)
         verify(old_raw, baseline, old_json)
+        require(verify(api_raw, stage, encoded(selected))["skills"][0]["tree"] ==
+                selected["skills"][0]["tree"], "CATALOG_LIVE_API_GH_PARITY")
 
         # A duplicate in the fresh installed set must not mutate bytes or lock.
         row = next(r for r in new["skills"] if r["id"] == UPDATED)
@@ -260,9 +263,10 @@ def accept(repo, cli, token, *, windows_ci=False):
             for name in LOGS:
                 (logs / record["id"] / name).mkdir(parents=True)
         after_lock = lock_plan(before_lock, lock.read_bytes(), old_lock.read_bytes(), contract, old_json)
-        require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
-                          before_lock, after_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_PREPARE")
-        result = execute(profile, stage, backup, logs, contract)
+        file_roots = (profile, stage, backup, logs)
+        lock_roots = (lock_root, lock_stage, lock_backup, lock_journal)
+        result = coordinated_apply(file_roots, lock_roots, contract, before_lock, after_lock)
+        require(result["lockfile"] == "LOCK_APPLIED", "CATALOG_LIVE_COORDINATED_APPLY")
         require(set(result["completed"]) == {UPDATED, MISSING}, "CATALOG_LIVE_APPLY")
         verify(raw, profile, new_json)
         require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
@@ -283,7 +287,7 @@ def accept(repo, cli, token, *, windows_ci=False):
                     "CATALOG_LIVE_PROFILE_PIN")
         require((lock_root / LOCK_NAME).read_bytes() == after_lock, "CATALOG_LIVE_PROFILE_LIST_MUTATED")
         require(snapshot(backup / UPDATED) == original[UPDATED], "CATALOG_LIVE_BACKUP")
-        require(execute(profile, stage, backup, logs, contract) == result,
+        require(coordinated_apply(file_roots, lock_roots, contract, before_lock, after_lock) == result,
                 "CATALOG_LIVE_RESUME")
         noop = temp / "noop"
         noop.mkdir()
@@ -302,11 +306,15 @@ def accept(repo, cli, token, *, windows_ci=False):
         reverse_stage, reverse_backup, reverse_journal = (temp / n for n in ("reverse-stage", "reverse-backup", "reverse-journal"))
         for path in (reverse_stage, reverse_backup, reverse_journal):
             path.mkdir()
-        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
-                          after_lock, restored_lock, prepare=True) == "LOCK_PREPARED", "CATALOG_LIVE_LOCK_REVERSE_PREPARE")
-        restore(profile, stage, backup, logs / UPDATED / "forward", logs / UPDATED / "rollback")
-        require(lock_swap(lock_root, reverse_stage, reverse_backup, reverse_journal,
-                          after_lock, restored_lock) == "LOCK_APPLIED", "CATALOG_LIVE_LOCK_REVERSE")
+        reverse_roots = (lock_root, reverse_stage, reverse_backup, reverse_journal)
+        reversed_result = coordinated_rollback(file_roots, lock_roots, reverse_roots,
+                                               contract, before_lock, after_lock, UPDATED,
+                                               new_row, old["skills"][0])
+        require(reversed_result["lockfile"] == "LOCK_APPLIED"
+                and coordinated_rollback(file_roots, lock_roots, reverse_roots,
+                                         contract, before_lock, after_lock, UPDATED,
+                                         new_row, old["skills"][0]) == reversed_result,
+                "CATALOG_LIVE_LOCK_REVERSE")
         restored = lock_parse((lock_root / LOCK_NAME).read_bytes())
         expected = lock_parse(after_lock)
         expected["skills"][UPDATED] = original_lock["skills"][UPDATED]
@@ -340,7 +348,8 @@ def accept(repo, cli, token, *, windows_ci=False):
             "resolver_api_calls": new["api_calls"] + old["api_calls"],
             "raw_api_resolver_calls": selected["api_calls"],
             "raw_api_download_calls": api_proof["download_api_calls"],
-            "raw_api_git_parity": "PASS",
+            "raw_api_git_parity": "PASS", "raw_api_gh_parity": "PASS",
+            "coordinated_apply_resume_rollback": "DISPOSABLE_PASS",
             "actual_gh_install_and_listing": "PASS", "fresh_gh_lock_metadata": "PASS",
             "raw_and_stage": "PASS", "duplicate": "PASS", "local_edit_refusal": "PASS",
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",

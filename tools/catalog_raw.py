@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import pathlib
 import sys
 import time
@@ -134,14 +135,22 @@ def prepare(get, resolution, destination, *, latest=False):
     ordinary_root(destination)
     for name, (files, directories) in material.items():
         skill = destination / name
-        skill.mkdir(mode=0o700)
+        # Private outer root; internal modes match the ordinary gh stage.
+        skill.mkdir(mode=0o755)
+        if os.name != "nt":
+            skill.chmod(0o755)
         for rel in sorted(directories, key=lambda n: (n.count("/"), n)):
-            (skill / rel).mkdir(mode=0o700)
+            folder = skill / rel
+            folder.mkdir(mode=0o755)
+            if os.name != "nt":
+                folder.chmod(0o755)
         for rel, data in files.items():
             path = skill / rel
             ordinary_root(path.parent)
             with path.open("xb") as stream:
                 require(stream.write(data) == len(data), "RAW_WRITE")
+            if os.name != "nt":
+                path.chmod(0o644)
     result = verify(destination, json.dumps(checked, sort_keys=True).encode())
     return {"status": "RAW_STAGE_VERIFIED", "catalog_ref": checked["catalog_ref"],
             "catalog_commit": checked["catalog_commit"], "skills": result["skills"],

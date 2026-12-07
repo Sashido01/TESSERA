@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.124 — Coordinated file operation and lockfile
+
+- Preserved gh modes within private raw staging; added verification against actual installation. Coordinated preparation, resume and rollback of files/lockfile with checks of both journals; inconsistent phases block writes. CI pending, owner profiles untouched.
+- PR #131 accepted: 951 tests on each OS, raw API/Git parity confirmed (15+36 calls for the selected skill).
+
 ## 0.0.123 — Added exact tree acquisition through the API
 
 - Selected raw Git trees are downloaded via GitHub GET without cloning history. Hashes, modes, safe names, bounds and repeated ref observations are checked; writes are confined to a new stage. Added tests and comparison with independent Git snapshots on Linux/Windows; CI pending.
