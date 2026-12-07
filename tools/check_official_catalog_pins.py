@@ -237,7 +237,9 @@ def accept(repo, cli, token):
         require(NAMES <= set(observed), "CATALOG_LIVE_PROFILE_LIST_SET")
         for row in new["skills"]:
             actual = observed[row["id"]]
-            require(actual["pinned"] is True and actual["version"] == row["ref"].removeprefix("refs/tags/"),
+            require(actual["pinned"] is True and actual["version"] == row["ref"].removeprefix("refs/tags/")
+                    and actual["sourceURL"] == "https://github.com/" + REPO
+                    and actual["path"] == str(profile / row["id"]),
                     "CATALOG_LIVE_PROFILE_PIN")
         require((lock_root / LOCK_NAME).read_bytes() == after_lock, "CATALOG_LIVE_PROFILE_LIST_MUTATED")
         require(snapshot(backup / UPDATED) == original[UPDATED], "CATALOG_LIVE_BACKUP")
@@ -272,6 +274,18 @@ def accept(repo, cli, token):
                 and (reverse_backup / LOCK_NAME).read_bytes() == after_lock,
                 "CATALOG_LIVE_LOCK_RESTORED")
         verify(old_raw, profile, old_json)
+        listed = gh(profile_home, profile_env, "skill", "list", "--dir", str(profile),
+                    "--json", "skillName,sourceURL,version,pinned,path")
+        require(listed.returncode == 0, "CATALOG_LIVE_ROLLBACK_LIST")
+        observed = {r["skillName"]: r for r in json.loads(listed.stdout)}
+        for row in new["skills"]:
+            wanted = old["skills"][0] if row["id"] == UPDATED else row
+            actual = observed[row["id"]]
+            require(actual["pinned"] is True
+                    and actual["version"] == wanted["ref"].removeprefix("refs/tags/")
+                    and actual["sourceURL"] == "https://github.com/" + REPO
+                    and actual["path"] == str(profile / row["id"]), "CATALOG_LIVE_ROLLBACK_PIN")
+        require((lock_root / LOCK_NAME).read_bytes() == restored_lock, "CATALOG_LIVE_ROLLBACK_LIST_MUTATED")
         require(snapshot(profile / UPDATED) == original[UPDATED]
                 and snapshot(stage / UPDATED) == stage_before[UPDATED]
                 and all(snapshot(profile / name) == stage_before[name] for name in NAMES - {UPDATED})

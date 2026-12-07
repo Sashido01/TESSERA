@@ -24,7 +24,7 @@ MAX_BLOBS = 2560
 MAX_TOTAL = 128 * 1024 * 1024
 HOST_BATCH_COUNT = 32
 HOST_BATCH_BYTES = 4 * 1024 * 1024
-MAX_SECONDS = 480  # 8 min host budget; container deadline remains 540 s, job limit 20 min.
+MAX_SECONDS = 480  # 8 min host budget; container deadline 660 s, job limit 20 min.
 OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 

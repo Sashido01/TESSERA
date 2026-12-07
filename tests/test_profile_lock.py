@@ -126,3 +126,30 @@ class LockTests(unittest.TestCase):
             (roots[0] / l.NAME).unlink()
             self.assertEqual(l.swap(*roots, None, after), "LOCK_APPLIED")
             self.assertFalse((roots[2] / l.NAME).exists())
+
+    def test_exact_noop_keeps_lock_bytes(self):
+        before = l.encoded(self.before)
+        with tempfile.TemporaryDirectory() as folder:
+            roots = [pathlib.Path(folder).resolve() / n for n in ("current", "stage", "backup", "journal")]
+            for root in roots:
+                root.mkdir()
+            (roots[0] / l.NAME).write_bytes(before)
+            self.assertEqual(l.swap(*roots, before, before, prepare=True), "LOCK_NOOP")
+            self.assertEqual(l.swap(*roots, before, before), "LOCK_NOOP")
+            self.assertEqual((roots[0] / l.NAME).read_bytes(), before)
+            self.assertTrue(all(not list(root.iterdir()) for root in roots[1:]))
+
+    def test_incomplete_receipt_is_not_overwritten(self):
+        before, after = l.encoded(self.before), self.plan()
+        with tempfile.TemporaryDirectory() as folder:
+            roots = [pathlib.Path(folder).resolve() / n for n in ("current", "stage", "backup", "journal")]
+            for root in roots:
+                root.mkdir()
+            (roots[0] / l.NAME).write_bytes(before)
+            receipt = roots[3] / "lock-change.json"
+            receipt.write_bytes(b"partial")
+            with self.assertRaisesRegex(CatalogError, "LOCK_RECEIPT"):
+                l.swap(*roots, before, after, prepare=True)
+            self.assertEqual(receipt.read_bytes(), b"partial")
+            self.assertEqual((roots[0] / l.NAME).read_bytes(), before)
+            self.assertFalse((roots[1] / l.NAME).exists())
