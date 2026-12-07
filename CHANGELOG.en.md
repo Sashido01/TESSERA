@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.125 — Completed the release archive contents
+
+- Included the already tested profile coordination and recovery libraries with their complete local import closure in the source ZIP. Archive checks reject missing dependencies; the CI harness is not distributed. Historical archive formats are unchanged. CI pending.
+
 ## 0.0.124 — Coordinated file operation and lockfile
 
 - Preserved gh modes within private raw staging; added verification against actual installation. Coordinated preparation, resume and rollback of files/lockfile with checks of both journals; inconsistent phases block writes. CI pending, owner profiles untouched.

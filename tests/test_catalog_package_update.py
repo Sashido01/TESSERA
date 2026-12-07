@@ -1,6 +1,7 @@
 """UP01/UP02 source package contract, with legacy format compatibility."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
@@ -13,7 +14,7 @@ import zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import build_catalog_package as builder
 import verify_catalog_package as verifier
-from catalog_package_policy import UPDATE_FILES, requires_update_files, update_files
+from catalog_package_policy import TRANSACTION_FILES, UPDATE_FILES, requires_update_files, update_files
 
 
 class UpdatePackageTests(unittest.TestCase):
@@ -123,6 +124,48 @@ class UpdatePackageTests(unittest.TestCase):
         self.assertNotIn("tools/catalog_raw.py", update_files("0.0.122"))
         for version in ("0.0.123", "0.1.0"):
             self.assertIn("tools/catalog_raw.py", update_files(version))
+
+    def test_transaction_version_gate(self):
+        for version in ("0.0.97", "0.0.123", "0.0.124"):
+            self.assertFalse(TRANSACTION_FILES & update_files(version))
+        for version in ("0.0.125", "0.1.0", "1.0.0"):
+            self.assertTrue(TRANSACTION_FILES <= update_files(version))
+
+    def test_transaction_package_contains_import_closure(self):
+        # Build with the real library sources but a synthetic skill catalog.
+        self.VERSION = "0.1.0"
+        self.prefix = "TESSERA-" + self.VERSION + "/"
+        self.write("VERSION", self.VERSION + "\n")
+        tools = pathlib.Path(builder.__file__).resolve().parent
+        for name in sorted(update_files(self.VERSION) - UPDATE_FILES):
+            self.write(name, (tools / pathlib.Path(name).name).read_text(encoding="utf-8"))
+        # Base tools must also be real, rather than the old schema fixture.
+        for name in sorted(n for n in UPDATE_FILES if n.endswith(".py")):
+            self.write(name, (tools / pathlib.Path(name).name).read_text(encoding="utf-8"))
+        raw = self.build()
+        self.assertEqual(raw, self.build())
+        self.assertEqual(self.verify(raw)["status"], "PASS")
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            members = {n[len(self.prefix):] for n in archive.namelist()}
+            local = {p.stem for p in tools.glob("*.py")}
+            for name in update_files(self.VERSION):
+                if not name.endswith(".py"):
+                    continue
+                syntax = ast.parse(archive.read(self.prefix + name))
+                for node in ast.walk(syntax):
+                    imports = ([node.module] if isinstance(node, ast.ImportFrom) else
+                               [a.name for a in node.names] if isinstance(node, ast.Import) else [])
+                    for module in imports:
+                        if module in local:
+                            self.assertIn("tools/" + module + ".py", members,
+                                          name + " requires " + module)
+            self.assertNotIn("tools/check_official_catalog_pins.py", members)
+        altered = self.repack(lambda files: files.pop("tools/profile_lock.py"))
+        with self.assertRaisesRegex(verifier.VerificationError, "CATALOG_UPDATE_CONTRACT_INVALID"):
+            self.verify(altered)
+        (self.source / "tools/profile_move.py").unlink()
+        with self.assertRaisesRegex(builder.PackageError, "PACKAGE_INVALID_FILE"):
+            self.build()
 
     def test_version_gate(self):
         for version in ("0.0.21", "0.0.96"):

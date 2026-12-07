@@ -1,4 +1,4 @@
-"""Versioned source ZIP contract for the read-only skill update tools."""
+"""Versioned source ZIP contract for the skill update tools."""
 from __future__ import annotations
 
 import re
@@ -11,12 +11,22 @@ UPDATE_FILES = frozenset({
     "tools/catalog_index.py", "tools/profile_plan.py", "tools/skill_tree.py",
 })
 GH_STAGE_FILE = "tools/gh_stage.py"
+# Version-gated closure of the already tested exclusive-profile libraries.
+# Historical ZIP contracts are unchanged. No CI drivers are distributed.
+TRANSACTION_FILES = frozenset({
+    "tools/profile_batch.py", "tools/profile_batch_apply.py",
+    "tools/profile_advance.py", "tools/profile_cancel.py",
+    "tools/profile_rollback.py", "tools/profile_transaction.py",
+    "tools/profile_lock.py", "tools/profile_move.py",
+    "tools/profile_journal.py", "tools/profile_recovery.py",
+})
 
 
 def update_files(version):
     v = tuple(map(int, version.split(".")))
     return (UPDATE_FILES | ({GH_STAGE_FILE} if v >= (0, 0, 98) else set())
-            | ({"tools/catalog_raw.py"} if v >= (0, 0, 123) else set()))
+            | ({"tools/catalog_raw.py"} if v >= (0, 0, 123) else set())
+            | (TRANSACTION_FILES if v >= (0, 0, 125) else set()))
 
 
 BASE_FILES = frozenset({"LICENSE", "README.md", "README.en.md", "VERSION"})
