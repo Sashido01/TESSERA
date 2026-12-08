@@ -72,8 +72,12 @@ def repo_api(suffix, **kwargs):
     return api("repos/" + REPO + "/" + suffix, **kwargs)
 
 
+def child_env():
+    return {k: v for k, v in os.environ.items() if k != "RELEASE_SETTINGS_READ_TOKEN"}
+
+
 def git(*args):
-    result = subprocess.run(["git", *args], capture_output=True, check=True, timeout=60)
+    result = subprocess.run(["git", *args], capture_output=True, check=True, timeout=60, env=child_env())
     require(len(result.stdout) <= MAX_ARCHIVE, "GIT_OUTPUT_LIMIT")
     return result.stdout
 
@@ -120,6 +124,7 @@ def check_jobs(payload):
 def successful_ci(run_id, sha):
     run = repo_api(f"actions/runs/{run_id}")
     check_run(run, sha, CI, "main", "push")
+    require(run.get("id") == run_id, "CI_RUN_ID")
     require(run.get("status") == "completed" and run.get("conclusion") == "success",
             "CI_NOT_SUCCESS")
     check_jobs(repo_api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100"))
@@ -188,7 +193,7 @@ def target(*, wait=False):
     run_id = intent.get("ci_run_id", control_run)
     successful_ci(run_id, commit)
     subprocess.run(["git", "merge-base", "--is-ancestor", commit, controller],
-                   check=True, capture_output=True, timeout=30)
+                   check=True, capture_output=True, timeout=30, env=child_env())
     version = intent["version"]
     tag = "v" + version
     require(git_text("show", commit + ":VERSION") == version, "VERSION_MISMATCH")
@@ -196,7 +201,7 @@ def target(*, wait=False):
     # from the ordinary public origin; never force-update an existing tag.
     subprocess.run(["git", "fetch", "--no-tags", "origin",
                     "refs/tags/" + tag + ":refs/tags/" + tag],
-                   check=True, capture_output=True, timeout=60)
+                   check=True, capture_output=True, timeout=60, env=child_env())
     tag_object = verify_tag(tag, commit, intent.get("tag_object"))
     return {"controller": controller, "control_ci": control_run, "version": version,
             "tag": tag, "commit": commit, "ci": run_id, "tag_object": tag_object}
@@ -227,15 +232,25 @@ def sign(t):
         require(existing.get("draft") is False and existing.get("immutable") is True
                 and existing.get("prerelease") is False, "RELEASE_COLLISION")
         return 0
-    data = repo_api("actions/workflows/build-attested-catalog.yml/dispatches",
-                    method="POST", body={"ref": t["tag"]})
-    run_id = data.get("workflow_run_id")
+    previous = repo_api("actions/workflows/build-attested-catalog.yml/runs?event=workflow_dispatch&head_sha=" + t["commit"] + "&per_page=100")
+    rows = previous.get("workflow_runs", [])
+    require(previous.get("total_count") == len(rows), "SIGNING_RUN_LIST")
+    exact = [row for row in rows if row.get("head_branch") == t["tag"]]
+    require(len(exact) <= 1, "SIGNING_RUN_AMBIGUOUS")
+    if exact:
+        check_run(exact[0], t["commit"], SIGNER, t["tag"], "workflow_dispatch")
+        run_id = exact[0]["id"]
+    else:
+        data = repo_api("actions/workflows/build-attested-catalog.yml/dispatches",
+                        method="POST", body={"ref": t["tag"]})
+        run_id = data.get("workflow_run_id")
     require(type(run_id) is int and run_id > 0, "DISPATCH_NO_RUN_ID")
     print("SIGNING_RUN_ID:", run_id, flush=True)
     deadline = time.monotonic() + 20 * 60
     while True:
         run = repo_api(f"actions/runs/{run_id}")
         check_run(run, t["commit"], SIGNER, t["tag"], "workflow_dispatch")
+        require(run.get("id") == run_id, "SIGNING_RUN_ID")
         if run.get("status") == "completed":
             check_signing(run, t)
             return run_id
@@ -246,7 +261,7 @@ def sign(t):
 def gh(cli, *args):
     result = subprocess.run([str(cli), *args], stdin=subprocess.DEVNULL,
                             capture_output=True, timeout=180,
-                            env={k: v for k, v in os.environ.items() if k != "RELEASE_SETTINGS_READ_TOKEN"})
+                            env=child_env())
     require(result.returncode == 0, "GH_" + "_".join(args[:2]).upper().replace("-", "_") + "_FAILED")
     return result.stdout
 
@@ -321,6 +336,7 @@ def publish(cli, t, signing_run):
         if existing is None:
             run = repo_api(f"actions/runs/{signing_run}")
             check_signing(run, t)
+            require(run.get("id") == signing_run, "SIGNING_RUN_ID")
             artifacts = repo_api(f"actions/runs/{signing_run}/artifacts?per_page=100")
             rows = artifacts.get("artifacts", [])
             require(artifacts.get("total_count") == len(rows) == 1
@@ -352,6 +368,9 @@ def publish(cli, t, signing_run):
             draft = releases(t["tag"])
             require(draft is not None, "DRAFT_MISSING")
             asset_metadata(draft, name, len(expected), digest, draft=True)
+            require(draft.get("name") == "TESSERA " + t["version"]
+                    and draft.get("body", "").strip() == notes.read_text(encoding="utf-8").strip(),
+                    "DRAFT_NOTES_MISMATCH")
             saved = download_release(cli, root / "draft", t, name)
             verify_asset(cli, saved, t, expected)
             control_context()
@@ -360,6 +379,8 @@ def publish(cli, t, signing_run):
             observed = releases(t["tag"])
             require(observed is not None and observed.get("id") == draft.get("id"), "DRAFT_CHANGED")
             asset_metadata(observed, name, len(expected), digest, draft=True)
+            require(observed.get("name") == draft.get("name") and observed.get("body") == draft.get("body"),
+                    "DRAFT_NOTES_CHANGED")
             gh(cli, "release", "edit", t["tag"], "--repo", REPO, "--draft=false")
         # No writes to an existing release. Verify public state and bytes.
         row = releases(t["tag"])
@@ -367,8 +388,17 @@ def publish(cli, t, signing_run):
         asset_metadata(row, name, len(expected), digest, draft=False)
         final = download_release(cli, root / "published", t, name)
         verify_asset(cli, final, t, expected)
-        gh(cli, "release", "verify", t["tag"], "--repo", REPO)
-        gh(cli, "release", "verify-asset", t["tag"], str(final), "--repo", REPO)
+        # Release attestation may appear after publication. Only read checks
+        # are retried; never repeat an ambiguous publication write.
+        for attempt in range(6):
+            try:
+                gh(cli, "release", "verify", t["tag"], "--repo", REPO)
+                gh(cli, "release", "verify-asset", t["tag"], str(final), "--repo", REPO)
+                break
+            except Blocked:
+                if attempt == 5:
+                    raise
+                time.sleep(10)
         verify_tag(t["tag"], t["commit"], t["tag_object"])
         print("RELEASE_VERIFIED:", json.dumps({"tag": t["tag"], "commit": t["commit"],
               "tag_object": t["tag_object"], "ci": t["ci"], "controller": t["controller"],
