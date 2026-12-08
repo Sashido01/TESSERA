@@ -2,7 +2,7 @@
 
 [Русский — оригинал](AGENT_PILOT.md) | **English — translation**
 
-**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session on the disposable fixture (#81 closed); basic explicit Harness use of three older skill versions was observed. Current four-skill discovery, AUTO_USE, actual Stop hook, Desktop and full enforcement remain NOT_VERIFIED. Project Cleanup requires separate acceptance. The pilot is not a product release.
+**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). Current four-skill discovery, AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release.
 
 ## Quick start: not a repository audit
 
@@ -10,7 +10,7 @@
 
 Four verified pins below; UP01 allows one, several or all skills via [UPDATE](../UPDATE.en.md), pending acceptance. Separate PC01–PC06 acceptance.
 
-Verified catalog snapshot: `v0.0.127`, commit `cf8afaefc57c1df0567d9bbeacb9122ca988f9ad`, main CI 48024973177 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
+Verified catalog snapshot: `v0.0.128`, commit `9d98b90e031ee35177a70a0972e7030c2f4d28e2`, main CI 48038321800 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
 
 | Skill | Pin | Commit | Skill tree |
 | --- | --- | --- | --- |
@@ -179,3 +179,7 @@ PR #101 exact 23311503daf73bdee2430a14127a0167bcb60171 CI 46038347655 5/5 PASS; 
 PR #116 passed CI 46143569272 and was merged. Main verification and tag pending.
 
 Added indexed Git configuration diagnostics for real Codex (#81). python -B tools/codex_context_probe.py runs no Git, writes no files and never reads GIT_CONFIG_VALUE_n. Reports only fixed known labels from KEY_n or OTHER; unknown names and paths are not emitted. Checks pair shape and completeness. Six tests; CI pending. WELL_FORMED is not a trusted context or release authorization. Run in the original Codex session with release_tag.py context from Microversion Release 0.0.7; return only JSON, exit codes and versions. Changed policy or cleaned environment does not count. Positive adapter, provenance and actual tagging remain open.
+
+## 8 December 2026 — actual Codex CLI Stop pilot (owner-reported)
+
+Windows / PowerShell 7.6.9 / Codex CLI 0.166.0, workspace-write, owner-reviewed project Stop hooks. Two disposable Git roots without remotes; source blobs release_tag.py `0e00a7d504da8c7922036c0bd22ff905efdf13f4` and completion_gate.py `220f275a898a1b378358e156bdb1362e5faa5881`. Positive external gate: baseline `aeaa521830ce88610be13812329421a15e2c0eaf`, HEAD `ebc8145dbd67a9701de87334cea914dde253e464`, annotated tag object `d85e2d9ac2175a06e7b9ce538cc0e8c9984406d9`, exit 0 STRUCTURE_VERIFIED. One actual Stop receipt active=false, gate protocol exit 0, systemMessage STRUCTURE_VERIFIED, no continuation marker. Missing-tag: external gate exit 1 BLOCKED/GATE_GIT_FAILED, no tags; first receipt active=false decision:block, second active=true continue:false; marker created. Both stable=true: HEAD, tags, clean porcelain status, no remote and hook config hash match; ignored files and all processes are not covered. Console confirms invocation and stop, report marker STOP_PILOT_REPORT_COMPLETE. Initial Hook failed/exit 1 in both trials is unidentified; positive agent ran a prohibited read command. GATE_GIT_FAILED is a generic Git failure code, not unique causal attribution. Both reports have test_execution=NOT_RUN, release_readiness=NOT_VERIFIED. Actual Codex CLI Stop protocol PASS in these two cases; G06 PARTIAL: actual Guarded Run, failed/absent-hook enforcement, remaining negative cases, Harness/Desktop, skill activation and full acceptance open. Do not repeat this pair solely to obtain a better-looking transcript.

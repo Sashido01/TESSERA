@@ -4,7 +4,7 @@
 
 Status: approved preparation plan (not a 0.1.0 release). On 26 November 2026 owner approved complete basic versions of all three skills, mandatory Codex/Harness enforcement and GitHub Immutable Release with attested ZIP. Baseline v0.0.84: commit df8116f35fdfe2ccb7ee4a4316053455c407d3e9, main CI 45834594641 SUCCESS 6/6, exact annotated tag object 7a1d8d334612fe6c8b60c63ecb4b73a75a763c08. No dummy microversions.
 
-**Current checkpoint — 2026-12-08:** main v0.0.127 `cf8afaefc57c1df0567d9bbeacb9122ca988f9ad`, CI 48024973177 SUCCESS 6/6, annotated tag bd3811d134257f5028448e627b7f4b07193103c3. All four independent skill trees match their annotated pins. TD17/#81 CLOSED after owner-created test tag, default refusal, scoped verify and structural gate in a fresh real Windows Codex session ([evidence](https://github.com/Sashido01/TESSERA/issues/81#issuecomment-7512114999)). Main CI: Linux 1264 PASS + 3 SKIP; Windows 1255 PASS + 12 SKIP (1267 executions each). gh 2.106.1 Go review: 0 findings; Gitleaks 73 module-only findings; Tier 1 raw policy FAIL for all four; G09 remains open. Actual Stop hook, Desktop, full client acceptance, PC01–PC06, UP01/02 and exact 0.1.0 attested release remain open; #126 deferred. No criteria changed.
+**Current checkpoint — 2026-12-08:** main v0.0.128 `9d98b90e031ee35177a70a0972e7030c2f4d28e2`, CI 48038321800 SUCCESS 6/6, annotated tag 0ae85bf1b1ba79526ba8122b0e5aa2d6aba70ec0. Four independent skill pins unchanged. Linux 1264 PASS + 3 SKIP; Windows 1255 PASS + 12 SKIP (1267 executions each). TD17/#81 closed. Actual Windows Codex CLI Stop pilot (owner-reported): positive STRUCTURE_VERIFIED; missing-tag blocked once then stopped, both fixtures stable. See [pilot evidence](AGENT_PILOT.en.md). Initial unidentified hook failure and prohibited read command in positive trial recorded. gh 2.106.1: 0 Go findings; Gitleaks 73 module-only findings; Tier 1 raw policy FAIL for all four (22 direct HIGH occurrences in SkillSpector). G09, full client enforcement/discovery, Desktop/Harness, PC01–PC06, UP01/02 and exact 0.1.0 attested release remain open; #126 deferred. No criteria changed.
 
 ## Product boundary
 
@@ -14,17 +14,17 @@ Three standalone skills: Microversion Release, Project Audit, Repository Workflo
 
 | ID | Mandatory outcome | Evidence / status |
 |---|---|---|
-| G01 | Sequential VERSION, RU/EN changelogs, exact annotated tags | 0.0.86 verified, 0.0.87 main CI and tag require verification; 0.1.0 NOT_VERIFIED |
-| G02 | All 6 main jobs on exact commit and attempt, full catalog, native Windows/Linux | fixed CI profile candidate; new CI required |
-| G03 | Safe install of each skill by separate pin into clean directory, duplicate refusal | historical single pin and local multi-skill PASS; current remote multi-skill open |
-| G04 | Safe update/rollback of individual skill, preservation of others and local edits | historical fixture PASS; current three independent refs and actual profile open |
-| G05 | Codex and Harness: discovery, explicit and automatic use of every skill, P01–P08 and relevant E/RW | current client pilot NOT_VERIFIED; #81 open |
-| G06 | Microversion Release: positive/negative release fixture, exact tag, no false COMPLETE on hook/CI failure | deterministic tests PASS; actual least-privilege invocation and enforcement open |
+| G01 | Sequential VERSION, RU/EN changelogs, exact annotated tags | v0.0.128 verified; 0.1.0 NOT_VERIFIED |
+| G02 | All 6 main jobs on exact commit and attempt, full catalog, native Windows/Linux | v0.0.128 main CI 48038321800 6/6 PASS; exact 0.1.0 NOT_RUN |
+| G03 | Safe install of each skill by separate pin into clean directory, duplicate refusal | live Linux/Windows disposable four-pin CI PASS on catalog 0.0.118; current pins verified by tree; actual owner profile open |
+| G04 | Safe update/rollback of individual skill, preservation of others and local edits | live coordinated apply/resume/rollback DISPOSABLE_PASS; actual owner profile, concurrent writers and client acceptance open |
+| G05 | Codex and Harness: discovery, explicit and automatic use of every skill, P01–P08 and relevant E/RW | PARTIAL; #81 closed; actual Codex CLI Stop activation observed; full discovery/explicit/AUTO_USE, Desktop/Harness and E/RW open |
+| G06 | Microversion Release: positive/negative release fixture, exact tag, no false COMPLETE on hook/CI failure | PARTIAL; owner create/scoped verify and real Codex CLI positive/negative Stop protocol PASS; external tests NOT_RUN in Stop pilot; positive constraint violation and unidentified initial hook failure; real Guarded Run and Harness open |
 | G07 | Project Audit: selected-project boundary, conflicting evidence, incomplete scope, truthful report | sources/tests accepted; actual E01–E20 open |
 | G08 | Repository Workflow: LOCAL/GitHub, conflicting scopes, independent tasks, safe hygiene, recovery | planner accepted; worktree candidate and actual RW01–RW20 open |
-| G09 | Security: no unresolved blocking risk for claimed operations; unchanged required checks; justified known limits and nonapplicability | T12 PARTIAL; advisory/TOCTOU/resource risks scoped, no sandbox claim |
+| G09 | Security: no unresolved blocking risk for claimed operations; unchanged required checks; justified known limits and nonapplicability | PARTIAL; raw policy FAIL four skills; 22 direct HIGH occurrences, 73 Gitleaks module-only findings, 8 Semgrep dependency advisories previously observed; risk disposition incomplete |
 | G10 | Separate reproducible ZIP from exact v0.1.0, SHA-256, manifest, verified Sigstore/SLSA attestation | v0.0.21 historical PASS; v0.1.0 NOT_RUN |
-| G11 | Close #78/#81 by criteria, no unfinished release PR/CI; remove preserved/unused branches after verification | OPEN; local worktrees require owner |
+| G11 | Close #78/#81 by criteria, no unfinished release PR/CI; remove preserved/unused branches after verification | #78/#81 closed; v0.0.128 accepted, only main at verified remote checkpoint; local worktrees and final release checks open |
 | G12 | Independent evidence, instructions, supported/unverified environments; GitHub Immutable Release with verified ZIP | setting ENABLED (owner PUT204/GET true); publication and verification NOT_RUN |
 
 All mandatory criteria for claimed scope must be evidenced. Any NOT_VERIFIED mandatory item blocks readiness claims. The owner may explicitly change product scope, not assign PASS to an unexecuted criterion. Do not compute a readiness percentage from row counts. Historical results do not transfer to changed files, skill trees, environments or policies.
