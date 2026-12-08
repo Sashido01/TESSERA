@@ -267,10 +267,27 @@ def gh(cli, *args):
     return result.stdout
 
 
+def check_secret_environment():
+    env = repo_api("environments/release-publish")
+    policy = env.get("deployment_branch_policy") or {}
+    require(env.get("name") == "release-publish"
+            and policy.get("custom_branch_policies") is True
+            and policy.get("protected_branches") is False,
+            "RELEASE_ENVIRONMENT_POLICY")
+    rows = repo_api("environments/release-publish/deployment-branch-policies?per_page=100")
+    rules = rows.get("branch_policies", [])
+    require(rows.get("total_count") == len(rules) == 1
+            and rules[0].get("name") == "main" and rules[0].get("type") == "branch",
+            "RELEASE_ENVIRONMENT_BRANCH")
+
+
 def immutable_settings():
     # The optional read-only credential is never used for publishing or sent
     # to gh. Try the ordinary job token when no separate read token exists.
-    token = os.environ.get("RELEASE_SETTINGS_READ_TOKEN") or os.environ.get("GH_TOKEN")
+    secret = os.environ.get("RELEASE_SETTINGS_READ_TOKEN")
+    if secret:
+        check_secret_environment()
+    token = secret or os.environ.get("GH_TOKEN")
     try:
         settings = repo_api("immutable-releases", token=token)
     except Blocked:

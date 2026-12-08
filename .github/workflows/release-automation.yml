@@ -59,6 +59,7 @@ jobs:
 
   publish:
     needs: sign
+    environment: release-publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

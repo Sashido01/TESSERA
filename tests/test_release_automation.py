@@ -159,6 +159,22 @@ class ReleaseAutomationTests(unittest.TestCase):
             release.publish(Path("fixture"), TARGET, 0)
             self.assertEqual(writes, ["draft", "publish"])
 
+    def test_secret_requires_only_main_environment(self):
+        env = {"name": "release-publish", "deployment_branch_policy":
+               {"custom_branch_policies": True, "protected_branches": False}}
+        rows = {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]}
+        with patch.object(release, "repo_api", side_effect=[env, rows]):
+            release.check_secret_environment()
+        for rule in ({"name": "*", "type": "branch"}, {"name": "main", "type": "tag"},
+                     {"name": "main"}):
+            with patch.object(release, "repo_api", side_effect=[env,
+                    {"total_count": 1, "branch_policies": [rule]}]), \
+                    self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_BRANCH"):
+                release.check_secret_environment()
+        with patch.object(release, "repo_api", return_value={"name": "release-publish"}), \
+                self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_POLICY"):
+            release.check_secret_environment()
+
     def test_settings_secret_not_forwarded_to_subprocesses(self):
         with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture", "GH_TOKEN": "job-fixture"}):
             self.assertNotIn("RELEASE_SETTINGS_READ_TOKEN", release.child_env())
@@ -174,6 +190,6 @@ class ReleaseAutomationTests(unittest.TestCase):
         self.assertEqual(text.count("contents: write"), 1)
         self.assertEqual(text.count("actions: write"), 1)
         self.assertIn("sign:\n    needs: gate", text)
-        self.assertIn("publish:\n    needs: sign", text)
+        self.assertIn("publish:\n    needs: sign\n    environment: release-publish", text)
         self.assertEqual(text.count("RELEASE_SETTINGS_READ_TOKEN"), 2)
         self.assertEqual(text.count("ref: \u0024{{ github.sha }}"), 3)
