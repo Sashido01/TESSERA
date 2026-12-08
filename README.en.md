@@ -12,7 +12,7 @@ TESSERA is not a fork of Harness or Codex. It stores portable [Agent Skills](htt
 
 | Skill | Purpose | Status |
 | --- | --- | --- |
-| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.8 — exact tag and CI verified; current client acceptance open (#81); historical Harness explicit use at 0.0.6 |
+| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.9 — exact tag and CI verified; TD17 accepted in real Windows Codex CLI; full client activation and Stop hook open |
 | [Project Audit](skills/project-audit/README.en.md) | Evidence-based audit and metadata/Git inspection | 0.0.7 — exact tag and CI verified; current client acceptance open |
 | [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.5 — exact tag and CI verified; current client acceptance open; historical Harness explicit use at 0.0.2 |
 | [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.4 — exact tag and CI verified; current client acceptance open; PC03–PC06 open |

@@ -233,3 +233,7 @@ Added indexed Git configuration diagnostics for real Codex (#81). python -B tool
 ## Updated agent pilot instructions (0.0.111)
 
 Verified four independent annotated tags and skill trees against catalog v0.0.110. Updated Project Cleanup pilot pin from 0.0.2 to 0.0.3 and corrected the English skill count. Added a consistency check against CATALOG.json and VERSION. Reviewed gh 2.105.0 source: even with --dir the installer calls RecordInstall and the lockfile is under UserHomeDir. Remote installation requires a separate test account/VM; initial Codex diagnostics require no install. Two tests added, CI pending. Historical snapshots retained. Do not change main before owner synchronization.
+
+## TD17 accepted — 8 December 2026
+
+#81 closed after the real least-privilege Windows Codex CLI trial; see [evidence](https://github.com/Sashido01/TESSERA/issues/81#issuecomment-7512114999) and the [current release checkpoint](RELEASE_0_1_0.en.md). TD06/T13 (actual skill activation, Stop hook, Desktop/Harness enforcement) and TD05/G09 remain open; the scoped verification result does not close them.
