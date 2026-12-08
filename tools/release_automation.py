@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 from pathlib import Path
 import re
 import subprocess
@@ -309,6 +310,25 @@ def verify_asset(cli, path, t, expected):
     attestation(cli, path, t)
 
 
+def release_notes(source, t):
+    stem = "RELEASE_NOTES_" + t["version"].replace(".", "_")
+    parts = []
+    for suffix in (".md", ".en.md"):
+        path = source / "docs" / (stem + suffix)
+        text = path.read_text(encoding="utf-8")
+        require(bool(text.strip()), "RELEASE_NOTES")
+        def absolute(match):
+            target = match.group(2)
+            if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith("#"):
+                return match.group(0)
+            relative = posixpath.normpath(posixpath.join("docs", target))
+            require(not relative.startswith(("../", "/")) and (source / relative).is_file(),
+                    "RELEASE_NOTES_LINK")
+            return match.group(1) + "(https://github.com/" + REPO + "/blob/" + t["tag"] + "/" + relative + ")"
+        parts.append(re.sub(r"(\[[^\]\n]+\])\(([^)\s]+)\)", absolute, text))
+    return "\n---\n\n".join(parts)
+
+
 def publish(cli, t, signing_run):
     # Preflight before any write, even draft creation.
     immutable_settings()
@@ -353,11 +373,7 @@ def publish(cli, t, signing_run):
                     and path.stat().st_size == len(expected), "SIGNED_ARCHIVE")
             verify_asset(cli, path, t, expected)
             notes = root / "notes.md"
-            stem = "RELEASE_NOTES_" + t["version"].replace(".", "_")
-            ru = (source / "docs" / (stem + ".md")).read_text(encoding="utf-8")
-            en = (source / "docs" / (stem + ".en.md")).read_text(encoding="utf-8")
-            require(bool(ru.strip()) and bool(en.strip()), "RELEASE_NOTES")
-            notes.write_text(ru + "\n---\n\n" + en, encoding="utf-8")
+            notes.write_text(release_notes(source, t), encoding="utf-8")
             require(releases(t["tag"]) is None, "RELEASE_COLLISION")
             control_context()
             verify_tag(t["tag"], t["commit"], t["tag_object"])

@@ -1,0 +1,179 @@
+"""Offline release-controller negative controls and simulated state transitions."""
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+from pathlib import Path
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import release_automation as release
+
+SHA = "a" * 40
+OBJ = "b" * 40
+TARGET = {"version": "0.1.0", "tag": "v0.1.0", "commit": SHA, "tag_object": OBJ,
+          "controller": "c" * 40, "ci": 1, "control_ci": 2}
+INTENT = {"schema_version": 1, "mode": "existing-tag", "version": "0.1.0",
+          "publish": True, "commit": SHA, "tag_object": OBJ, "ci_run_id": 1}
+ASSET = b"fixture signed bytes"
+NAME = "TESSERA-catalog-v0.1.0.zip"
+DIGEST = hashlib.sha256(ASSET).hexdigest()
+
+
+def run(path=release.CI, branch="main", event="push"):
+    return {"id": 1, "head_sha": SHA, "path": path, "head_branch": branch, "event": event,
+            "repository": {"full_name": release.REPO}, "head_repository": {"full_name": release.REPO},
+            "status": "completed", "conclusion": "success"}
+
+
+def archive():
+    result = io.BytesIO()
+    with tarfile.open(fileobj=result, mode="w") as tar:
+        for path, data in {"docs/RELEASE_NOTES_0_1_0.md": b"Russian",
+                           "docs/RELEASE_NOTES_0_1_0.en.md": b"English"}.items():
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return result.getvalue()
+
+
+class ReleaseAutomationTests(unittest.TestCase):
+    def test_explicit_intent_schema(self):
+        self.assertEqual(release.parse_intent(INTENT), INTENT)
+        self.assertEqual(release.parse_intent({"schema_version": 1, "mode": "current",
+                                               "version": "1.0.0", "publish": True})["mode"], "current")
+        for change in ({"publish": False}, {"publish": 1}, {"version": "0.01.0"},
+                       {"version": "0.1.0;echo bad"}, {"commit": "main"}, {"ci_run_id": True},
+                       {"command": "ignored"}, {"tag_object": "b"}):
+            with self.subTest(change=change), self.assertRaises(release.Blocked):
+                release.parse_intent({**INTENT, **change})
+
+    def test_run_identity_and_exact_jobs(self):
+        value = run()
+        release.check_run(value, SHA, release.CI, "main", "push")
+        for field, invalid in (("head_sha", OBJ), ("path", release.SIGNER),
+                               ("event", "pull_request"), ("head_branch", "feature"),
+                               ("head_repository", {"full_name": "other/repo"})):
+            with self.subTest(field=field), self.assertRaises(release.Blocked):
+                release.check_run({**value, field: invalid}, SHA, release.CI, "main", "push")
+        jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in release.JOBS]
+        release.check_jobs({"jobs": jobs, "total_count": len(jobs)})
+        with self.assertRaises(release.Blocked):
+            release.check_jobs({"jobs": jobs[:-1], "total_count": len(jobs)-1})
+        jobs[0]["conclusion"] = "skipped"
+        with self.assertRaises(release.Blocked):
+            release.check_jobs({"jobs": jobs, "total_count": len(jobs)})
+
+    def test_unsuccessful_ci_blocked(self):
+        with patch.object(release, "repo_api", return_value={**run(), "conclusion": "failure"}):
+            with self.assertRaisesRegex(release.Blocked, "CI_NOT_SUCCESS"):
+                release.successful_ci(1, SHA)
+
+    def test_tag_identity(self):
+        ref = {"ref": "refs/tags/v0.1.0", "object": {"type": "tag", "sha": OBJ}}
+        tag = {"tag": "v0.1.0", "sha": OBJ, "message": "fixture",
+               "object": {"type": "commit", "sha": SHA}}
+        with patch.object(release, "repo_api", side_effect=[ref, tag]), \
+                patch.object(release, "git_text", side_effect=[OBJ, SHA]):
+            self.assertEqual(release.verify_tag("v0.1.0", SHA, OBJ), OBJ)
+        with patch.object(release, "repo_api", return_value={**ref, "object": {"type": "commit", "sha": SHA}}):
+            with self.assertRaisesRegex(release.Blocked, "TAG_NOT_ANNOTATED"):
+                release.verify_tag("v0.1.0", SHA, OBJ)
+
+    def test_immutable_fail_closed_before_writes(self):
+        for result in ({"enabled": False}, {}):
+            with patch.object(release, "repo_api", return_value=result), \
+                    patch.dict(os.environ, {"GH_TOKEN": "fixture"}), \
+                    patch.object(release, "gh") as gh:
+                with self.assertRaises(release.Blocked):
+                    release.publish(Path("unused"), TARGET, 1)
+                gh.assert_not_called()
+        with patch.object(release, "repo_api", side_effect=release.Blocked("API_HTTP_403")), \
+                patch.object(release, "gh") as gh:
+            with self.assertRaisesRegex(release.Blocked, "IMMUTABILITY_SETTINGS_UNVERIFIED"):
+                release.publish(Path("unused"), TARGET, 1)
+            gh.assert_not_called()
+
+    def test_draft_collision_never_written(self):
+        with patch.object(release, "immutable_settings"), \
+                patch.object(release, "releases", return_value={"draft": True}), \
+                patch.object(release, "gh") as gh:
+            with self.assertRaisesRegex(release.Blocked, "EXISTING_RELEASE_BLOCKED"):
+                release.publish(Path("unused"), TARGET, 1)
+            gh.assert_not_called()
+
+    def test_wrong_signer_and_artifact_metadata(self):
+        with self.assertRaises(release.Blocked):
+            release.check_signing(run(), TARGET)
+        row = {"draft": True, "prerelease": False, "assets": [
+            {"name": NAME, "state": "uploaded", "size": len(ASSET), "digest": "sha256:" + DIGEST}]}
+        release.asset_metadata(row, NAME, len(ASSET), DIGEST, draft=True)
+        for key, value in (("digest", "sha256:" + "0"*64), ("size", 0), ("name", "other.zip")):
+            invalid = {**row, "assets": [{**row["assets"][0], key: value}]}
+            with self.subTest(key=key), self.assertRaises(release.Blocked):
+                release.asset_metadata(invalid, NAME, len(ASSET), DIGEST, draft=True)
+
+    def test_simulated_publication_and_idempotent_verify(self):
+        state = {"release": None}
+        writes = []
+        def api(suffix, **kwargs):
+            if suffix == "actions/runs/1":
+                return run(release.SIGNER, TARGET["tag"], "workflow_dispatch")
+            if suffix == "actions/runs/1/artifacts?per_page=100":
+                return {"total_count": 1, "artifacts": [
+                    {"name": "tessera-catalog-v0.1.0", "id": 2, "expired": False}]}
+            raise AssertionError(suffix)
+        def gh(cli, *args):
+            if args[:2] == ("run", "download") or args[:2] == ("release", "download"):
+                dest = Path(args[args.index("--dir") + 1])
+                (dest / NAME).write_bytes(ASSET)
+            elif args[:2] == ("release", "create"):
+                writes.append("draft")
+                notes = Path(args[args.index("--notes-file") + 1]).read_text(encoding="utf-8")
+                state["release"] = {"id": 3, "tag_name": TARGET["tag"], "draft": True,
+                    "prerelease": False, "immutable": False, "name": "TESSERA 0.1.0", "body": notes,
+                    "assets": [{"id": 4, "name": NAME, "state": "uploaded",
+                                "size": len(ASSET), "digest": "sha256:" + DIGEST}]}
+            elif args[:2] == ("release", "edit"):
+                writes.append("publish")
+                state["release"] = {**state["release"], "draft": False, "immutable": True}
+            elif args[:2] not in (("attestation", "verify"), ("release", "verify"),
+                                   ("release", "verify-asset")):
+                raise AssertionError(args)
+            return b""
+        with patch.object(release, "immutable_settings"), \
+                patch.object(release, "releases", side_effect=lambda tag: state["release"]), \
+                patch.object(release, "repo_api", side_effect=api), \
+                patch.object(release, "git", return_value=archive()), \
+                patch.object(release, "package_bytes", return_value=ASSET), \
+                patch.object(release, "verify"), patch.object(release, "gh", side_effect=gh), \
+                patch.object(release, "verify_tag"), patch.object(release, "control_context"):
+            release.publish(Path("fixture"), TARGET, 1)
+            self.assertEqual(writes, ["draft", "publish"])
+            release.publish(Path("fixture"), TARGET, 0)
+            self.assertEqual(writes, ["draft", "publish"])
+
+    def test_settings_secret_not_forwarded_to_subprocesses(self):
+        with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture", "GH_TOKEN": "job-fixture"}):
+            self.assertNotIn("RELEASE_SETTINGS_READ_TOKEN", release.child_env())
+            self.assertEqual(release.child_env()["GH_TOKEN"], "job-fixture")
+
+    def test_workflow_scope_and_permissions(self):
+        text = (ROOT / ".github/workflows/release-automation.yml").read_text(encoding="utf-8")
+        self.assertIn("push:\n    branches: [main]\n    paths: ['.github/release-intent.json']", text)
+        self.assertNotIn("pull_request", text)
+        self.assertNotIn("workflow_run:", text)
+        self.assertNotIn("continue-on-error:", text)
+        self.assertNotIn("persist-credentials: true", text)
+        self.assertEqual(text.count("contents: write"), 1)
+        self.assertEqual(text.count("actions: write"), 1)
+        self.assertIn("sign:\n    needs: gate", text)
+        self.assertIn("publish:\n    needs: sign", text)
+        self.assertEqual(text.count("RELEASE_SETTINGS_READ_TOKEN"), 2)
+        self.assertEqual(text.count("ref: \u0024{{ github.sha }}"), 3)
