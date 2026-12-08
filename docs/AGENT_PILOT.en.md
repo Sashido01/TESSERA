@@ -2,6 +2,8 @@
 
 [Русский — оригинал](AGENT_PILOT.md) | **English — translation**
 
+**0.1.0 boundary:** manual library use; P05–P08, live Stop/Guarded Run, automatic activation and profile isolation are deferred to 0.1.x. Matrix and instructions below are retained for subsequent acceptance. Never apply experimental scenarios to production projects.
+
 **Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). On 0.0.132 the owner report confirms four-skill discovery and P01–P04; P05/P06 NOT_VERIFIED, P07 BLOCKED, P08 NOT_VERIFIED. AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release. The 0.0.11 gate rejects project-local Git, active clean/process filters and gitlinks before status; the actual Stop protocol evidence is from 0.0.9 and requires a targeted recheck of the changed gate.
 
 ## Quick start: not a repository audit

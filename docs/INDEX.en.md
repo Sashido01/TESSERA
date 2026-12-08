@@ -12,6 +12,6 @@
 
 ## Evidence
 
-[Agent pilot](AGENT_PILOT.en.md) · [Trusted build](TRUSTED_BUILD.en.md) · [GitHub protection](GITHUB_SECURITY.en.md) · [SkillSpector](SKILLSPECTOR_REVIEW.en.md) · [Tier 1](NVIDIA_TIER1.en.md) · [Gitleaks](GITLEAKS_REVIEW.en.md) · [CI](CI_PERFORMANCE.en.md)
+[Agent pilot](AGENT_PILOT.en.md) · [Trusted build](TRUSTED_BUILD.en.md) · [GitHub protection](GITHUB_SECURITY.en.md) · [SkillSpector](SKILLSPECTOR_REVIEW.en.md) · [Tier 1](NVIDIA_TIER1.en.md) · [Gitleaks](GITLEAKS_REVIEW.en.md) · [CI](CI_PERFORMANCE.en.md) · [File-by-file audit](RELEASE_AUDIT.en.md)
 
 Historical results apply to the stated SHAs, versions and environments. They do not prove a new release.

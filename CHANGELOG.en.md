@@ -6,7 +6,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 ## 0.0.133 — Prepared the first product release
 
-- Approved manual-use 0.1.0 scope, revised public README and RU/EN navigation, preserved P01–P04 and blockers. Probe groups unknown keys without reading values. Raised history scan budget without changing coverage. G09 and full CI pending.
+- Approved manual-use 0.1.0 scope, revised public README and RU/EN navigation, preserved P01–P04 and blockers. Probe groups unknown keys without reading values. Raised history scan budget without changing coverage. Aligned four new independent versions (documentation and instructions only, helper code unchanged); added per-file exact Git snapshot checks. G09 and full CI pending.
 
 ## 0.0.132 — Rejected active Git filters and indexed submodules in Completion Gate
 

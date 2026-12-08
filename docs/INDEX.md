@@ -12,6 +12,6 @@
 
 ## Доказательства
 
-[Приёмка агентов](AGENT_PILOT.md) · [Доверенная сборка](TRUSTED_BUILD.md) · [Защита GitHub](GITHUB_SECURITY.md) · [SkillSpector](SKILLSPECTOR_REVIEW.md) · [Tier 1](NVIDIA_TIER1.md) · [Gitleaks](GITLEAKS_REVIEW.md) · [CI](CI_PERFORMANCE.md)
+[Приёмка агентов](AGENT_PILOT.md) · [Доверенная сборка](TRUSTED_BUILD.md) · [Защита GitHub](GITHUB_SECURITY.md) · [SkillSpector](SKILLSPECTOR_REVIEW.md) · [Tier 1](NVIDIA_TIER1.md) · [Gitleaks](GITLEAKS_REVIEW.md) · [CI](CI_PERFORMANCE.md) · [Пофайловый аудит](RELEASE_AUDIT.md)
 
 Исторические результаты относятся к указанным SHA, версиям и средам. Не считать их подтверждением нового выпуска.
