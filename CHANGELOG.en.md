@@ -4,9 +4,9 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
-## 0.0.133 — Updated native release acceptance pilot
+## 0.0.133 — Prepared the first product release
 
-- Verified main 0.0.132, exact tags and trees of all four skills, and 1276 test executions per OS. Updated the Microversion Release pilot pin and targeted client trial sequence without production profile changes. Recorded two synthetic Linux trials and owner report P01–P04 PASS, P05/P06 NOT_VERIFIED, P07 BLOCKED, P08 NOT_RUN. Probe aggregates unknown Git configuration names by fixed categories without reading values or changing policy. Native acceptance and G09 remain open. CI pending.
+- Approved manual-use 0.1.0 scope, revised public README and RU/EN navigation, preserved P01–P04 and blockers. Probe groups unknown keys without reading values. Raised history scan budget without changing coverage. G09 and full CI pending.
 
 ## 0.0.132 — Rejected active Git filters and indexed submodules in Completion Gate
 

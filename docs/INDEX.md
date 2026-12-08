@@ -1,0 +1,17 @@
+# Документация TESSERA
+
+[**Русский — оригинал**](INDEX.md) | [English — перевод](INDEX.en.md)
+
+## Пользователь
+
+[Установка](../UPDATE.md) · [Каталог](../CATALOG.json) · [Границы выпуска](RELEASE_0_1_0.md) · [Безопасность](../SECURITY.md) · [Проверка ZIP](CATALOG_VERIFICATION.md)
+
+## Разработчик
+
+[Архитектура](ARCHITECTURE.md) · [Версионирование](VERSIONING.md) · [Правила](../AGENTS.md) · [Протокол](DEVELOPMENT_PROTOCOL.md) · [Roadmap](ROADMAP.md) · [Долг](TECHNICAL_DEBT.md)
+
+## Доказательства
+
+[Приёмка агентов](AGENT_PILOT.md) · [Доверенная сборка](TRUSTED_BUILD.md) · [Защита GitHub](GITHUB_SECURITY.md) · [SkillSpector](SKILLSPECTOR_REVIEW.md) · [Tier 1](NVIDIA_TIER1.md) · [Gitleaks](GITLEAKS_REVIEW.md) · [CI](CI_PERFORMANCE.md)
+
+Исторические результаты относятся к указанным SHA, версиям и средам. Не считать их подтверждением нового выпуска.

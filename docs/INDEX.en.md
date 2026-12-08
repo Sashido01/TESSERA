@@ -1,0 +1,17 @@
+# TESSERA documentation
+
+[Русский — оригинал](INDEX.md) | **English — translation**
+
+## User
+
+[Install](../UPDATE.en.md) · [Catalog](../CATALOG.json) · [Release boundaries](RELEASE_0_1_0.en.md) · [Security](../SECURITY.en.md) · [Verify ZIP](CATALOG_VERIFICATION.en.md)
+
+## Developer
+
+[Architecture](ARCHITECTURE.en.md) · [Versioning](VERSIONING.en.md) · [Rules](../AGENTS.en.md) · [Protocol](DEVELOPMENT_PROTOCOL.en.md) · [Roadmap](ROADMAP.en.md) · [Debt](TECHNICAL_DEBT.en.md)
+
+## Evidence
+
+[Agent pilot](AGENT_PILOT.en.md) · [Trusted build](TRUSTED_BUILD.en.md) · [GitHub protection](GITHUB_SECURITY.en.md) · [SkillSpector](SKILLSPECTOR_REVIEW.en.md) · [Tier 1](NVIDIA_TIER1.en.md) · [Gitleaks](GITLEAKS_REVIEW.en.md) · [CI](CI_PERFORMANCE.en.md)
+
+Historical results apply to the stated SHAs, versions and environments. They do not prove a new release.
