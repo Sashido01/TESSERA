@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.0 — First public TESSERA library
+
+- Four independent skills with manual oversight: Microversion Release 0.0.12, Project Audit 0.0.8, Repository Workflow 0.0.6, Project Cleanup 0.0.5. Skill trees match verified v0.0.133. Current pins, source ZIP navigation, RU/EN release notes, exact skill placement checks in isolated CI profiles. Automatic activation, mandatory enforcement, production update/rollback and actual cleanup deferred. Tag, attestation and publication require separate acceptance, not inferred from VERSION.
+
 ## 0.0.133 — Prepared the first product release
 
 - Approved manual-use 0.1.0 scope, revised public README and RU/EN navigation, preserved P01–P04 and blockers. Probe groups unknown keys without reading values. Raised history scan budget without changing coverage. Aligned four new independent versions (documentation and instructions only, helper code unchanged); added per-file exact Git snapshot checks. G09 and full CI pending.

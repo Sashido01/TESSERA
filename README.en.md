@@ -10,25 +10,25 @@
 
 **A library of independent skills for AI agents.** Version projects, verify evidence, plan work and control repository growth. Portable [Agent Skills](https://agentskills.io/), Python standard library and Git; no mandatory paid API or orchestration service.
 
-[Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](docs/ARCHITECTURE.en.md) · [Support boundaries](docs/RELEASE_0_1_0.en.md) · [Security](SECURITY.en.md)
+[Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.en.md) · [Support boundaries](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md) · [Security](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.en.md)
 
-**Status:** preparing the first public release 0.1.0. Current source version: [VERSION](VERSION). Verified baseline v0.0.132: main CI 48112741493, 6/6 PASS. Do not treat 0.1.0 as published until the GitHub Release and attested ZIP are verified.
+**0.1.0 — first product release.** Source version: [VERSION](VERSION). [GitHub Release and attested ZIP](https://github.com/Sashido01/TESSERA/releases/tag/v0.1.0) — publication is confirmed only by a verified immutable Release and matching artifact. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Skill catalog
 
 | Skill | Purpose | Verified pin and support |
 | --- | --- | --- |
-| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.11 — verified pin; manual microversioning and tag checks |
-| [Project Audit](skills/project-audit/README.en.md) | Evidence-based audit and metadata/Git inspection | 0.0.7 — verified pin; evidence-based audit, no automatic fixes |
-| [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.5 — verified pin; advisory planning and Git workflow |
-| [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.4 — verified pin; read-only inventory and REVIEW plan |
+| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.12 — verified pin; manual microversioning and tag checks |
+| [Project Audit](skills/project-audit/README.en.md) | Evidence-based audit and metadata/Git inspection | 0.0.8 — verified pin; evidence-based audit, no automatic fixes |
+| [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.6 — verified pin; advisory planning and Git workflow |
+| [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.5 — verified pin; read-only inventory and REVIEW plan |
 
-The table records verified snapshot v0.0.132; [exact pins](docs/AGENT_PILOT.en.md). Unmerged branch versions are not published pins.
+The table records verified independent pins from v0.0.133; the same trees are included in 0.1.0. [Exact pins and SHAs](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md).
 
 ## 02 / Quick start
 
 1. Select skills from [CATALOG.json](CATALOG.json) at an exact verified tag; never use floating main.
-2. Read the selected README and SKILL.md; place the **whole directory** in a new empty project skill directory. [Install and update](UPDATE.en.md). Never overwrite existing skills.
+2. After independent ZIP verification extract it into a fresh empty directory. Copy the **whole directory** of the selected skill to a supported project-local skill root (e.g. `.agents/skills` for Codex); never overwrite existing skills. [Installation and limitations](UPDATE.en.md). Do not use gh skill install in production profiles: even --dir writes a user lockfile.
 3. Open a fresh compatible agent session and explicitly request the skill. Independently verify project scope and results. Codex CLI at 0.0.132 showed discovery of four skills and P01–P04; full automatic activation remains unverified.
 4. Git operations and file writes require a trusted environment and separate owner authorization; stop on unknown Git context.
 
@@ -43,7 +43,7 @@ Results: `0.0.100` and `0.1.0`. Calculating a number does not prove a release.
 
 ## 03 / First release boundaries
 
-0.1.0 is a catalog of portable instructions and verifiable local helpers for trusted projects with manual oversight. NOT an enforcement system, sandbox, automatic update manager or universal agent. Guarded Run, Stop hooks, automatic activation, profile isolation, production update/rollback and actual cleanup remain experimental; do not enable them in production profiles. Claude Code/Hermes/Harness are not claimed as fully accepted. [Trial matrix](docs/AGENT_PILOT.en.md) · [Release criteria](docs/RELEASE_0_1_0.en.md).
+0.1.0 is a catalog of portable instructions and verifiable local helpers for trusted projects with manual oversight. NOT an enforcement system, sandbox, automatic update manager or universal agent. Guarded Run, Stop hooks, automatic activation, profile isolation, production update/rollback and actual cleanup remain experimental; do not enable them in production profiles. Claude Code/Hermes/Harness are not claimed as fully accepted. [Trial matrix](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md) · [Release criteria](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md).
 
 ## 04 / Evidence and verification
 
@@ -58,13 +58,13 @@ python -m unittest discover -s tests -v
 python tools/run_skill_tests.py
 ```
 
-[Reproducible ZIP and attestation](docs/TRUSTED_BUILD.en.md) · [Verify ZIP contents](docs/CATALOG_VERIFICATION.en.md) · [CI and GitHub protection](docs/GITHUB_SECURITY.en.md) · [Changelog](CHANGELOG.en.md).
+[Reproducible ZIP and attestation](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/TRUSTED_BUILD.en.md) · [Verify ZIP contents](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/CATALOG_VERIFICATION.en.md) · [CI and GitHub protection](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/GITHUB_SECURITY.en.md) · [Changelog](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CHANGELOG.en.md).
 
-Historical signed ZIP v0.0.21 was independently verified; evidence does not transfer to a new package. Raw Tier 1 policy does not pass: findings are not suppressed and limits are documented in the [security review](docs/SKILLSPECTOR_REVIEW.en.md). Checks are not a guarantee of no vulnerabilities.
+Historical signed ZIP v0.0.21 was independently verified; evidence does not transfer to a new package. Raw Tier 1 policy does not pass: findings are not suppressed and limits are documented in the [security review](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/SKILLSPECTOR_REVIEW.en.md). Checks are not a guarantee of no vulnerabilities.
 
 ## 05 / Development and contribution
 
-[Documentation](docs/INDEX.en.md) · [Roadmap](docs/ROADMAP.en.md) · [Development rules](AGENTS.en.md) · [Contributing](CONTRIBUTING.en.md) · [Report a security issue](SECURITY.en.md).
+[Documentation](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/INDEX.en.md) · [Roadmap](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ROADMAP.en.md) · [Development rules](https://github.com/Sashido01/TESSERA/blob/v0.1.0/AGENTS.en.md) · [Contributing](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CONTRIBUTING.en.md) · [Report a security issue](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.en.md).
 
 Catalog and skills have independent versions; annotated tags are created only after mandatory CI. Never move published tags. Russian is canonical, English translation synchronized.
 
