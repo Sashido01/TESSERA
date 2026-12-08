@@ -225,6 +225,25 @@ class CompletionGateTests(unittest.TestCase):
                                      'GATE_GIT_EXECUTABLE_INSIDE_PROJECT')
                     command.assert_not_called()
 
+    def test_active_clean_filter_refused_before_status(self):
+        (self.repo / '.gitattributes').write_text('content.txt filter=proof\n', encoding='utf-8')
+        self.git('config', 'filter.proof.clean', 'fixture-command-must-not-run')
+        with mock.patch.object(gate.subprocess, 'run', wraps=subprocess.run) as called:
+            self.assertEqual(self.check()['reason'], 'GATE_ACTIVE_GIT_FILTER')
+            self.assertFalse(any('status' in call.args[0] for call in called.call_args_list))
+
+    def test_active_process_filter_from_index_refused(self):
+        (self.repo / '.gitattributes').write_text('content.txt filter=proof\n', encoding='utf-8')
+        self.git('add', '.gitattributes')
+        self.git('commit', '-qm', 'Attribute fixture')
+        self.git('config', 'filter.proof.process', 'fixture-command-must-not-run')
+        (self.repo / '.gitattributes').write_text('content.txt -filter\n', encoding='utf-8')
+        self.assertEqual(self.check()['reason'], 'GATE_ACTIVE_GIT_FILTER')
+
+    def test_unused_filter_does_not_block_clean_repository(self):
+        self.git('config', 'filter.proof.clean', 'fixture-command-must-not-run')
+        self.assertEqual(self.check()['status'], 'STRUCTURE_VERIFIED')
+
     def test_preserve_xdg_config_location_without_git_invocation(self):
         with mock.patch.object(os, 'environ', synthetic_environment(XDG_CONFIG_HOME='synthetic config root')), \
                 mock.patch.object(gate.subprocess, 'run') as command:

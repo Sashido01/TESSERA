@@ -92,13 +92,14 @@ class Inspector:
         require(self.executable is not None, 'GATE_GIT_UNAVAILABLE')
         self.deadline = time.monotonic() + 30
 
-    def git(self, *args):
+    def git(self, *args, input_bytes=None):
         remaining = self.deadline - time.monotonic()
         require(remaining > 0, 'GATE_TIMEOUT')
+        streams = {'stdin': subprocess.DEVNULL} if input_bytes is None else {'input': input_bytes}
         try:
             result = subprocess.run([str(self.executable), '--no-replace-objects', '--no-optional-locks',
                                      '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
-                                     '-C', str(self.repo), *args], env=self.env, stdin=subprocess.DEVNULL,
+                                     '-C', str(self.repo), *args], env=self.env, **streams,
                                     capture_output=True, timeout=min(remaining, 5), check=False)
         except subprocess.TimeoutExpired as exc:
             raise GateError('GATE_TIMEOUT') from exc
@@ -112,10 +113,38 @@ class Inspector:
         require(OID.fullmatch(value), 'GATE_HEAD_INVALID')
         return value
 
+    def reject_active_filters(self, paths):
+        # Even read-only status can execute a configured clean/process filter.
+        keys = self.git('config', '--includes', '--null', '--name-only', '--list').split('\0')
+        require(keys[-1] == '', 'GATE_FILTER_CONFIG_INVALID')
+        drivers = set()
+        for key in keys[:-1]:
+            match = re.fullmatch(r'filter\.(.*)\.(?:clean|process)', key, re.IGNORECASE | re.DOTALL)
+            if match:
+                drivers.add(match.group(1).casefold())
+        if not drivers or not paths:
+            return
+        payload = ('\0'.join(paths) + '\0').encode('utf-8')
+        require(len(payload) <= MAX_OUTPUT, 'GATE_OUTPUT_LIMIT')
+        # Inspect both working-tree and index attributes; no driver is invoked.
+        for mode in ((), ('--cached',)):
+            fields = self.git('check-attr', *mode, '-z', '--stdin', 'filter',
+                              input_bytes=payload).split('\0')
+            require(len(fields) == 3 * len(paths) + 1 and fields[-1] == '',
+                    'GATE_FILTER_ATTRIBUTES_INVALID')
+            for i, path in enumerate(paths):
+                observed, attr, value = fields[3*i:3*i+3]
+                require(observed == path and attr == 'filter', 'GATE_FILTER_ATTRIBUTES_INVALID')
+                # Git's special printed values can also be literal driver names;
+                # do not treat them as safe if a driver with that name exists.
+                require(value.casefold() not in drivers, 'GATE_ACTIVE_GIT_FILTER')
+
     def clean(self):
         # Git status alone can hide assume-unchanged and skip-worktree paths.
         flags = self.git('ls-files', '-v', '-z').split('\0')
-        require(all(row.startswith('H ') for row in flags if row), 'GATE_INDEX_FLAGS_UNSAFE')
+        require(flags[-1] == '' and all(row.startswith('H ') for row in flags[:-1]),
+                'GATE_INDEX_FLAGS_UNSAFE')
+        self.reject_active_filters([row[2:] for row in flags[:-1]])
         require(not self.git('status', '--porcelain=v1', '-z', '--untracked-files=all',
                              '--ignore-submodules=none'), 'GATE_DIRTY')
 
