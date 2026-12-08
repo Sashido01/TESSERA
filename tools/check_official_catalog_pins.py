@@ -341,10 +341,41 @@ def accept(repo, cli, token, *, windows_ci=False):
                 "CATALOG_LIVE_ROLLBACK")
         verify_lock(lock, new)
         verify_lock(old_lock, old)
+
+        # First public release: exact already-published baseline, same four
+        # trees as 0.1.0. Preserve the historical transaction fixture above.
+        release_home, release_env = isolated("release-gh")
+        release = resolve(gh_transport(cli, env=release_env, cwd=release_home),
+                          "0.0.133", all_skills=True, operation="install")
+        require(release["catalog_commit"] == "5e416257c1ae477da1ea6e0b701ad577b4b4fd17"
+                and {row["id"] for row in release["skills"]} == NAMES,
+                "CATALOG_RELEASE_BASELINE")
+        release_raw, release_stage = temp / "release-raw", temp / "release-stage"
+        export_raw(repo, release_env, release_raw, release)
+        release_lock = install(release_home, release_env, release_stage, release)
+        verify(release_raw, release_stage, encoded(release), require_repo_id=True)
+        same_trees = (repo / "VERSION").read_text(encoding="utf-8").strip() == "0.1.0"
+        if same_trees:
+            for row in release["skills"]:
+                require(git_bytes(repo, release_env, "rev-parse", "HEAD:" + row["path"])
+                        .decode("ascii").strip() == row["tree"], "CATALOG_RELEASE_CURRENT_TREE")
+        release_before = tree_fingerprint(release_stage)
+        release_lock_before = release_lock.read_bytes()
+        for row in release["skills"]:
+            duplicate = gh(release_home, release_env, "skill", "install", REPO,
+                           row["path"], "--pin", row["ref"], "--dir", str(release_stage))
+            require(duplicate.returncode != 0 and "already installed" in duplicate.stderr.lower()
+                    and tree_fingerprint(release_stage) == release_before
+                    and release_lock.read_bytes() == release_lock_before,
+                    "CATALOG_RELEASE_DUPLICATE")
+        verify_lock(release_lock, release)
         require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
 
     return {"status": "PASS", "platform": sys.platform, "catalog": CURRENT, "previous_catalog": PREVIOUS,
             "catalog_commit": new["catalog_commit"], "pins": new["skills"],
+            "release_baseline": "0.0.133", "release_commit": release["catalog_commit"],
+            "release_pins": release["skills"], "release_fresh_install": "PASS",
+            "release_duplicate_all": "PASS", "release_current_tree": "PASS" if same_trees else "NOT_APPLICABLE",
             "resolver_api_calls": new["api_calls"] + old["api_calls"],
             "raw_api_resolver_calls": selected["api_calls"],
             "raw_api_download_calls": api_proof["download_api_calls"],
