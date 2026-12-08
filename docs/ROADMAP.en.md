@@ -2,6 +2,8 @@
 
 [Русский — оригинал](ROADMAP.md) | **English — translation**
 
+**Current priority (2026-12-08):** first release 0.1.0 is a four-skill library with manual oversight. Native enforcement, AUTO_USE, profile isolation and production update/rollback move to 0.1.x/0.2.0. [Current scope](RELEASE_0_1_0.en.md) supersedes historical plans; required CI, exact tags and attested ZIP remain mandatory.
+
 **Purpose:** incremental development of a shared public Agent Skills catalog with one verifiable microversioning core and thin adapters for different agent systems.
 
 **TESSERA's own versioning:** mandatory microversions under the [version policy](VERSIONING.en.md). Roadmap stages do not reserve version numbers or justify dummy commits. The `.99` milestone permits a release only after completion and verification; unfinished work continues as `.100+`.

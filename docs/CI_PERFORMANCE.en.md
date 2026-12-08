@@ -15,3 +15,7 @@ Local Bash control (25 November 2026): all 16 success/failure/cancelled/skipped 
 ## T19.03 — second parallelization candidate
 
 Main v0.0.69 (CI 45584865396): 625 s through validate, catalog 621 s, history 401 s. Four independent Gitleaks source/path steps took 111+66+25+25=227 s; integrated NVIDIA Tier 1 (129 s) remains in catalog. Move only the four steps into source_secret_checks, preserving host/container pairs in one job, exact SHA, full checkout, pinned Gitleaks and Docker preflight; catalog retains Gitleaks for integrated Tier 1 and Go checks. History and tag job unchanged byte-for-byte. Required validate demands success of three groups. Tests cover 64 status combinations (4³), three missing variables, mandatory source scope and three-group independent report. Historical two-group reports remain compatible; presence of source job requires both original groups. Without checking historical workflow configuration a wholly omitted new group in forged API data is not detected by this report; live gate mandatory. Idealized maximum without overhead: max(621−227,401,227)=401 s, not forecast. Third runner adds usage and may queue; accept only with live CI and measurements. NOT_VERIFIED, no version assigned.
+
+## 2026-12-08 — history scan reserve before first release
+
+PR #144, run 48145038014: HISTORY_TIMEOUT at 480 s. Same failure class on PR #142. Host budget 660 s, container 660 s, job 25 min: 1500−660−660=180 s reserve. Scope, pinned binary, host/container parity and required validate unchanged. New CI required.
