@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 
+from release_tag import TagError, indexed_config_names, scoped_git_config
+
 OID = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z')
 MAX_COMMITS = 32
@@ -59,12 +61,18 @@ def release_version(value):
 
 
 class Inspector:
-    def __init__(self, repo):
-        # Unlike a test fixture, never strip inherited Git policy and proceed.
-        require(not any(k.upper().startswith('GIT_') and k.upper() != 'GIT_PAGER'
-                        for k in os.environ), 'GATE_GIT_CONTEXT_UNSAFE')
+    def __init__(self, repo, *, allow_scoped_safe_directory=False):
         self.repo = repo.resolve(strict=True)
+        try:
+            scoped = scoped_git_config(self.repo) if allow_scoped_safe_directory else {}
+        except TagError as exc:
+            raise GateError('GATE_GIT_CONTEXT_UNSAFE') from exc
+        accepted = indexed_config_names(os.environ) if scoped else set()
+        # No arbitrary Git overrides or inherited restrictions are discarded.
+        require(not any(k.upper().startswith('GIT_') and k.upper() != 'GIT_PAGER'
+                        and k not in accepted for k in os.environ), 'GATE_GIT_CONTEXT_UNSAFE')
         self.env = {k: os.environ[k] for k in SYSTEM_ENV if k in os.environ}
+        self.env.update(scoped)
         self.env.update(GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='')
         self.executable = None
         for item in self.env.get('PATH', '').split(os.pathsep):
@@ -176,9 +184,9 @@ class Inspector:
                 'test_execution': 'NOT_RUN', 'release_readiness': 'NOT_VERIFIED'}
 
 
-def check(repo, baseline, bilingual=False):
+def check(repo, baseline, bilingual=False, *, allow_scoped_safe_directory=False):
     try:
-        return Inspector(repo).check(baseline, bilingual)
+        return Inspector(repo, allow_scoped_safe_directory=allow_scoped_safe_directory).check(baseline, bilingual)
     except (GateError, OSError, UnicodeError, ValueError, RuntimeError) as exc:
         return {'status': 'BLOCKED', 'reason': str(exc) if isinstance(exc, GateError) else 'GATE_RUNTIME_FAILED',
                 'test_execution': 'NOT_RUN', 'release_readiness': 'NOT_VERIFIED'}
@@ -192,7 +200,7 @@ def unique_pairs(pairs):
     return data
 
 
-def stop_hook(raw, repo, baseline, marker, bilingual=False):
+def stop_hook(raw, repo, baseline, marker, bilingual=False, *, allow_scoped_safe_directory=False):
     """One continuation per owner-selected run marker; no automatic deletion."""
     reason = 'GATE_HOOK_INPUT_INVALID'
     try:
@@ -204,7 +212,7 @@ def stop_hook(raw, repo, baseline, marker, bilingual=False):
         require(isinstance(cwd, str) and os.path.isabs(cwd) and
                 os.path.normcase(os.path.normpath(cwd)) == os.path.normcase(str(repo.resolve(strict=True))),
                 'GATE_HOOK_SCOPE_MISMATCH')
-        result = check(repo, baseline, bilingual)
+        result = check(repo, baseline, bilingual, allow_scoped_safe_directory=allow_scoped_safe_directory)
         if result['status'] == 'STRUCTURE_VERIFIED':
             return {'systemMessage': 'TESSERA STRUCTURE_VERIFIED; tests and release readiness require independent verification.'}
         reason = result['reason']
@@ -231,16 +239,19 @@ def main():
     parser.add_argument('--baseline', required=True)
     parser.add_argument('--bilingual', action='store_true')
     parser.add_argument('--marker', type=Path)
+    parser.add_argument('--allow-scoped-safe-directory', action='store_true')
     args = parser.parse_args()
     if args.mode == 'stop':
         if args.marker is None:
             print(json.dumps({'continue': False, 'stopReason': 'TESSERA BLOCKED: GATE_MARKER_REQUIRED'}))
             return 0
         result = stop_hook(sys.stdin.buffer.read(MAX_HOOK_INPUT + 1), args.repo, args.baseline,
-                           args.marker, args.bilingual)
+                           args.marker, args.bilingual,
+                           allow_scoped_safe_directory=args.allow_scoped_safe_directory)
         print(json.dumps(result, sort_keys=True))
         return 0
-    result = check(args.repo, args.baseline, args.bilingual)
+    result = check(args.repo, args.baseline, args.bilingual,
+                   allow_scoped_safe_directory=args.allow_scoped_safe_directory)
     print(json.dumps(result, sort_keys=True))
     return int(result['status'] != 'STRUCTURE_VERIFIED')
 

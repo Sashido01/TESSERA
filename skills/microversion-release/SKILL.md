@@ -61,8 +61,8 @@ SKILL.md не обеспечивает автоматическую актива
 
 - Незавершённая задача: python scripts/next_version.py 0.0.99 --mode work → 0.0.100.
 - Завершение после .107: python scripts/next_version.py 0.0.107 --mode release → 0.1.0. Расчёт не доказывает готовность.
-- Проверка: python scripts/release_tag.py verify 0.1.0 --repo <project-root>.
-- После успешных проверок и разрешения: python scripts/release_tag.py create 0.1.0 --repo <project-root> --message "Релиз 0.1.0 — исправлен запуск".
+- Проверка: python scripts/release_tag.py verify 0.1.0 --repo "<project-root>" --git-executable "<absolute-path-to-git>" --expected-head "<full-SHA>".
+- После успешных проверок и разрешения: python scripts/release_tag.py create 0.1.0 --repo "<project-root>" --git-executable "<absolute-path-to-git>" --expected-head "<full-SHA>" --message "Релиз 0.1.0 — исправлен запуск".
 - Нет тега или неверный коммит: BLOCKED / RELEASE_NOT_TAGGED. Не заменяй ошибочный тег автоматически.
 
 Подробности: [RELEASE_TAGS.md](references/RELEASE_TAGS.md), [STYLE.md](references/STYLE.md). Коммиты, CHANGELOG, аннотации и релизы описывают результат, а не формальные действия: «Исправлено восстановление после сбоя», не «chore: bump version».

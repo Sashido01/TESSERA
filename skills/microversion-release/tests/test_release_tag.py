@@ -286,6 +286,52 @@ class ReleaseTagTests(unittest.TestCase):
         kwargs.setdefault("git_executable_path", self.git_executable_path)
         return module.verify(*args, **kwargs)
 
+    def test_scoped_safe_directory_real_tag(self):
+        root = self.repo.resolve()
+        values = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                  "GIT_CONFIG_VALUE_0": root.as_posix(), "GIT_CONFIG_KEY_1": "safe.directory",
+                  "GIT_CONFIG_VALUE_1": root.as_posix() + "/*"}
+        env = dict(os.environ, **values)
+        args = {"git_executable_path": self.git_executable_path,
+                "allow_scoped_safe_directory": True}
+        with mock.patch.object(os, "environ", env):
+            with self.assertRaisesRegex(module.TagError, "GIT_CONTEXT_UNSAFE"):
+                module.verify(root, "0.1.0", git_executable_path=self.git_executable_path)
+            with self.assertRaisesRegex(module.TagError, "отсутствует тег"):
+                module.verify(root, "0.1.0", **args)
+            child = module.child_environment(scoped_repo=root)
+            self.assertEqual(child["GIT_CONFIG_COUNT"], "1")
+            self.assertEqual(child["GIT_CONFIG_VALUE_0"], root.as_posix())
+            self.assertNotIn("GIT_CONFIG_VALUE_1", child)
+            sha = module.create(root, "0.1.0", "Проверен локальный релиз", **args)
+            self.assertEqual(module.verify(root, "0.1.0", **args), sha)
+            self.assertEqual(env["GIT_CONFIG_COUNT"], "2")
+        self.assertEqual(self.cmd("cat-file", "-t", "refs/tags/v0.1.0"), "tag")
+
+    def test_scoped_safe_directory_rejects_broad_or_foreign_context(self):
+        root = self.repo.resolve()
+        config = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                  "GIT_CONFIG_VALUE_0": root.as_posix(), "GIT_CONFIG_KEY_1": "safe.directory",
+                  "GIT_CONFIG_VALUE_1": root.as_posix() + "/*"}
+        for update in ({"GIT_CONFIG_VALUE_0": "*"}, {"GIT_CONFIG_VALUE_1": "*"},
+                       {"GIT_CONFIG_VALUE_0": root.parent.as_posix()},
+                       {"GIT_CONFIG_VALUE_1": root.parent.as_posix() + "/*"},
+                       {"GIT_CONFIG_KEY_1": "core.hooksPath"},
+                       {"GIT_CONFIG_KEY_1": "credential.helper"},
+                       {"GIT_CONFIG_COUNT": "3"}, {"GIT_CONFIG_KEY_2": "safe.directory"},
+                       {"GIT_CONFIG_VALUE_0": ""}, {"GIT_CONFIG_VALUE_0": "~/repo"},
+                       {"GIT_DIR": "fixture"}, {"GIT_ALLOW_PROTOCOL": "fixture"}):
+            with self.subTest(keys=tuple(update)), mock.patch.object(os, "environ", {**config, **update}):
+                with mock.patch.object(module.subprocess, "run") as run:
+                    with self.assertRaises(module.TagError):
+                        module.git(root, "rev-parse", "HEAD", allow_scoped_safe_directory=True,
+                                   git_executable_path=self.git_executable_path)
+                    run.assert_not_called()
+        with mock.patch.object(os, "environ", config):
+            with self.assertRaisesRegex(module.TagError, "OPT_IN_CONFLICT"):
+                module.child_environment(scoped_repo=root, isolate_indexed_config=True)
+        self.assertEqual(self.cmd("tag", "--list"), "")
+
     def test_missing_tag_rejected(self):
         with self.assertRaisesRegex(module.TagError, "RELEASE_NOT_TAGGED"):
             self.fixture_verify(self.repo, "0.1.0")

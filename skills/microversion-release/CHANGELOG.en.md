@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.9 — Supported scoped Git context in Codex
+
+- Explicit root-only opt-in for the Windows sandbox's exact safe.directory entries. The child retains only the selected root, without changing parent environment or accepting mixed/unknown overrides. Added real Git and structural gate regressions. Candidate code CI and the Windows owner-create/sandbox-verify scenario passed; corrected CLI examples. Desktop and actual hook acceptance remain open.
+
 ## 0.0.8 — Isolate safe local Git operations
 
 - Successful local tag CLI output escapes unrepresentable characters so Cyrillic cannot interrupt an operation after the tag was written. An isolated regression forces `PYTHONIOENCODING=cp1252:strict` and checks the `PASS` status after create-and-verify.
