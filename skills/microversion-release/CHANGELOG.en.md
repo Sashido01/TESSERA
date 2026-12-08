@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.12 — Clarified first release boundaries
+
+- Manual mode, correct tag CLI arguments, automated enforcement experimental; client evidence remains tied to earlier pin. Helper code unchanged; CI pending.
+
 ## 0.0.11 — Rejected active Git filters and indexed submodules in Completion Gate
 
 - Before git status, inspect effective clean/process filter names, working-tree and index attributes, and indexed path modes; active filters and gitlinks fail closed. Guarded Run does not execute tests after detecting a filter added by the agent. Seven regressions, including include.path, info/attributes and the literal name unspecified. Basic-profile limitations and races remain; full CI pending.

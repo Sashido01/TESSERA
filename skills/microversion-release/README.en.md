@@ -2,6 +2,8 @@
 
 [Русский — оригинал](README.md) | **English — translation**
 
+**Source version: [0.0.12](VERSION).** Catalog 0.1.0 boundary: manual version calculation, local tag verification and authorized owner operations; Guarded Run/Stop experimental. Use an exact verified pin; new version requires CI and annotated tag.
+
 **Portable Agent Skill for Codex, DeepSeek Harness, Claude Code, Hermes, and other compatible agents.** It guides microversioning, human-readable commits, and mandatory verification of annotated release tags. The canonical entry point is the Russian [SKILL.md](SKILL.md); its full English reference is [SKILL.en.md](references/SKILL.en.md).
 
 ## Microversions and releases
@@ -48,16 +50,15 @@ From the installed skill directory:
 ```bash
 python scripts/next_version.py 0.0.99 --mode work
 python scripts/next_version.py 0.0.107 --mode release
-python scripts/release_tag.py verify 0.1.0 --repo <project-root>
-python scripts/release_tag.py create 0.1.0 --repo <project-root> --message "Релиз 0.1.0 — исправлен запуск приложения"
-python -m unittest discover -s tests -v
+python scripts/release_tag.py verify 0.1.0 --repo <project-root> --git-executable <absolute-path-to-git> --expected-head <full-SHA>
+python scripts/release_tag.py create 0.1.0 --repo <project-root> --git-executable <absolute-path-to-git> --expected-head <full-SHA> --message "Релиз 0.1.0 — исправлен запуск приложения"
 ```
 
 `release_tag.py create` creates **only a local annotated tag**, after successful checks and authorization to write Git data. It does not push, build an application, or replace other release requirements. See [mandatory release tags](references/RELEASE_TAGS.en.md).
 
 ## Compatibility and limitations
 
-The portable structure and CLI can be validated in TESSERA CI. **Installation, automatic activation, and enforcement in actual installed Codex, Harness, Claude, and Hermes clients remain NOT_VERIFIED.** A SKILL.md file does not replace audited lifecycle hooks, Git/CI verification, or concurrency locking. Never rewrite the published history of an existing project.
+The portable structure and CLI can be validated in TESSERA CI. **Codex CLI: P01–P04 observed on catalog 0.0.132 and skill 0.0.11; full automated enforcement and production profiles unverified.** A SKILL.md file does not replace audited lifecycle hooks, Git/CI verification, or concurrency locking. Never rewrite the published history of an existing project.
 
 ## License
 
