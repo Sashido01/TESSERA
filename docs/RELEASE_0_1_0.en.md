@@ -2,29 +2,31 @@
 
 [Русский — оригинал](RELEASE_0_1_0.md) | **English — translation**
 
-Status: approved preparation plan (not a 0.1.0 release). On 26 November 2026 owner approved complete basic versions of all three skills, mandatory Codex/Harness enforcement and GitHub Immutable Release with attested ZIP. Baseline v0.0.84: commit df8116f35fdfe2ccb7ee4a4316053455c407d3e9, main CI 45834594641 SUCCESS 6/6, exact annotated tag object 7a1d8d334612fe6c8b60c63ecb4b73a75a763c08. No dummy microversions.
+Status: preparing the first public release 0.1.0 (not publication). Current scope approved by owner on 2026-12-08 below. Earlier mandatory enforcement criteria are retained as historical and post-release; GitHub Immutable Release with an attested ZIP remains mandatory. No artificial microversions.
 
-**Current checkpoint — 2026-12-08:** main v0.0.130 `92f8bb2412172e6f4c904259da6a34f604b36a48`, CI 48064800977 SUCCESS 6/6, annotated tag c64652d7c4cff9f22107651d2951224e9326a71a; Microversion Release 0.0.10 exact annotated tag 298ee6d2f1d3a020dc8733f0bc0a534998b2d8ee. Linux 1266 PASS + 3 SKIP; Windows 1257 PASS + 12 SKIP (1269 executions each). Project-local Git rejection and independent controller regression PASS on both platforms. TD17/#81 closed; actual positive/negative Stop protocol at 0.0.9 recorded in [pilot evidence](AGENT_PILOT.en.md), targeted recheck of changed gate open. SkillSpector 23 HIGH=3 AR3+9 E2+9 PE3+2 YR4, all located, 0 CRITICAL findings, zero suppressed; additional E2 at tests/test_completion_gate.py:221 is a mock-environment negative fixture. Raw Tier 1 policy FAIL all four. G09 [Semgrep](NVIDIA_TIER1.en.md) and [Gitleaks](GITLEAKS_REVIEW.en.md) applicability reviewed, not closed. Full client enforcement/discovery, Desktop/Harness, PC01–PC06, UP01/02 and exact 0.1.0 attested release open; #126/#139/#140/#141 deferred. No criteria changed.
+**Current checkpoint — 2026-12-08:** main v0.0.132 `6ca0673fe7929b58ee33fdb2b2502db8169edf66`, CI 48112741493 SUCCESS 6/6, annotated tag 31d2b2f36a9f895305c7553a9143863ead5027b7; Microversion Release 0.0.11 exact annotated tag 23b7fee6b70b9881cdd2b5b3321d7e539d6c1d00. Linux 1273 PASS + 3 SKIP; Windows 1264 PASS + 12 SKIP (1276 executions each). Project-local Git rejection and independent controller regression PASS on both platforms. TD17/#81 closed; actual positive/negative Stop protocol at 0.0.9 recorded in [pilot evidence](AGENT_PILOT.en.md), targeted recheck of changed gate open. SkillSpector 23 HIGH=3 AR3+9 E2+9 PE3+2 YR4, all located, 0 CRITICAL findings, zero suppressed; additional E2 at tests/test_completion_gate.py:221 is a mock-environment negative fixture. Raw Tier 1 policy FAIL all four. G09 [Semgrep](NVIDIA_TIER1.en.md) and [Gitleaks](GITLEAKS_REVIEW.en.md) applicability reviewed, not closed. Full client enforcement/discovery, Desktop/Harness, PC01–PC06, UP01/02 and exact 0.1.0 attested release open; #126/#139/#140/#141 deferred. No criteria changed. Seven new filter/gitlink regressions PASS on both platforms. Two independent disposable Linux scenarios (Git 2.47.3/Python 3.13.5): ordinary status with fsmonitor/untrackedCache disabled invoked root and nested clean filters after same-size changes; temporary markers created 2/2, fixtures removed. Not full risk acceptance. Owner report for 0.0.132/0.0.11: P01–P04 PASS; P05/P06 NOT_VERIFIED due to shared memory/scope; P07 BLOCKED (10 OTHER pairs, GATE_GIT_CONTEXT_UNSAFE), P08 and Stop 0.0.11 NOT_RUN; 45/45 local independent tests do not substitute actual client trials.
 
-## Product boundary
+## Approved product boundary — 2026-12-08
 
-Three standalone skills: Microversion Release, Project Audit, Repository Workflow. RU-first + EN, offline helpers, verifiable sources and official exact-tag distribution. Full local Git without GitHub. Codex and DeepSeek Harness are target actual acceptance environments. Do not claim Claude Code/Hermes compatibility without actual separate trials; no paid APIs, third-party managers or mandatory service. Extended graphs, automatic DELTA reuse, semantic level V, extra platforms and optimizations are outside minimum readiness of these three skills without separate owner agreement. Mandatory unfinished protection is not a future feature.
+The owner approved 0.1.0 as the first public library of four portable skills with manual oversight, not an enforcement system. Microversion Release, Project Audit, Repository Workflow and Project Cleanup (read-only inventory and REVIEW plan). Exact pins, fresh empty directory, trusted project, manual verification. Do not claim universal agent compatibility, production updater, sandbox or automated write/deletion authorization.
+
+Deferred to 0.1.x toward 0.2.0: P05–P08, AUTO_USE, Guarded Run, Desktop/Harness Stop, profile isolation and Git context, full E01–E20/RW01–RW20/PC03–PC06, production update/rollback and concurrent writers. Experimental sources may remain in the catalog but are not approved for production. This changes scope, not PASS for unexecuted trials. Fail-closed and all required checks remain. #126/#139/#140/#141 are post-release.
 
 ## Release gates
 
 | ID | Mandatory outcome | Evidence / status |
 |---|---|---|
-| G01 | Sequential VERSION, RU/EN changelogs, exact annotated tags | v0.0.130 and Microversion Release 0.0.10 verified; 0.1.0 NOT_VERIFIED |
-| G02 | All 6 main jobs on exact commit and attempt, full catalog, native Windows/Linux | v0.0.130 main CI 48064800977 6/6 PASS; exact 0.1.0 NOT_RUN |
-| G03 | Safe install of each skill by separate pin into clean directory, duplicate refusal | live Linux/Windows disposable four-pin CI PASS on catalog 0.0.118; current pins verified by tree; actual owner profile open |
-| G04 | Safe update/rollback of individual skill, preservation of others and local edits | live coordinated apply/resume/rollback DISPOSABLE_PASS; actual owner profile, concurrent writers and client acceptance open |
-| G05 | Codex and Harness: discovery, explicit and automatic use of every skill, P01–P08 and relevant E/RW | PARTIAL; #81 closed; actual Codex CLI Stop activation observed; full discovery/explicit/AUTO_USE, Desktop/Harness and E/RW open |
-| G06 | Microversion Release: positive/negative release fixture, exact tag, no false COMPLETE on hook/CI failure | PARTIAL; actual scoped verify and Stop protocol at 0.0.9; 0.0.10 CI PASS, targeted native recheck open; external tests NOT_RUN in Stop pilot; actual Guarded Run and Harness open |
-| G07 | Project Audit: selected-project boundary, conflicting evidence, incomplete scope, truthful report | sources/tests accepted; actual E01–E20 open |
-| G08 | Repository Workflow: LOCAL/GitHub, conflicting scopes, independent tasks, safe hygiene, recovery | planner accepted; worktree candidate and actual RW01–RW20 open |
-| G09 | Security: no unresolved blocking risk for claimed operations; unchanged required checks; justified known limits and nonapplicability | PARTIAL; project-local Git rejection accepted; raw policy FAIL four skills; 23 HIGH, 73 Gitleaks binary module-only IDs mapped, 8 Semgrep advisory IDs reviewed; risk disposition incomplete |
+| G01 | Sequential VERSION, RU/EN changelogs, exact annotated tags | v0.0.132 and Microversion Release 0.0.11 verified; 0.1.0 NOT_VERIFIED |
+| G02 | All 6 main jobs on exact commit and attempt, full catalog, native Windows/Linux | v0.0.132 main CI 48112741493 6/6 PASS; exact 0.1.0 NOT_RUN |
+| G03 | Safe installation into empty directory, exact pins/tree, duplicate refusal | 0.0.118 disposable CI PASS; exact release pins and final CI mandatory |
+| G04 | Preserve existing skills: no overwrite, collision BLOCKED | production update/rollback DEFERRED; tests retained |
+| G05 | Manual use and truthful client support matrix | P01–P04 PASS owner report at 0.0.132; P05/P06 NOT_VERIFIED; universal discovery/AUTO_USE DEFERRED |
+| G06 | Manual calculator and annotated tag checks; no false RELEASED | 0.0.11 CI PASS, 45/45 local tests, P03 PASS; live Guarded Run/Stop DEFERRED |
+| G07 | Evidence-based read-only audit of selected project | P04 PASS at 0.0.132, tests mandatory; full client E01–E20 DEFERRED |
+| G08 | Advisory task plan, local Git/CI guidance without automated writes | planner tests PASS; P05 NOT_VERIFIED, actual RW01–RW20 DEFERRED; Cleanup read-only, execution DEFERRED |
+| G09 | No unresolved blocking risk for claimed operations; all required checks and applicability assessment | PARTIAL; raw policy FAIL four skills; 23 HIGH, 0 CRITICAL findings, zero suppressed; assess residual risks for claimed scope |
 | G10 | Separate reproducible ZIP from exact v0.1.0, SHA-256, manifest, verified Sigstore/SLSA attestation | v0.0.21 historical PASS; v0.1.0 NOT_RUN |
-| G11 | Close #78/#81 by criteria, no unfinished release PR/CI; remove preserved/unused branches after verification | #78/#81 closed; v0.0.130 accepted; only main at verified remote checkpoint; local worktrees and final release checks open |
+| G11 | Clean GitHub checkpoint, completed PR/CI, preserve unique local data | #78/#81 CLOSED; main 0.0.132 verified; exact 0.1.0 pending; never remove local worktrees without evidence |
 | G12 | Independent evidence, instructions, supported/unverified environments; GitHub Immutable Release with verified ZIP | setting ENABLED (owner PUT204/GET true); publication and verification NOT_RUN |
 
 All mandatory criteria for claimed scope must be evidenced. Any NOT_VERIFIED mandatory item blocks readiness claims. The owner may explicitly change product scope, not assign PASS to an unexecuted criterion. Do not compute a readiness percentage from row counts. Historical results do not transfer to changed files, skill trees, environments or policies.
@@ -32,17 +34,21 @@ All mandatory criteria for claimed scope must be evidenced. Any NOT_VERIFIED man
 ## Sequence
 
 1. Accept actual changes only; assign next component version when integration slot is free. [VERSIONING](VERSIONING.en.md) permits 0.0.99 → 0.1.0 after genuine readiness; unfinished work may continue at 0.0.100+. No empty commits to fill numbers and no policy weakening for deadlines.
-2. First address release-critical CI profile, TD04 and RW05, reconcile #78. Never speed up by dropping scans. Then actual multi-skill pin/update/rollback, independent verification and minimal adapters with positive/negative trials. Run pilot in parallel.
+2. Fix release-critical CI timeout without reducing scope, review documentation and residual risks, verify exact pins and reproducible package. Do not claim unaccepted automation.
 3. Before assigning 0.1.0, agree exact scope, freeze optional changes, finish pre-release acceptance on exact SHA. After merge check main CI, annotated tags and exact trees; any failure leaves BLOCKED.
 4. Dispatch `build-attested-catalog.yml` **on v0.1.0**, not main. Download artifact, verify actual bytes, reproducibility, signer workflow, source-ref and source digest with official gh. Check report/certificate, which is not itself a signature. See [Trusted Build](TRUSTED_BUILD.en.md).
 5. Owner approved a GitHub Immutable Release with an attested ZIP: use existing tag, prepare draft with verified ZIP and RU/EN notes, verify everything before publication. Do not recreate/move tags. Immutable Releases protect assets and tag after publication; complement Rulesets and provenance verification, never replace them. After publication check metadata and actual bytes. [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), [verify release integrity](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity).
 
-## Owner actions (necessary parallel checks)
+## Owner actions (publication; native trials deferred)
 
-- From ordinary trusted Windows terminal, not agent sandbox: inspect cleanliness, current branch, worktrees, Git/Python/gh versions; synchronize only fast-forward after checking. Never remove GIT_* or weaken permissions. Use the verified v0.0.127 snapshot above and reconcile current refs before the next local operation.
-- Fresh disposable project for each client; [AGENT_PILOT](AGENT_PILOT.en.md) with verified pins. Record actual client versions, INSTALL, DISCOVERY, EXPLICIT_USE, AUTO_USE, ENFORCEMENT, UPDATE/ROLLBACK and exit codes. `python scripts/release_tag.py context` from installed Microversion Release invokes no Git; on unsafe context stop Git operation, return names and status only. Actual release fixtures only with authorization and without remote; no production data.
+- From ordinary trusted Windows terminal, not agent sandbox: inspect cleanliness, current branch, worktrees, Git/Python/gh versions; synchronize only fast-forward after checking. Never remove GIT_* or weaken permissions. Use the verified v0.0.132 snapshot above and reconcile current refs before the next local operation.
+- After 0.1.0: fresh disposable project for each client; [AGENT_PILOT](AGENT_PILOT.en.md) with verified pins. Record actual client versions, INSTALL, DISCOVERY, EXPLICIT_USE, AUTO_USE, ENFORCEMENT, UPDATE/ROLLBACK and exit codes. `python scripts/release_tag.py context` from installed Microversion Release invokes no Git; on unsafe context stop Git operation, return names and status only. Actual release fixtures only with authorization and without remote; no production data.
 - GitHub has only main after accepted PRs #134/#135. Local branches/worktrees remain unverified; preserve unique commits, dirty data and occupied worktrees, and remove only proven dispensable task resources. Do not publish private paths.
 - Enable Immutable Releases in Settings (owner decision approved; status NOT_VERIFIED) and before first GitHub Release publication; align Ruleset allowed_merge_methods to squash only, do not modify required checks or tag protections. Do not restrict tag creation. At release tag dispatch workflow and independently verify; current connector lacks dispatch/delete ref/release publication. Manual actions, not current PASS.
+
+## Historical plans and results
+
+Entries below are historical, not current 0.1.0 criteria.
 
 ## New research hypothesis
 

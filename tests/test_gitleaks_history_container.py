@@ -172,9 +172,9 @@ class HistoryContainerTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_history_budget_retains_hard_job_reserve(self):
-        self.assertEqual(h.MAX_SECONDS, 480)
+        self.assertEqual(h.MAX_SECONDS, 660)
         self.assertEqual(c.DEADLINE, 660)
-        self.assertGreaterEqual(1200 - h.MAX_SECONDS - c.DEADLINE, 60)
+        self.assertGreaterEqual(1500 - h.MAX_SECONDS - c.DEADLINE, 180)
 
     def test_snapshot_order_independent(self):
         self.assertEqual(h.history_snapshot({"a": 1, "b": 2}), h.history_snapshot({"b": 2, "a": 1}))

@@ -25,7 +25,7 @@ from check_official_local_install import fixture_env, InstallCheckError
 BATCH_COUNT = 256
 MAX_CONTAINERS = 2
 BATCH_BYTES = 16 * 1024 * 1024
-DEADLINE = 660  # 480 s host + 660 s isolated = 1140 s; job hard limit 1200 s.
+DEADLINE = 660  # 660 s host + 660 s isolated = 1320 s; job hard limit 1500 s.
 CONTROLS = ("clean_fixture", "negative_allow_fixture", "fixture_redaction",
             "fixture_top_level_entries_unchanged")
 RULE = re.compile(r"[a-z0-9][a-z0-9_-]{0,99}\Z")

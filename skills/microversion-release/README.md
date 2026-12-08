@@ -2,6 +2,8 @@
 
 [**Русский — оригинал**](README.md) | [English — перевод](README.en.md)
 
+**Версия исходников: [0.0.12](VERSION).** Граница каталога 0.1.0: ручной расчёт версии, проверка локального тега и согласованные операции владельца; Guarded Run/Stop экспериментальны. Использовать точный проверенный pin; новая версия требует CI и аннотированного тега.
+
 **Переносимый Agent Skill для Codex, DeepSeek Harness, Claude Code, Hermes и других совместимых агентов.** Помогает вести микроверсии, оформлять коммиты и подтверждать обязательные аннотированные теги релизов. TESSERA хранит [русский SKILL.md](SKILL.md) как единственную точку входа, английская версия доступна для чтения: [SKILL.en.md](references/SKILL.en.md).
 
 ## Микроверсии и релизы
@@ -48,16 +50,15 @@ hermes skills install Sashido01/TESSERA/skills/microversion-release
 ```bash
 python scripts/next_version.py 0.0.99 --mode work
 python scripts/next_version.py 0.0.107 --mode release
-python scripts/release_tag.py verify 0.1.0 --repo <project-root>
-python scripts/release_tag.py create 0.1.0 --repo <project-root> --message "Релиз 0.1.0 — исправлен запуск приложения"
-python -m unittest discover -s tests -v
+python scripts/release_tag.py verify 0.1.0 --repo <project-root> --git-executable <absolute-path-to-git> --expected-head <full-SHA>
+python scripts/release_tag.py create 0.1.0 --repo <project-root> --git-executable <absolute-path-to-git> --expected-head <full-SHA> --message "Релиз 0.1.0 — исправлен запуск приложения"
 ```
 
 `release_tag.py create` создаёт только локальный аннотированный тег **после проверок и получения разрешения на запись в Git**. Он не выполняет `git push`, не формирует сборку и не объявляет релиз успешным без остальных проверок. [Правила тегов](references/RELEASE_TAGS.md).
 
 ## Совместимость и ограничения
 
-Переносимая структура и CLI проверяются в CI TESSERA. **Установка, автоматическая активация и принудительное исполнение в реальных клиентских профилях Codex, Harness, Claude и Hermes пока NOT_VERIFIED.** Один SKILL.md не заменяет проверенный хук, проверку Git, CI или блокировку для параллельных агентов. Существующие проекты и опубликованную историю нельзя менять задним числом.
+Переносимая структура и CLI проверяются в CI TESSERA. **Codex CLI: P01–P04 наблюдались на каталоге 0.0.132 и навыке 0.0.11; полное автоматическое исполнение и production-профили не подтверждены.** Один SKILL.md не заменяет проверенный хук, проверку Git, CI или блокировку для параллельных агентов. Существующие проекты и опубликованную историю нельзя менять задним числом.
 
 ## Лицензия
 

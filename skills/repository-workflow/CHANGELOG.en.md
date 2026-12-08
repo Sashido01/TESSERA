@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.6 — Clarified first release boundaries
+
+- Updated source version and advisory mode without autonomous integration. Helper code unchanged; CI pending.
+
 ## 0.0.5 — Check GitHub and Git context before operations
 
 - Added an optional read-only GitHub helper: exact HTTPS origin, expected author/committer, two independent live SHA observations, tracking-ref freshness, REST without a GraphQL dependency, optional PowerShell Git/Gh adapter, bounded pagination and safe JSON status. No automatic fetch/push/merge, configuration changes, alternate-route bypass or write authority.

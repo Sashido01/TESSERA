@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-TESSERA is an early-stage Agent Skills library. A long-term support matrix has not been established. Check the current branch and the status of each individual skill.
+0.1.0 is the first portable skill library with manual oversight; exact verified tags and documented read-only operations in trusted environments. Do not use unverified main. Automated enforcement, production profile update/rollback and actual cleanup are experimental; do not enable in production. Unknown Git context blocks operations. No long-term SLA is announced. [Release boundaries](docs/RELEASE_0_1_0.en.md).
 
 ## Reporting a vulnerability
 

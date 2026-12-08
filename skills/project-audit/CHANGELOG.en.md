@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.8 — Clarified first release boundaries
+
+- Updated source version and actual P04 evidence; clarified read-only selected-object scope. Helper code unchanged; CI pending.
+
 ## 0.0.7 — Avoid mutating process environment in tests
 
 Git Inspector tests temporarily replace the `os.environ` mapping instead of clearing and restoring the whole process with `patch.dict`. The production inspector and its fail-closed rules are unchanged. Windows suite: 76 tests, 1 skipped; a separate inherited-context check confirmed `GIT_*` names were preserved and a subsequent `git init` succeeded.

@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.5 — Clarified first release boundaries
+
+- First release limited to read-only inventory and REVIEW plan; execution deferred, PC03 disposable only. Helper code unchanged; CI pending.
+
 ## 0.0.4 — Avoid mutating process environment in tests
 
 - PC03 is documented as bounded manual stage/restore on disposable fixtures only: recheck SHA/size, refuse changes, conflicts and collisions, and recover after interruption. No permanent deletion or reclaimed-space claim; see `references/CLEANUP_EXECUTION.en.md`.

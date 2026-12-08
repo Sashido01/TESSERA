@@ -53,7 +53,8 @@ def parallel_gate_errors(section: str) -> list[str]:
                       "tools/check_gitleaks_paths.py", "tools/check_gitleaks_paths_container.py")
     if SOURCE_STEPS not in source or any(name in catalog or name in history for name in source_scripts):
         errors.append("PARALLEL_SOURCE_SCOPE_INVALID")
-    if "tools/run_skill_tests.py" not in catalog or "tools/check_nvidia_full_tier1.py" not in catalog:
+    if ("tools/run_skill_tests.py" not in catalog or "tools/check_nvidia_full_tier1.py" not in catalog
+            or "run: python tools/check_release_inventory.py --repo ." not in catalog):
         errors.append("PARALLEL_CATALOG_SCOPE_INVALID")
     return errors
 
