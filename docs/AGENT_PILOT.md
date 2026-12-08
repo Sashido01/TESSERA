@@ -2,7 +2,7 @@
 
 [**Русский — оригинал**](AGENT_PILOT.md) | [English — перевод](AGENT_PILOT.en.md)
 
-**Статус:** совместимость TD17 принята в свежей сессии Windows Codex CLI (#81 закрыта); наблюдались реальный положительный/отрицательный протокол Stop и ограниченное продолжение с независимой сверкой стендов (см. evidence ниже). Обнаружение актуальных четырёх навыков, AUTO_USE, Stop Desktop/Harness и полное обязательное исполнение не приняты. Наблюдалось историческое явное применение трёх прежних навыков Harness. Project Cleanup требует отдельной приёмки. Пилот не является продуктовым релизом.
+**Статус:** совместимость TD17 принята в свежей сессии Windows Codex CLI (#81 закрыта); наблюдались реальный положительный/отрицательный протокол Stop и ограниченное продолжение с независимой сверкой стендов (см. evidence ниже). Обнаружение актуальных четырёх навыков, AUTO_USE, Stop Desktop/Harness и полное обязательное исполнение не приняты. Наблюдалось историческое явное применение трёх прежних навыков Harness. Project Cleanup требует отдельной приёмки. Пилот не является продуктовым релизом. Gate 0.0.10 запрещает проектный Git; реальные Stop evidence относятся к 0.0.9, требуется адресная перепроверка изменённого gate.
 
 ## Быстрый старт: не аудит репозитория
 
@@ -10,11 +10,11 @@
 
 Ниже четыре подтверждённых pin; UP01 предусматривает один, несколько или все навыки через [UPDATE](../UPDATE.md), приёмка открыта. Отдельная приёмка PC01–PC06.
 
-Проверенный снимок каталога: `v0.0.128`, commit `9d98b90e031ee35177a70a0972e7030c2f4d28e2`, main CI 48038321800 SUCCESS. Четыре независимых аннотированных pin. GitHub Release не требуется для установки по тегу; отсутствие releases/latest не означает отсутствие навыков.
+Проверенный снимок каталога: `v0.0.130`, commit `92f8bb2412172e6f4c904259da6a34f604b36a48`, main CI 48064800977 SUCCESS. Четыре независимых аннотированных pin. GitHub Release не требуется для установки по тегу; отсутствие releases/latest не означает отсутствие навыков.
 
 | Навык | Pin | Commit | Дерево навыка |
 | --- | --- | --- | --- |
-| microversion-release | `refs/tags/microversion-release/v0.0.9` | `e3c2628ac2b3da4e39d3bb32f33ddd12817e8b33` | `59729aa11039308ae77f72070edbadd1b2a85dfb` |
+| microversion-release | `refs/tags/microversion-release/v0.0.10` | `92f8bb2412172e6f4c904259da6a34f604b36a48` | `a483ca17777fb22f4fa904f455758e5d9c343721` |
 | project-audit | `refs/tags/project-audit/v0.0.7` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `4c1bbd51b552f6781f5b47c75ef5e206567c02f0` |
 | repository-workflow | `refs/tags/repository-workflow/v0.0.5` | `907cc16a3c5aa0943ae54a91c554431d86ebb70e` | `fba253ce77be6137cf1f03e03e9ea74a711612f1` |
 | project-cleanup | `refs/tags/project-cleanup/v0.0.4` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `f5a86d0a6f57a0228097e3650820062358f07ffc` |
@@ -52,7 +52,7 @@ gh --version
 foreach ($skill in @('microversion-release','project-audit','repository-workflow','project-cleanup')) {
     if (Test-Path -LiteralPath (Join-Path $dest $skill)) { throw 'Skill already exists' }
     $pin = switch ($skill) {
-        'microversion-release' { 'refs/tags/microversion-release/v0.0.9' }
+        'microversion-release' { 'refs/tags/microversion-release/v0.0.10' }
         'project-audit' { 'refs/tags/project-audit/v0.0.7' }
         'repository-workflow' { 'refs/tags/repository-workflow/v0.0.5' }
         'project-cleanup' { 'refs/tags/project-cleanup/v0.0.4' }

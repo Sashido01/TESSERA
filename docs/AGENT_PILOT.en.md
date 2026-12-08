@@ -2,7 +2,7 @@
 
 [Русский — оригинал](AGENT_PILOT.md) | **English — translation**
 
-**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). Current four-skill discovery, AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release.
+**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). Current four-skill discovery, AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release. The 0.0.10 gate now rejects project-local Git; the actual Stop protocol evidence is from 0.0.9 and requires a targeted recheck of the changed gate.
 
 ## Quick start: not a repository audit
 
@@ -10,11 +10,11 @@
 
 Four verified pins below; UP01 allows one, several or all skills via [UPDATE](../UPDATE.en.md), pending acceptance. Separate PC01–PC06 acceptance.
 
-Verified catalog snapshot: `v0.0.128`, commit `9d98b90e031ee35177a70a0972e7030c2f4d28e2`, main CI 48038321800 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
+Verified catalog snapshot: `v0.0.130`, commit `92f8bb2412172e6f4c904259da6a34f604b36a48`, main CI 48064800977 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
 
 | Skill | Pin | Commit | Skill tree |
 | --- | --- | --- | --- |
-| microversion-release | `refs/tags/microversion-release/v0.0.9` | `e3c2628ac2b3da4e39d3bb32f33ddd12817e8b33` | `59729aa11039308ae77f72070edbadd1b2a85dfb` |
+| microversion-release | `refs/tags/microversion-release/v0.0.10` | `92f8bb2412172e6f4c904259da6a34f604b36a48` | `a483ca17777fb22f4fa904f455758e5d9c343721` |
 | project-audit | `refs/tags/project-audit/v0.0.7` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `4c1bbd51b552f6781f5b47c75ef5e206567c02f0` |
 | repository-workflow | `refs/tags/repository-workflow/v0.0.5` | `907cc16a3c5aa0943ae54a91c554431d86ebb70e` | `fba253ce77be6137cf1f03e03e9ea74a711612f1` |
 | project-cleanup | `refs/tags/project-cleanup/v0.0.4` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `f5a86d0a6f57a0228097e3650820062358f07ffc` |
@@ -52,7 +52,7 @@ gh --version
 foreach ($skill in @('microversion-release','project-audit','repository-workflow','project-cleanup')) {
     if (Test-Path -LiteralPath (Join-Path $dest $skill)) { throw 'Skill already exists' }
     $pin = switch ($skill) {
-        'microversion-release' { 'refs/tags/microversion-release/v0.0.9' }
+        'microversion-release' { 'refs/tags/microversion-release/v0.0.10' }
         'project-audit' { 'refs/tags/project-audit/v0.0.7' }
         'repository-workflow' { 'refs/tags/repository-workflow/v0.0.5' }
         'project-cleanup' { 'refs/tags/project-cleanup/v0.0.4' }
