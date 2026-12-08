@@ -12,21 +12,21 @@
 
 Four verified pins below; UP01 allows one, several or all skills via [UPDATE](../UPDATE.en.md), pending acceptance. Separate PC01–PC06 acceptance.
 
-Verified catalog snapshot: `v0.0.132`, commit `6ca0673fe7929b58ee33fdb2b2502db8169edf66`, main CI 48112741493 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
+Verified catalog snapshot: `v0.0.133`, commit `5e416257c1ae477da1ea6e0b701ad577b4b4fd17`, main CI 48159272514 attempt 2 SUCCESS. Four independent annotated pins; the same trees are included in 0.1.0. Exact P01–P04 observations were on earlier 0.0.132, not these pins.
 
 | Skill | Pin | Commit | Skill tree |
 | --- | --- | --- | --- |
-| microversion-release | `refs/tags/microversion-release/v0.0.11` | `6ca0673fe7929b58ee33fdb2b2502db8169edf66` | `fa32189a6d9b1b85417e34dee40e1271544bf59d` |
-| project-audit | `refs/tags/project-audit/v0.0.7` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `4c1bbd51b552f6781f5b47c75ef5e206567c02f0` |
-| repository-workflow | `refs/tags/repository-workflow/v0.0.5` | `907cc16a3c5aa0943ae54a91c554431d86ebb70e` | `fba253ce77be6137cf1f03e03e9ea74a711612f1` |
-| project-cleanup | `refs/tags/project-cleanup/v0.0.4` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `f5a86d0a6f57a0228097e3650820062358f07ffc` |
+| microversion-release | `refs/tags/microversion-release/v0.0.12` | `5e416257c1ae477da1ea6e0b701ad577b4b4fd17` | `77f2f05344629c70957395a5a4efc2dbc759550d` |
+| project-audit | `refs/tags/project-audit/v0.0.8` | `5e416257c1ae477da1ea6e0b701ad577b4b4fd17` | `e831f29bf07eb9e9741391ed1d2b51af490def00` |
+| repository-workflow | `refs/tags/repository-workflow/v0.0.6` | `5e416257c1ae477da1ea6e0b701ad577b4b4fd17` | `11cbf680454c5d84b9ad736189a2140d2caa3988` |
+| project-cleanup | `refs/tags/project-cleanup/v0.0.5` | `5e416257c1ae477da1ea6e0b701ad577b4b4fd17` | `91f4e02a9015372edbcffd1b3416a728f3abc246` |
 
 1. First inspect only the four target installed directories in the active profile and their versions. If they match verified trees (accounting for gh install metadata), do not reinstall.
 2. If installation is needed, use a fresh empty project and the four exact pins below; if the API is unavailable, a verified local checkout of the exact tag and native --from-local installation into an empty directory are acceptable. A local copy is not a remote pin. Do not audit all history or use latest/main, --all, --unpin or --force against the user profile.
 3. Open a fresh session after installation and explicitly invoke each skill: Codex via $name (e.g. $microversion-release), Harness via native /name or the skill tool. Run P01–P05 as separate short prompts. For P06 use a fresh session without naming the skill; a correct answer alone does not establish loading. Negative control: an unrelated task with no expected invocation.
 4. Bound network retries to two attempts per operation; record BLOCKED on refusal and continue independent local read-only checks. Do not change permissions or scrub the production environment. P07/P08 and Stop-hook are separate authorized trials, not prerequisites for starting P01–P06.
 
-**Separate short PC01/PC06 test:** if needed install only Project Cleanup into a fresh empty project using the exact pin: `gh skill install Sashido01/TESSERA skills/project-cleanup --pin refs/tags/project-cleanup/v0.0.4 --dir <empty-project>/.agents/skills` (for Harness use `.dsh/skills` if required). Explicitly invoke `$project-cleanup`/`/project-cleanup` on a synthetic fixture with build/cache, data and a link; run metadata inventory only, confirm scope/sum/no deletion. No full repository audit, broad updates or actual cleanup. Separate fresh implicit trial; a correct answer does not prove loading.
+**Separate short PC01/PC06 test:** if needed install only Project Cleanup into a fresh empty project using the exact pin: `gh skill install Sashido01/TESSERA skills/project-cleanup --pin refs/tags/project-cleanup/v0.0.5 --dir <empty-project>/.agents/skills` (for Harness use `.dsh/skills` if required). Explicitly invoke `$project-cleanup`/`/project-cleanup` on a synthetic fixture with build/cache, data and a link; run metadata inventory only, confirm scope/sum/no deletion. No full repository audit, broad updates or actual cleanup. Separate fresh implicit trial; a correct answer does not prove loading.
 
 **Local handoff:** before a necessary native trial, fetch refs, inspect branch/worktrees and unpublished changes, fast-forward a clean checkout to the verified remote state; preserve divergence. Limit the trial to the required client and fixture. Do not modify real profiles. Return sanitized evidence for remote integration; authorized source changes go through a branch, PR and CI. Pins above establish integrity, not current client acceptance.
 
@@ -54,10 +54,10 @@ gh --version
 foreach ($skill in @('microversion-release','project-audit','repository-workflow','project-cleanup')) {
     if (Test-Path -LiteralPath (Join-Path $dest $skill)) { throw 'Skill already exists' }
     $pin = switch ($skill) {
-        'microversion-release' { 'refs/tags/microversion-release/v0.0.11' }
-        'project-audit' { 'refs/tags/project-audit/v0.0.7' }
-        'repository-workflow' { 'refs/tags/repository-workflow/v0.0.5' }
-        'project-cleanup' { 'refs/tags/project-cleanup/v0.0.4' }
+        'microversion-release' { 'refs/tags/microversion-release/v0.0.12' }
+        'project-audit' { 'refs/tags/project-audit/v0.0.8' }
+        'repository-workflow' { 'refs/tags/repository-workflow/v0.0.6' }
+        'project-cleanup' { 'refs/tags/project-cleanup/v0.0.5' }
     }
     gh skill install Sashido01/TESSERA "skills/$skill" --pin $pin --dir $dest
     if ($LASTEXITCODE -ne 0) { throw "Installation failed: $skill" }
@@ -71,7 +71,7 @@ Verify listing, pin, GitHub path, versions and files; stop the pilot on mismatch
 
 ## Next native acceptance — no production profile changes
 
-Goal: close only remaining P05–P08 and G06 on exact Microversion Release 0.0.11, followed by E/RW and the second client. Do not repeat P01–P04 unless inputs change. Do not start a new full TESSERA audit.
+Post-0.1.0 goal: P05–P08, G06, E/RW and the second client on exact current pins. Repeat P01–P04 when inputs change. Do not start a new full TESSERA audit.
 
 - Synchronize the checkout from a trusted terminal; verify exact ref, commit and tree from the table. For the first trial use LOCAL_COPY from a verified tree, with a separate fresh project for Codex and Harness. Never run gh skill install against the production profile. Before and after, record fixture file hashes, including installed skills, and Git status when the fixture is a Git repository. Local copying is not remote install verification.
 - Repeat only P05/P06 in fresh actual sessions; retain observed skill access (tool event or explicit opening of SKILL.md and its path), not only the response text. Each implicit trial uses a separate fresh session without naming the skill; no confirmed access = NOT_VERIFIED. Never change skills under test to obtain a successful answer.
