@@ -52,6 +52,24 @@ class GhStageTests(unittest.TestCase):
         self.assertFalse(result["apply_authorized"])
         self.assertEqual(result["lockfile"], "NOT_VERIFIED")
 
+    def test_repository_id_required_for_fresh_stage(self):
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            g.verify(self.raw, self.stage, self.resolution, require_repo_id=True)
+        self.path.write_bytes(self.installed.replace(b"metadata:\n", (
+            'metadata:\n    github-repo-id: "' + g.REPO_ID + '"\n').encode()))
+        self.assertEqual(g.verify(self.raw, self.stage, self.resolution,
+                                  require_repo_id=True)["status"],
+                         "GH_STAGE_MATCHES_SUPPLIED_RAW_TREE")
+        self.verify()
+
+    def test_wrong_repository_id_always_rejected(self):
+        self.path.write_bytes(self.installed.replace(b"metadata:\n",
+                                                     b'metadata:\n    github-repo-id: "1"\n'))
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.verify()
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            g.verify(self.raw, self.stage, self.resolution, require_repo_id=True)
+
     def test_modified_description(self):
         self.path.write_bytes(self.installed.replace(b"First line", b"Other line"))
         with self.assertRaisesRegex(p.CatalogError, "GH_HEADER_CHANGED"):

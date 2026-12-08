@@ -17,8 +17,8 @@ import sys
 import tempfile
 from typing import Callable
 
-CLI_VERSION = "2.105.0"
-EXPECTED_SHA256 = "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f"
+CLI_VERSION = "2.106.1"
+EXPECTED_SHA256 = "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d"
 MAX_SKILLS = 100
 TIMEOUT = 60
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")

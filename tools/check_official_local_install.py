@@ -19,7 +19,7 @@ import sys
 import tempfile
 from typing import Callable
 
-VERSION = "2.105.0"
+VERSION = "2.106.1"
 SKILL = "microversion-release"
 TIMEOUT = 60
 MAX_FILES = 2048
@@ -181,7 +181,7 @@ def inspect(repo: pathlib.Path, cli: pathlib.Path,
         ]:
             raise InstallCheckError("INSTALL_CLI_DISCOVERY_FAILED")
 
-        # --from-local and --pin are intentionally incompatible in CLI v2.105.0.
+        # --from-local and --pin are intentionally incompatible in CLI v2.106.1.
         pinned_dest = temp / "invalid-pin"
         invalid = run_command(runner,
                               [str(cli), "skill", "install", str(source), SKILL,

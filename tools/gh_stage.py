@@ -14,7 +14,7 @@ import re
 import stat
 import sys
 
-from catalog_index import CatalogError, REPO, require
+from catalog_index import CatalogError, REPO, REPO_ID, require
 from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
                           ordinary_root, read_file, read_resolution, recheck_ancestors,
                           recheck_tree)
@@ -101,7 +101,7 @@ def parse(data):
     return values, tracking, body
 
 
-def compare_header(raw, installed, row):
+def compare_header(raw, installed, row, *, require_repo_id=False):
     original, old_tracking, body = parse(raw)
     actual, tracking, actual_body = parse(installed)
     require(old_tracking is None and original == actual
@@ -109,12 +109,16 @@ def compare_header(raw, installed, row):
     expected = {"github-repo": "https://github.com/" + REPO,
                 "github-path": row["path"], "github-ref": row["ref"],
                 "github-pinned": row["ref"], "github-tree-sha": row["tree"]}
+    # Legacy gh metadata is accepted only when the caller permits it.
+    # A recorded ID must always be canonical; fresh CI installs require it.
+    if require_repo_id or (tracking is not None and "github-repo-id" in tracking):
+        expected["github-repo-id"] = REPO_ID
     require(tracking == expected, "GH_METADATA_MISMATCH")
     require(actual_body == (body if not body or body.endswith(b"\n") else body + b"\n"),
             "GH_BODY_CHANGED")
 
 
-def verify(raw_root, stage, raw_resolution):
+def verify(raw_root, stage, raw_resolution, *, require_repo_id=False):
     resolution = read_resolution(raw_resolution)
     roots = [ordinary_root(p) for p in (raw_root, stage)]
     disjoint(roots)
@@ -146,7 +150,7 @@ def verify(raw_root, stage, raw_resolution):
             before = captured[name]
             after = read_file(installed / name, info, budget)
             if name == "SKILL.md":
-                compare_header(before, after, row)
+                compare_header(before, after, row, require_repo_id=require_repo_id)
             else:
                 require(before == after, "GH_FILE_CHANGED")
             records.append([name, "file", mode, len(after), hashlib.sha256(after).hexdigest()])
@@ -172,6 +176,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("raw", "stage", "resolution"):
         parser.add_argument("--" + name, required=True, type=pathlib.Path)
+    parser.add_argument("--require-repo-id", action="store_true",
+                        help="Require the immutable repository ID on gh 2.106.1 staging")
     args = parser.parse_args()
     try:
         path = args.resolution
@@ -180,7 +186,8 @@ def main():
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
                 and 0 < info.st_size <= 128 * 1024, "GH_RESOLUTION")
         disjoint([ordinary_root(args.raw), ordinary_root(args.stage), path.parent])
-        result = verify(args.raw, args.stage, read_file(path, info))
+        result = verify(args.raw, args.stage, read_file(path, info),
+                        require_repo_id=args.require_repo_id)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, CatalogError) else "GH_RUNTIME"),
               file=sys.stderr)

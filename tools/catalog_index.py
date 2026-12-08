@@ -13,6 +13,8 @@ import sys
 import time
 
 REPO = "Sashido01/TESSERA"
+# Immutable repository ID, independently checked through the GitHub repository API.
+REPO_ID = "1469133234"
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,8})\Z")
 SHA = re.compile(r"[a-f0-9]{40}\Z")

@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.127 — Updated GitHub CLI and skill source verification
+
+- CI candidate gh 2.106.1 is pinned by official Linux/Windows SHA-256 and exact upstream commit. Gorilla WebSocket is updated beyond GO-2026-6278. Fresh installations must record the exact immutable repository ID; legacy metadata remains compatible with independent tree verification. Added missing/wrong ID negative checks. Live CI and actual binary inventory are pending.
+
 ## 0.0.126 — Supported scoped Git context in Codex
 
 - Explicit root-only opt-in for the Windows sandbox's exact safe.directory entries. The child retains only the selected root, without changing parent environment or accepting mixed/unknown overrides. Added real Git and structural gate regressions. Candidate code CI and the Windows owner-create/sandbox-verify scenario passed; corrected CLI examples. Desktop and actual hook acceptance remain open.
