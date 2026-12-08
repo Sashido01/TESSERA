@@ -14,7 +14,7 @@ Work only in the explicitly selected project. Reading Git and calculating a vers
 
 Minimum access: read the selected project, calculate versions, run local checks; write only for authorized changes, commits and tags. Network, publication and secret access are outside ordinary verification. Do not request broader permissions to improve a scanner score. See [INTEGRATION.en.md](INTEGRATION.en.md).
 
-SKILL.md cannot enforce automatic activation. Mandatory execution requires project instructions and independent Git/CI checks; a lifecycle hook is an additional control. For 0.1.0 use manual calculation and tag verification; [Completion Gate](ENFORCEMENT.en.md), Guarded Run and Stop are experimental, separate disposable trials only, not production; protocol exit 0 or STRUCTURE_VERIFIED is not a completed release. Never alter external context, baseline or marker.
+SKILL.md cannot enforce automatic activation. In 0.1.0 use manual calculation and tag verification. [Completion Gate](ENFORCEMENT.en.md), Guarded Run and Stop are experimental disposable trials only, not production. Never alter context, baseline or marker. Exit 0 and STRUCTURE_VERIFIED do not prove a release. Enforcement requires independent Git/CI checks.
 
 ## Microversion rules
 
