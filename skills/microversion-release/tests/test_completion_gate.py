@@ -244,6 +244,24 @@ class CompletionGateTests(unittest.TestCase):
         self.git('config', 'filter.proof.clean', 'fixture-command-must-not-run')
         self.assertEqual(self.check()['status'], 'STRUCTURE_VERIFIED')
 
+    def test_included_filter_and_info_attributes_refused(self):
+        included = self.root / 'included.config'
+        included.write_text('[filter "proof"]\n\tclean = fixture-command-must-not-run\n',
+                            encoding='utf-8')
+        self.git('config', 'include.path', included.as_posix())
+        info = self.repo / '.git' / 'info'
+        info.mkdir(exist_ok=True)
+        (info / 'attributes').write_text('content.txt filter=proof\n', encoding='utf-8')
+        with mock.patch.object(gate.subprocess, 'run', wraps=subprocess.run) as called:
+            self.assertEqual(self.check()['reason'], 'GATE_ACTIVE_GIT_FILTER')
+            self.assertFalse(any('status' in call.args[0] for call in called.call_args_list))
+
+    def test_gitlink_refused_before_recursive_status(self):
+        self.git('update-index', '--add', '--cacheinfo', '160000,' + self.base + ',nested')
+        with mock.patch.object(gate.subprocess, 'run', wraps=subprocess.run) as called:
+            self.assertEqual(self.check()['reason'], 'GATE_SUBMODULE_UNSUPPORTED')
+            self.assertFalse(any('status' in call.args[0] for call in called.call_args_list))
+
     def test_preserve_xdg_config_location_without_git_invocation(self):
         with mock.patch.object(os, 'environ', synthetic_environment(XDG_CONFIG_HOME='synthetic config root')), \
                 mock.patch.object(gate.subprocess, 'run') as command:

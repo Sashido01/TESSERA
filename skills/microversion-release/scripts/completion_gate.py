@@ -141,10 +141,18 @@ class Inspector:
 
     def clean(self):
         # Git status alone can hide assume-unchanged and skip-worktree paths.
-        flags = self.git('ls-files', '-v', '-z').split('\0')
-        require(flags[-1] == '' and all(row.startswith('H ') for row in flags[:-1]),
-                'GATE_INDEX_FLAGS_UNSAFE')
-        self.reject_active_filters([row[2:] for row in flags[:-1]])
+        records = self.git('ls-files', '-v', '--stage', '-z').split('\0')
+        require(records[-1] == '', 'GATE_INDEX_FLAGS_UNSAFE')
+        paths = []
+        for record in records[:-1]:
+            header, sep, path = record.partition('\t')
+            match = re.fullmatch(r'H (100644|100755|120000|160000) ([0-9a-f]+) 0', header)
+            require(sep and path and match and OID.fullmatch(match.group(2)),
+                    'GATE_INDEX_FLAGS_UNSAFE')
+            # Root preflight does not attest nested repositories' configuration.
+            require(match.group(1) != '160000', 'GATE_SUBMODULE_UNSUPPORTED')
+            paths.append(path)
+        self.reject_active_filters(paths)
         require(not self.git('status', '--porcelain=v1', '-z', '--untracked-files=all',
                              '--ignore-submodules=none'), 'GATE_DIRTY')
 
