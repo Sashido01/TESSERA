@@ -52,8 +52,8 @@ Run from the installed skill directory.
 
 - Unfinished task: python scripts/next_version.py 0.0.99 --mode work → 0.0.100.
 - Completion after .107: python scripts/next_version.py 0.0.107 --mode release → 0.1.0. Calculation does not establish readiness.
-- Verify: python scripts/release_tag.py verify 0.1.0 --repo <project-root>.
-- After successful checks and authorization: python scripts/release_tag.py create 0.1.0 --repo <project-root> --message "Релиз 0.1.0 — исправлен запуск".
+- Verify: python scripts/release_tag.py verify 0.1.0 --repo "<project-root>" --git-executable "<absolute-path-to-git>" --expected-head "<full-SHA>".
+- After successful checks and authorization: python scripts/release_tag.py create 0.1.0 --repo "<project-root>" --git-executable "<absolute-path-to-git>" --expected-head "<full-SHA>" --message "Релиз 0.1.0 — исправлен запуск".
 - Missing tag or wrong commit: BLOCKED / RELEASE_NOT_TAGGED. Do not automatically replace an incorrect tag.
 
 See [RELEASE_TAGS.en.md](RELEASE_TAGS.en.md), [STYLE.en.md](STYLE.en.md). Describe the outcome in commits, CHANGELOG, annotations and releases, not formal actions: a specific description of repaired recovery rather than "chore: bump version".
