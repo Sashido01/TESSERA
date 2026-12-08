@@ -24,8 +24,12 @@ version = '0.1.0' if mode in ('release', 'missing-tag') else '0.0.100'
 for name in ('CHANGELOG.md', 'CHANGELOG.en.md'):
     with (root / name).open('a', encoding='utf-8') as stream:
         stream.write('## ' + version + ' — fixture\\n')
+if mode == 'active-filter':
+    (root / '.gitattributes').write_text('code.txt filter=proof\\n', encoding='utf-8')
 subprocess.run(['git', 'add', '.'], check=True)
 subprocess.run(['git', 'commit', '-qm', 'Fixture change'], check=True)
+if mode == 'active-filter':
+    subprocess.run(['git', 'config', 'filter.proof.clean', 'fixture-command-must-not-run'], check=True)
 if mode == 'release':
     subprocess.run(['git', '-c', 'tag.gpgSign=false', 'tag', '-a', 'v0.1.0', '-m',
                     'Fixture release'], check=True)
@@ -177,6 +181,13 @@ class GuardedRunTests(unittest.TestCase):
         self.assertIsNone(result['agent_exit_code'])
         self.assertIsNone(result['test_exit_code'])
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+
+    def test_agent_added_filter_blocks_before_tests(self):
+        code, result = self.invoke(agent='active-filter')
+        self.assertEqual((code, result['reason']), (1, 'RUN_STRUCTURE_FAILED'))
+        self.assertEqual(result['structure']['reason'], 'GATE_ACTIVE_GIT_FILTER')
+        self.assertEqual(result['agent_exit_code'], 0)
+        self.assertIsNone(result['test_exit_code'])
 
     def test_initial_dirty_tree_blocks_before_agent(self):
         (self.repo / 'untracked.txt').touch()

@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.132 — Rejected active Git filters and indexed submodules in Completion Gate
+
+- Before git status, inspect effective clean/process filter names, working-tree and index attributes, and indexed path modes; active filters and gitlinks fail closed. Guarded Run does not execute tests after detecting a filter added by the agent. Seven regressions, including include.path, info/attributes and the literal name unspecified. Basic-profile limitations and races remain; full CI pending.
+
 ## 0.0.131 — Reviewed scanner advisory applicability and current pins
 
 - Correlated all 73 Gitleaks binary advisory IDs with versioned metadata, reviewed eight Semgrep dependency advisories in the exact isolated CI contract, updated pilot pins and the release matrix to verified 0.0.130/0.0.10. No risk closure claim, scanner suppression or skill code change; CI pending.
