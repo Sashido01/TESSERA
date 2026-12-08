@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.11 — Rejected active Git filters and indexed submodules in Completion Gate
+
+- Before git status, inspect effective clean/process filter names, working-tree and index attributes, and indexed path modes; active filters and gitlinks fail closed. Guarded Run does not execute tests after detecting a filter added by the agent. Seven regressions, including include.path, info/attributes and the literal name unspecified. Basic-profile limitations and races remain; full CI pending.
+
 ## 0.0.10 — Rejected project-local Git in Completion Gate
 
 - Completion Gate rejects an executable candidate inside the checked project before Git runs, including resolved directory/target paths. Guarded Run inherits the fail-closed check. Added direct and alias-path negative tests and a controller regression verifying neither agent nor tests execute. External PATH trust and race risks remain; full CI pending.
