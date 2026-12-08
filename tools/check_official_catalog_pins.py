@@ -192,9 +192,9 @@ def accept(repo, cli, token, *, windows_ci=False):
         lock = install(new_home, env, stage, new)
         old_lock = install(old_home, old_env, baseline, old)
         new_json, old_json = encoded(new), encoded(old)
-        verify(raw, stage, new_json)
-        verify(old_raw, baseline, old_json)
-        require(verify(api_raw, stage, encoded(selected))["skills"][0]["tree"] ==
+        verify(raw, stage, new_json, require_repo_id=True)
+        verify(old_raw, baseline, old_json, require_repo_id=True)
+        require(verify(api_raw, stage, encoded(selected), require_repo_id=True)["skills"][0]["tree"] ==
                 selected["skills"][0]["tree"], "CATALOG_LIVE_API_GH_PARITY")
 
         # A duplicate in the fresh installed set must not mutate bytes or lock.
@@ -268,7 +268,7 @@ def accept(repo, cli, token, *, windows_ci=False):
         result = coordinated_apply(file_roots, lock_roots, contract, before_lock, after_lock)
         require(result["lockfile"] == "LOCK_APPLIED", "CATALOG_LIVE_COORDINATED_APPLY")
         require(set(result["completed"]) == {UPDATED, MISSING}, "CATALOG_LIVE_APPLY")
-        verify(raw, profile, new_json)
+        verify(raw, profile, new_json, require_repo_id=True)
         require(lock_swap(lock_root, lock_stage, lock_backup, lock_journal,
                           before_lock, after_lock) == "LOCK_APPLIED"
                 and (lock_root / LOCK_NAME).read_bytes() == after_lock
@@ -321,7 +321,7 @@ def accept(repo, cli, token, *, windows_ci=False):
         require(restored == expected and restored["dismissed"] == original_lock["dismissed"]
                 and (reverse_backup / LOCK_NAME).read_bytes() == after_lock,
                 "CATALOG_LIVE_LOCK_RESTORED")
-        verify(old_raw, profile, old_json)
+        verify(old_raw, profile, old_json, require_repo_id=True)
         listed = gh(profile_home, profile_env, "skill", "list", "--dir", str(profile),
                     "--json", "skillName,sourceURL,version,pinned,path")
         require(listed.returncode == 0, "CATALOG_LIVE_ROLLBACK_LIST")

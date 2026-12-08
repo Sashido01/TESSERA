@@ -26,15 +26,15 @@ MODULE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~/-]{0,199}\Z")
 VERSION = re.compile(r"v[0-9][A-Za-z0-9.+-]{0,99}\Z")
 GO = re.compile(r"go([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:rc[0-9]+|beta[0-9]+)?)\Z")
 ROOTS = {
-    "gh": ("github.com/cli/cli/v2", "v2.105.0", "e1219499a578b69e3437adaa31cd60614e23c802"),
+    "gh": ("github.com/cli/cli/v2", "v2.106.1", "9171e63e7e6028db976bd064d9f65ce62c93d2ff"),
     "gitleaks": ("github.com/zricethezav/gitleaks/v8", "v8.30.1", "83d9cd684c87d95d656c1458ef04895a7f1cbd8e"),
 }
 MAX_RESPONSE = 1024 * 1024
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_BINARY = 128 * 1024 * 1024
 ARCHIVES = {
-    "gh": ("79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f",
-           "gh_2.105.0_linux_amd64/bin/gh"),
+    "gh": ("1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+           "gh_2.106.1_linux_amd64/bin/gh"),
     "gitleaks": ("551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
                  "gitleaks"),
 }

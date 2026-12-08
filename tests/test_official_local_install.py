@@ -40,7 +40,7 @@ class OfficialInstallTests(unittest.TestCase):
         self.calls.append((argv, kwargs))
         if argv[1:] == ["version"]:
             return subprocess.CompletedProcess(argv, 0,
-                "gh version 2.105.0 (2026-11-17)\n", "")
+                "gh version 2.106.1 (2026-12-04)\n", "")
         if argv[1:3] == ["skill", "install"]:
             if "--pin" in argv:
                 return subprocess.CompletedProcess(argv, 1, "", "pin incompatible with local")
@@ -170,7 +170,7 @@ class OfficialInstallTests(unittest.TestCase):
     def test_official_binary_reused(self):
         ci = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
         self.assertIn("tools/check_official_local_install.py", ci)
-        self.assertIn("gh_2.105.0_linux_amd64/bin/gh", ci)
+        self.assertIn("gh_2.106.1_linux_amd64/bin/gh", ci)
 
 
 if __name__ == "__main__":

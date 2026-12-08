@@ -123,7 +123,7 @@ class WorkflowSecurityTests(unittest.TestCase):
     def test_windows_live_pins_cannot_be_skipped_or_retargeted(self):
         for old, new in (
                 ("--windows-ci", ""),
-                ("8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627", "0" * 64),
+                ("13a7ffb0aee8d0a172a6749916dd6d7b6b5013d4c3b08ef0533c6be769f61425", "0" * 64),
                 ("--cli $executables[0].FullName", "--cli gh"),
                 ("Windows pin acceptance failed", "ignored")):
             with self.subTest(old=old):

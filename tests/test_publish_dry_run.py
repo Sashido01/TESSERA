@@ -31,7 +31,7 @@ class SkillDryRunTests(unittest.TestCase):
         self.calls.append((argv, kwargs))
         if argv[-1] == "version":
             return subprocess.CompletedProcess(argv, 0,
-                "gh version 2.105.0 (2026-11-18)\nhttps://github.com/cli/cli/releases/tag/v2.105.0\n", "")
+                "gh version 2.106.1 (2026-12-04)\nhttps://github.com/cli/cli/releases/tag/v2.106.1\n", "")
         if argv[:2] == ["git", "init"]:
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ["git", "remote"]:
@@ -115,16 +115,16 @@ class SkillDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(module.DryRunError, "DRY_RUN_POSITIVE_FAILED"):
             module.run(self.root, pathlib.Path(sys.executable), runner=lambda argv, **kw:
                 subprocess.CompletedProcess(argv, 0,
-                  "gh version 2.105.0 (2026-11-18)\n" if argv[-1] == "version" else "",
+                  "gh version 2.106.1 (2026-12-04)\n" if argv[-1] == "version" else "",
                   "" if argv[-1] == "version" else "untrusted answer"))
 
     def test_official_tarball_sha_is_frozen(self):
-        self.assertEqual(module.CLI_VERSION, "2.105.0")
+        self.assertEqual(module.CLI_VERSION, "2.106.1")
         self.assertEqual(module.EXPECTED_SHA256,
-                         "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f")
+                         "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d")
         ci = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
         self.assertIn(module.EXPECTED_SHA256, ci)
-        self.assertIn("gh_2.105.0_linux_amd64.tar.gz", ci)
+        self.assertIn("gh_2.106.1_linux_amd64.tar.gz", ci)
         self.assertIn("python tools/run_publish_dry_run.py", ci)
 
 

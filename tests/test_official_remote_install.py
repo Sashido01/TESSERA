@@ -19,6 +19,7 @@ FILES = {"SKILL.md": SKILL, "references/INTEGRATION.md": b"Exact reference\n"}
 def installed_skill(pin: str) -> bytes:
     return ("---\nname: microversion-release\nmetadata:\n"
             f"  github-repo: {remote.URL}\n"
+            f'  github-repo-id: "{remote.REPO_ID}"\n'
             f"  github-path: {remote.SKILL_PATH}\n"
             f"  github-ref: {pin}\n  github-pinned: {pin}\n"
             f"  github-tree-sha: {TREE}\n---\nBody\n").encode()
@@ -40,6 +41,19 @@ class RemoteInstallTests(unittest.TestCase):
 
     def test_exact_install(self):
         self.verify()
+
+    def test_wrong_repo_id(self):
+        path = self.target / "SKILL.md"
+        path.write_bytes(installed_skill(remote.REF).replace(remote.REPO_ID.encode(), b"1"))
+        with self.assertRaisesRegex(remote.InstallCheckError, "REMOTE_METADATA_MISMATCH"):
+            self.verify()
+
+    def test_missing_repo_id(self):
+        data = installed_skill(remote.REF)
+        self.target.joinpath("SKILL.md").write_bytes(b"\n".join(
+            line for line in data.split(b"\n") if b"github-repo-id:" not in line))
+        with self.assertRaisesRegex(remote.InstallCheckError, "REMOTE_METADATA_MISSING_OR_DUPLICATE"):
+            self.verify()
 
     def test_wrong_pin(self):
         (self.target / "SKILL.md").write_bytes(installed_skill(remote.COMMIT))
@@ -100,7 +114,7 @@ class RemoteInstallTests(unittest.TestCase):
             self.assertNotIn("--unpin", args)
             self.assertNotEqual(kwargs["cwd"], str(self.repo))
             if args == ["version"]:
-                return subprocess.CompletedProcess(argv, 0, "gh version 2.105.0 (test)\n", "")
+                return subprocess.CompletedProcess(argv, 0, "gh version 2.106.1 (test)\n", "")
             dest = pathlib.Path(args[args.index("--dir") + 1])
             target = dest / remote.SKILL
             if args[:2] == ["skill", "install"]:

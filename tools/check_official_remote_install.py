@@ -21,7 +21,7 @@ from check_official_local_install import (
     tree_fingerprint, InstallCheckError,
 )
 
-REPO = "Sashido01/TESSERA"
+from catalog_index import REPO, REPO_ID
 URL = "https://github.com/" + REPO
 REF = "refs/tags/v0.0.22"
 COMMIT = "34923e27e669da0092440a0bbfb00b2dfdd98a37"
@@ -93,6 +93,7 @@ def split_skill(data: bytes) -> tuple[str, bytes]:
 def check_metadata(header: str, tree: str, pin: str | None, *, ref: str | None = None) -> None:
     expected = {
         "github-repo": URL,
+        "github-repo-id": REPO_ID,
         "github-path": SKILL_PATH,
         "github-ref": ref if ref is not None else pin,
         "github-tree-sha": tree,
