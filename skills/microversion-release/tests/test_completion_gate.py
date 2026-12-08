@@ -256,6 +256,11 @@ class CompletionGateTests(unittest.TestCase):
             self.assertEqual(self.check()['reason'], 'GATE_ACTIVE_GIT_FILTER')
             self.assertFalse(any('status' in call.args[0] for call in called.call_args_list))
 
+    def test_literal_special_filter_name_refused(self):
+        (self.repo / '.gitattributes').write_text('content.txt filter=unspecified\n', encoding='utf-8')
+        self.git('config', 'filter.unspecified.clean', 'fixture-command-must-not-run')
+        self.assertEqual(self.check()['reason'], 'GATE_ACTIVE_GIT_FILTER')
+
     def test_gitlink_refused_before_recursive_status(self):
         self.git('update-index', '--add', '--cacheinfo', '160000,' + self.base + ',nested')
         with mock.patch.object(gate.subprocess, 'run', wraps=subprocess.run) as called:
