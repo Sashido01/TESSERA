@@ -66,3 +66,22 @@ Compared four changed paths against exact main v0.0.84 `df8116f35fdfe2ccb7ee4a43
 PR #115 passed CI 46140694988 and was merged. Main verification and tag pending.
 
 Increased history scan headroom: distinct blob cap 2048→2560 (+512, +25%). Last confirmed main 0.0.107 / CI 46140478377: 1845 blobs, 33412316 bytes, zero findings, container parity PASS in 388.13 s; old headroom 203. Retains 128 MiB total, 2 MiB per blob, 480/540 s host/container deadlines and 20-minute job limit. With adequate CPU affinity, available cgroup CPU quota and memory, at most two containers (2 CPUs/512 MiB each), otherwise one. At most two batches in flight; failure prevents the next window, results accepted only after full coverage and host parity. Host GOMAXPROCS=1; per-blob stdin retained. Five new tests; actual speed and resource reliability require CI. No checks or scan scope reduced.
+
+## 8 December 2026 — exact binary/metadata advisory correlation
+
+Main 92f8bb2412172e6f4c904259da6a34f604b36a48, [CI 48064800977](https://github.com/Sashido01/TESSERA/actions/runs/48064800977), catalog job 147471890273, official Gitleaks v8.30.1 binary SHA-256 88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509. Joined GO_BINARY_REVIEW_EXECUTION_PASS findings by exact ID with GO_DEPENDENCY_REVIEW_EXECUTION_PASS findings; all 73 binary IDs match exactly one component in the versioned metadata report. Metadata report has 117 distinct IDs (including aliases and toolchain records), 44 absent from the binary report; counts are identifiers, not deduplicated CVEs or exploitable functions.
+
+| Component | Version | Metadata IDs | Matching binary IDs |
+| --- | --- | ---: | ---: |
+| `github.com/andybalholm/brotli` | `v1.1.2-0.20250424173009-453214e765f3` | 1 | 1 |
+| `github.com/klauspost/compress` | `v1.17.11` | 3 | 2 |
+| `github.com/nwaples/rardecode/v2` | `v2.1.0` | 2 | 1 |
+| `github.com/ulikunitz/xz` | `v0.5.12` | 2 | 1 |
+| `golang.org/x/crypto` | `v0.35.0` | 34 | 19 |
+| `golang.org/x/sys` | `v0.30.0` | 1 | 0 |
+| `golang.org/x/text` | `v0.22.0` | 2 | 2 |
+| `stdlib` | `1.24.11` | 48 | 47 |
+| `toolchain` | `1.24.11` | 24 | 0 |
+| Total | — | 117 | 73 |
+
+66/73 (90.4%) are stdlib and x/crypto IDs. Prioritize a verified supported Go toolchain and dependency upgrade candidate or separately reviewed source build; official release remains v8.30.1, so do not substitute a rebuilt binary without verified provenance and parity. Archive-related modules retain five matched IDs; the adapter disables archive expansion, uses a fixed local contract and restricted container, but archive identification and native paths are not proven unreachable. All 73 binary findings are MODULE_ONLY_FALLBACK (zero extracted symbols); call_reachability NOT_VERIFIED. The 44 metadata-only IDs are not declared resolved. No scanner finding is suppressed or reclassified. G09 PARTIAL.

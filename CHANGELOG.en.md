@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.131 — Reviewed scanner advisory applicability and current pins
+
+- Correlated all 73 Gitleaks binary advisory IDs with versioned metadata, reviewed eight Semgrep dependency advisories in the exact isolated CI contract, updated pilot pins and the release matrix to verified 0.0.130/0.0.10. No risk closure claim, scanner suppression or skill code change; CI pending.
+
 ## 0.0.130 — Rejected project-local Git in Completion Gate
 
 - Completion Gate rejects an executable candidate inside the checked project before Git runs, including resolved directory/target paths. Guarded Run inherits the fail-closed check. Added direct and alias-path negative tests and a controller regression verifying neither agent nor tests execute. External PATH trust and race risks remain; full CI pending.
