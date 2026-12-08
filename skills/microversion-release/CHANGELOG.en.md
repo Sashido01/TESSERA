@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.10 — Rejected project-local Git in Completion Gate
+
+- Completion Gate rejects an executable candidate inside the checked project before Git runs, including resolved directory/target paths. Guarded Run inherits the fail-closed check. Added direct and alias-path negative tests and a controller regression verifying neither agent nor tests execute. External PATH trust and race risks remain; full CI pending.
+
 ## 0.0.9 — Supported scoped Git context in Codex
 
 - Explicit root-only opt-in for the Windows sandbox's exact safe.directory entries. The child retains only the selected root, without changing parent environment or accepting mixed/unknown overrides. Added real Git and structural gate regressions. Candidate code CI and the Windows owner-create/sandbox-verify scenario passed; corrected CLI examples. Desktop and actual hook acceptance remain open.
