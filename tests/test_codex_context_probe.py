@@ -29,6 +29,7 @@ class ContextProbeTests(unittest.TestCase):
         self.assertNotIn("private fixture", json.dumps(report))
         self.assertEqual(dict(env), before)
         self.assertFalse(report["release_authorized"])
+        self.assertEqual(report["unknown_key_namespace_counts"], {})
 
     def test_unknown_key_and_name_never_reproduced(self):
         env = GuardedEnvironment({"GIT_CONFIG_COUNT": "1",
@@ -37,6 +38,7 @@ class ContextProbeTests(unittest.TestCase):
         report = p.observe(env)
         self.assertEqual(report["key_labels"], [{"index": 0, "label": "OTHER"}])
         self.assertTrue(report["other_git_names_present"])
+        self.assertEqual(report["unknown_key_namespace_counts"], {"url": 1})
         self.assertNotIn("private", json.dumps(report).lower())
 
     def test_absence_and_zero_are_only_shape_observations(self):
@@ -61,6 +63,36 @@ class ContextProbeTests(unittest.TestCase):
                 self.assertEqual(result["context_shape"], "MALFORMED")
                 self.assertEqual(result["key_labels"], [])
                 self.assertIsNone(result["indexed_pair_count"])
+                self.assertIsNone(result["unknown_key_namespace_counts"])
+
+    def test_namespace_counts_are_bounded_and_do_not_disclose_subsections(self):
+        labels = ["HTTP.https://synthetic-private.example/.extraheader",
+                  "https.synthetic-private.example.option",
+                  "url.synthetic-private.example.insteadof",
+                  "credential.synthetic-private.helper",
+                  "filter.synthetic-private.process",
+                  "includeIf.synthetic-private.path",
+                  "core.synthetic-private",
+                  "synthetic-private.key",
+                  "http." + "x" * 1025,
+                  "http.",
+                  "safe.directory"]
+        env = GuardedEnvironment({"GIT_CONFIG_COUNT": str(len(labels))})
+        for i, label in enumerate(labels):
+            env[f"GIT_CONFIG_KEY_{i}"] = label
+            env[f"GIT_CONFIG_VALUE_{i}"] = "private fixture"
+        before = dict(env)
+        report = p.observe(env)
+        self.assertEqual(report["context_shape"], "WELL_FORMED")
+        self.assertEqual(report["unknown_key_namespace_counts"],
+                         {"http": 2, "url": 1, "credential": 1, "filter": 1,
+                          "include": 1, "core": 1, "other": 3})
+        self.assertEqual(sum(report["unknown_key_namespace_counts"].values()), 10)
+        self.assertNotIn("private", json.dumps(report).lower())
+        self.assertEqual(dict(env), before)
+        self.assertFalse(report["release_authorized"])
+        self.assertEqual(report["policy_compatibility"], "NOT_VERIFIED")
+        self.assertEqual(report["wrapper_provenance"], "NOT_VERIFIED")
 
     def test_case_alias_is_not_treated_as_known(self):
         report = p.observe({"GIT_CONFIG_COUNT": "0", "git_config_key_0": "fixture"})

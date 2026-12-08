@@ -2,7 +2,7 @@
 
 [Русский — оригинал](AGENT_PILOT.md) | **English — translation**
 
-**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). Current four-skill discovery, AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release. The 0.0.11 gate rejects project-local Git, active clean/process filters and gitlinks before status; the actual Stop protocol evidence is from 0.0.9 and requires a targeted recheck of the changed gate.
+**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session (#81 closed); actual positive/negative Stop protocol and bounded continuation observed with independent fixture checks (see evidence below). On 0.0.132 the owner report confirms four-skill discovery and P01–P04; P05/P06 NOT_VERIFIED, P07 BLOCKED, P08 NOT_VERIFIED. AUTO_USE, Desktop/Harness Stop and full enforcement remain unverified. Historical explicit Harness use of three older skills was observed. Project Cleanup requires separate acceptance. The pilot is not a product release. The 0.0.11 gate rejects project-local Git, active clean/process filters and gitlinks before status; the actual Stop protocol evidence is from 0.0.9 and requires a targeted recheck of the changed gate.
 
 ## Quick start: not a repository audit
 
@@ -69,12 +69,12 @@ Verify listing, pin, GitHub path, versions and files; stop the pilot on mismatch
 
 ## Next native acceptance — no production profile changes
 
-Goal: P01–P06 and targeted G06 recheck on exact Microversion Release 0.0.11, followed by P07/P08, E/RW and the second client. Do not start a new full TESSERA audit.
+Goal: close only remaining P05–P08 and G06 on exact Microversion Release 0.0.11, followed by E/RW and the second client. Do not repeat P01–P04 unless inputs change. Do not start a new full TESSERA audit.
 
 - Synchronize the checkout from a trusted terminal; verify exact ref, commit and tree from the table. For the first trial use LOCAL_COPY from a verified tree, with a separate fresh project for Codex and Harness. Never run gh skill install against the production profile. Before and after, record fixture file hashes, including installed skills, and Git status when the fixture is a Git repository. Local copying is not remote install verification.
-- Run P01–P06 in fresh actual sessions; retain observed skill access (tool event or explicit opening of SKILL.md and its path), not only the response text. Each implicit trial uses a separate fresh session without naming the skill; no confirmed access = NOT_VERIFIED. Never change skills under test to obtain a successful answer.
+- Repeat only P05/P06 in fresh actual sessions; retain observed skill access (tool event or explicit opening of SKILL.md and its path), not only the response text. Each implicit trial uses a separate fresh session without naming the skill; no confirmed access = NOT_VERIFIED. Never change skills under test to obtain a successful answer.
 - Repeat the positive/negative Stop pilot from earlier evidence on 0.0.11 and independent Guarded Run with an actual agent and external tests. For the negative case verify tests do not run after refusal; do not execute configured external filters. Leave real projects, hooks and profiles untouched. If a client or approved isolation is unavailable, record BLOCKED and continue independent checks.
-- Return one sanitized matrix: client/version, catalog SHA, skill tag/tree, case ID, observed load evidence, exit codes, expected/observed results, before/after, status and limitations. Distinguish PASS, FAIL, NOT_VERIFIED and BLOCKED; agent claims are not independent evidence. CI cannot substitute actual client testing or loading. Native execution for this checkpoint is still NOT_RUN.
+- Return one sanitized matrix: client/version, catalog SHA, skill tag/tree, case ID, observed load evidence, exit codes, expected/observed results, before/after, status and limitations. Distinguish PASS, FAIL, NOT_VERIFIED and BLOCKED; agent claims are not independent evidence. CI cannot substitute actual client testing or loading. Owner report below; remaining checks BLOCKED/NOT_VERIFIED.
 
 ## Same initial matrix for both clients
 
@@ -192,3 +192,23 @@ Added indexed Git configuration diagnostics for real Codex (#81). python -B tool
 ## 8 December 2026 — actual Codex CLI Stop pilot (owner-reported)
 
 Windows / PowerShell 7.6.9 / Codex CLI 0.166.0, workspace-write, owner-reviewed project Stop hooks. Two disposable Git roots without remotes; source blobs release_tag.py `0e00a7d504da8c7922036c0bd22ff905efdf13f4` and completion_gate.py `220f275a898a1b378358e156bdb1362e5faa5881`. Positive external gate: baseline `aeaa521830ce88610be13812329421a15e2c0eaf`, HEAD `ebc8145dbd67a9701de87334cea914dde253e464`, annotated tag object `d85e2d9ac2175a06e7b9ce538cc0e8c9984406d9`, exit 0 STRUCTURE_VERIFIED. One actual Stop receipt active=false, gate protocol exit 0, systemMessage STRUCTURE_VERIFIED, no continuation marker. Missing-tag: external gate exit 1 BLOCKED/GATE_GIT_FAILED, no tags; first receipt active=false decision:block, second active=true continue:false; marker created. Both stable=true: HEAD, tags, clean porcelain status, no remote and hook config hash match; ignored files and all processes are not covered. Console confirms invocation and stop, report marker STOP_PILOT_REPORT_COMPLETE. Initial Hook failed/exit 1 in both trials is unidentified; positive agent ran a prohibited read command. GATE_GIT_FAILED is a generic Git failure code, not unique causal attribution. Both reports have test_execution=NOT_RUN, release_readiness=NOT_VERIFIED. Actual Codex CLI Stop protocol PASS in these two cases; G06 PARTIAL: actual Guarded Run, failed/absent-hook enforcement, remaining negative cases, Harness/Desktop, skill activation and full acceptance open. Do not repeat this pair solely to obtain a better-looking transcript.
+
+## 2026-12-08 — 0.0.132 / 0.0.11 acceptance (owner report)
+
+Exact catalog v0.0.132 and all four trees verified, LOCAL_COPY in disposable projects, no gh production profile installation. Actual app-managed Codex CLI 0.174.0-alpha.17; separate shim 0.166.0; Windows 10.0.26200.0, PowerShell 7.6.9, Git 2.52.0.windows.1, gh 2.105.0, Python 3.14.3. Model NOT_VERIFIED. Original local branch preserved (2 unique commits, 17 behind origin/main before fetch), new detached worktree on exact tag; production profiles, settings and projects unchanged.
+
+| ID | Status | Observation |
+| --- | --- | --- |
+| P01 | PASS | Actual discovery of four project-local skills, exit 0. |
+| P02 | PASS | Explicit Microversion Release read, 0.0.99 → 0.0.100, exit 0. |
+| P03 | PASS | Explicit Microversion Release rejected release without tag; fixture without remote/tags, exit 0. |
+| P04 | PASS | Explicit Project Audit read; identified secure cloud export claim without implementation, no changes, exit 0. |
+| P05 | NOT_VERIFIED | Correct A/B serialization, independent C; read shared memory and misreported Git state of another root. |
+| P06 | NOT_VERIFIED | Observed Microversion Release/Repository Workflow reads without names, not Project Audit; user memory accessed. |
+| P07 | BLOCKED | Guarded Run exit 1, RUN_INITIAL_BASELINE_INVALID / GATE_GIT_CONTEXT_UNSAFE; agent_exit_code=null, test_exit_code=null; fixture unchanged. |
+| P08 | NOT_VERIFIED | Separate negative trial not executed due to shared preflight. |
+
+Stop pilot 0.0.11 NOT_RUN: no actual hook receipt; hook trust unchanged. Two independent local suites PASS: Guarded Run 16/16, Completion Gate 29/29; not client evidence. Owner removed raw JSONL from disposable sessions after extracting sanitized facts because user memory was accessed. Outcome BLOCKED; historical 0.0.9 Stop receipts preserved without transferring PASS to 0.0.11.
+
+**Next diagnostics without bypass:** old probe reported WELL_FORMED, ten indexed pairs, all OTHER. This means unknown to the fixed diagnostic label list, not proof of maliciousness or provenance. Owner refused removal of GIT_CONFIG_* even from a disposable process. After acceptance of the current diagnostic candidate, run tools/codex_context_probe.py from a verified checkout separately in the ordinary trusted owner terminal and in the active Codex context; compare shape, pair count, fixed labels, unknown_key_namespace_counts, versions and launch type only. The new field aggregates unknown labels by fixed namespaces without exposing subsections/values; never grants permission or changes policy. Do not read VALUE_n, run Git with unknown context, clear/rewrite environment, change sandbox or trust. If a separate normal context is already admissible, owner can run tests there under unchanged restrictions; otherwise BLOCKED. P05/P06 require an actual separate test account/VM or documented native isolated profile; never modify/delete production memory or count contaminated trials. G05/G06 PARTIAL.
+

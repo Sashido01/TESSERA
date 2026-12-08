@@ -2,7 +2,8 @@
 """Read-only TD17 diagnostic. No Git, no subprocess, no environment mutations.
 
 Recognizes fixed configuration-key labels, not configuration values. Unknown
-keys are never reproduced. Presence of a known label is NOT authorization.
+keys are never reproduced. Unknown labels are grouped by fixed namespace only;
+namespace counts cannot establish provenance or authorization.
 """
 from __future__ import annotations
 
@@ -30,6 +31,27 @@ LABELS = frozenset({
     "core.untrackedcache", "core.ignorecase", "core.precomposeunicode",
     "core.symlinks", "init.defaultbranch", "core.fsync",
 })
+
+
+# Subsections can contain credentials, URLs, paths or private names. Never
+# report those strings or hashes of them; only these fixed category labels.
+UNKNOWN_NAMESPACES = {
+    "credential": "credential",
+    "http": "http", "https": "http", "url": "url",
+    "core": "core", "safe": "safe", "protocol": "protocol",
+    "include": "include", "includeif": "include",
+    "filter": "filter", "diff": "diff", "merge": "merge",
+    "remote": "remote", "submodule": "submodule", "alias": "alias",
+}
+
+
+def unknown_namespace(label):
+    if not isinstance(label, str) or not 1 <= len(label) <= 1024:
+        return "other"
+    prefix, dot, remainder = label.partition(".")
+    if not dot or not remainder:
+        return "other"
+    return UNKNOWN_NAMESPACES.get(prefix.lower(), "other")
 
 
 def observe(env):
@@ -62,16 +84,22 @@ def observe(env):
     shape_ok = (not malformed and (valid if count_present else not any(indexed.values()))
                 and indexed["KEY"] == indexed["VALUE"] == expected)
     rows = []
+    namespaces = {} if shape_ok else None
     # Only the key-name field is inspected; VALUE_n is never retrieved.
     if shape_ok and count_present:
         for i in sorted(expected):
             label = env[f"GIT_CONFIG_KEY_{i}"]
             recognized = label.lower() if isinstance(label, str) and len(label) <= 128 else ""
-            rows.append({"index": i, "label": recognized if recognized in LABELS else "OTHER"})
+            known = recognized in LABELS
+            rows.append({"index": i, "label": recognized if known else "OTHER"})
+            if not known:
+                category = unknown_namespace(label)
+                namespaces[category] = namespaces.get(category, 0) + 1
     return {"schema_version": 1,
             "context_shape": "WELL_FORMED" if shape_ok else "MALFORMED",
             "indexed_pair_count": len(expected) if shape_ok else None,
             "key_labels": rows,
+            "unknown_key_namespace_counts": namespaces,
             "other_git_names_present": other_git,
             "pager_present": "GIT_PAGER" in names,
             "git_execution": "NOT_EXECUTED", "configuration_values_read": False,
