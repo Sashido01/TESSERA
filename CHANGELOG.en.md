@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.129 — Recorded actual Codex Stop-hook evidence
+
+- Recorded independently checked positive and negative Stop protocol receipts, bounded continuation, fixture stability and observed deviations. Updated the release gate matrix to verified 0.0.128; remaining client and security criteria are unchanged. CI pending.
+
 ## 0.0.128 — Updated client acceptance instructions
 
 - Updated the published four-skill pilot and README to the exact 0.0.127 catalog and Microversion Release 0.0.9. Recorded accepted TD17 and remaining client/security gates. No changes to skill code or pins; CI pending.
