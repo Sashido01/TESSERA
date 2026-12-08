@@ -2,19 +2,19 @@
 
 [Русский — оригинал](AGENT_PILOT.md) | **English — translation**
 
-**Status:** basic explicit Harness use of three skills was observed (see evidence below); Codex, AUTO_USE and enforcement NOT_VERIFIED. Project Cleanup is a separate new pilot. Owner priority of 25 November 2026: start a pilot before the entire roadmap is finished. T03–T05/T13, TD06/TD13–TD15. A pilot is not an independent release or mandatory enforcement.
+**Status:** TD17 compatibility accepted in a fresh Windows Codex CLI session on the disposable fixture (#81 closed); basic explicit Harness use of three older skill versions was observed. Current four-skill discovery, AUTO_USE, actual Stop hook, Desktop and full enforcement remain NOT_VERIFIED. Project Cleanup requires separate acceptance. The pilot is not a product release.
 
 ## Quick start: not a repository audit
 
-**Isolation requirement for gh 2.105.0:** even an explicit `--dir` does not isolate the install lockfile. The upstream installer calls `lockfile.RecordInstall`, and the lockfile path is based on `os.UserHomeDir()`. Run the remote install example only in a dedicated test OS account or a VM with a separate user home and separately authorized credentials. A fresh project directory alone is insufficient. Do not change the normal Codex process environment to imitate isolation. For the first read-only TD17 diagnostic in the normal Codex session, no skill installation is necessary: use the reviewed scripts from the synchronized checkout. For a discovery-only pilot without gh writes, copy complete reviewed skill trees into a fresh project's skill directory and record LOCAL_COPY, not a remote pin.
+**Isolation requirement for gh 2.106.1:** even an explicit `--dir` does not isolate the install lockfile. The upstream installer calls `lockfile.RecordInstall`, and the lockfile path is based on `os.UserHomeDir()`. Run the remote install example only in a dedicated test OS account or a VM with a separate user home and separately authorized credentials. A fresh project directory alone is insufficient. Do not change the normal Codex process environment to imitate isolation. For the first read-only TD17 diagnostic in the normal Codex session, no skill installation is necessary: use the reviewed scripts from the synchronized checkout. For a discovery-only pilot without gh writes, copy complete reviewed skill trees into a fresh project's skill directory and record LOCAL_COPY, not a remote pin.
 
 Four verified pins below; UP01 allows one, several or all skills via [UPDATE](../UPDATE.en.md), pending acceptance. Separate PC01–PC06 acceptance.
 
-Verified catalog snapshot: `v0.0.116`, commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, main CI 47313244713 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
+Verified catalog snapshot: `v0.0.127`, commit `cf8afaefc57c1df0567d9bbeacb9122ca988f9ad`, main CI 48024973177 SUCCESS. Four independent annotated pins. A GitHub Release is not required for tag-pinned installation; a missing releases/latest does not imply missing skills.
 
 | Skill | Pin | Commit | Skill tree |
 | --- | --- | --- | --- |
-| microversion-release | `refs/tags/microversion-release/v0.0.8` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `9b871b5c018d628a3b531a073bcce146056238e8` |
+| microversion-release | `refs/tags/microversion-release/v0.0.9` | `e3c2628ac2b3da4e39d3bb32f33ddd12817e8b33` | `59729aa11039308ae77f72070edbadd1b2a85dfb` |
 | project-audit | `refs/tags/project-audit/v0.0.7` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `4c1bbd51b552f6781f5b47c75ef5e206567c02f0` |
 | repository-workflow | `refs/tags/repository-workflow/v0.0.5` | `907cc16a3c5aa0943ae54a91c554431d86ebb70e` | `fba253ce77be6137cf1f03e03e9ea74a711612f1` |
 | project-cleanup | `refs/tags/project-cleanup/v0.0.4` | `c42e2a8ca278447b83828add1de0ededd6b8c049` | `f5a86d0a6f57a0228097e3650820062358f07ffc` |
@@ -32,7 +32,7 @@ Verified catalog snapshot: `v0.0.116`, commit `907cc16a3c5aa0943ae54a91c554431d8
 
 - Only a fresh disposable local project, without a remote, production data, secrets, global hooks or changes to real projects. Do not grant additional privileges to the agent. Do not execute security scanners in the client profile.
 - Use only the current pin table above; earlier snapshots below are historical evidence, not installation instructions.
-- gh 2.105.0: owner confirmed remote multi-skill install and explicit Harness loading; metadata-record warning requires separate verification. Do not use --force, --all, unpinned updates or third-party managers.
+- gh 2.106.1: live CI on disposable Linux/Windows profiles passed pin/install/list/update/rollback; independent exact source checks require repository ID for fresh metadata. Real owner profile and client activation remain unverified. Historical gh 2.105.0 warning is not evidence for the new version. Do not use --force, --all, unpinned updates or third-party managers.
 - Record exact client, model, gh, Git, Python and OS versions. Confirm the active profile and actual project roots. For Harness confirm dsh-skill/dsh-skill-filesystem/dsh-tool-skill are enabled. Do not modify the global profile during the trial.
 
 ## Installation: separate clean project for each client
@@ -52,7 +52,7 @@ gh --version
 foreach ($skill in @('microversion-release','project-audit','repository-workflow','project-cleanup')) {
     if (Test-Path -LiteralPath (Join-Path $dest $skill)) { throw 'Skill already exists' }
     $pin = switch ($skill) {
-        'microversion-release' { 'refs/tags/microversion-release/v0.0.8' }
+        'microversion-release' { 'refs/tags/microversion-release/v0.0.9' }
         'project-audit' { 'refs/tags/project-audit/v0.0.7' }
         'repository-workflow' { 'refs/tags/repository-workflow/v0.0.5' }
         'project-cleanup' { 'refs/tags/project-cleanup/v0.0.4' }
