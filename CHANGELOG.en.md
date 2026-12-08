@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.133 — Updated native release acceptance pilot
+
+- Verified main 0.0.132, exact tags and trees of all four skills, and 1276 test executions per OS. Updated the Microversion Release pilot pin and targeted client trial sequence without production profile changes. Recorded two synthetic Linux trials; native acceptance and G09 remain open. CI pending.
+
 ## 0.0.132 — Rejected active Git filters and indexed submodules in Completion Gate
 
 - Before git status, inspect effective clean/process filter names, working-tree and index attributes, and indexed path modes; active filters and gitlinks fail closed. Guarded Run does not execute tests after detecting a filter added by the agent. Seven regressions, including include.path, info/attributes and the literal name unspecified. Basic-profile limitations and races remain; full CI pending.
