@@ -1,0 +1,90 @@
+name: Публикация подтверждённого релиза TESSERA
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release-intent.json']
+
+permissions: {}
+
+concurrency:
+  group: tessera-explicit-release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.repository == 'Sashido01/TESSERA' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Проверить точный запрос и завершённый CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I -B tools/release_automation.py gate
+
+  sign:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Запустить подписывающий workflow на точном теге
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I -B tools/release_automation.py sign
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Скачать и проверить официальный gh
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gh_2.106.1_linux_amd64.tar.gz"
+          curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 120 --proto '=https' --proto-redir '=https' --output "$archive" https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz
+          echo "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d  $archive" | sha256sum --check --
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
+      - name: Проверить и опубликовать только immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SETTINGS_READ_TOKEN: ${{ secrets.RELEASE_SETTINGS_READ_TOKEN }}
+          SIGNING_RUN_ID: ${{ needs.sign.outputs.run_id }}
+        run: python -I -B tools/release_automation.py publish --cli "$RUNNER_TEMP/gh_2.106.1_linux_amd64/bin/gh" --signing-run "$SIGNING_RUN_ID"
