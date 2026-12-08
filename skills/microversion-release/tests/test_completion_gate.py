@@ -208,6 +208,23 @@ class CompletionGateTests(unittest.TestCase):
             self.assertEqual(self.check()['reason'], 'GATE_GIT_CONTEXT_UNSAFE')
             command.assert_not_called()
 
+    def test_project_git_executable_refused_before_execution(self):
+        directory = self.repo / 'bin'
+        directory.mkdir()
+        candidate = directory / ('git.exe' if os.name == 'nt' else 'git')
+        candidate.write_bytes(b'fixture, never executed')
+        candidate.chmod(0o755)
+        self.assertTrue(os.access(candidate, os.X_OK))
+        alias = self.repo / '..' / self.repo.name / 'bin'
+        for path in (directory, alias):
+            with self.subTest(path_kind=path == directory):
+                env = dict(os.environ, PATH=str(path) + os.pathsep + os.environ['PATH'])
+                with mock.patch.object(os, 'environ', env), \
+                        mock.patch.object(gate.subprocess, 'run') as command:
+                    self.assertEqual(self.check()['reason'],
+                                     'GATE_GIT_EXECUTABLE_INSIDE_PROJECT')
+                    command.assert_not_called()
+
     def test_preserve_xdg_config_location_without_git_invocation(self):
         with mock.patch.object(os, 'environ', synthetic_environment(XDG_CONFIG_HOME='synthetic config root')), \
                 mock.patch.object(gate.subprocess, 'run') as command:

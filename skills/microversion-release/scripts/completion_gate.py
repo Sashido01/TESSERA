@@ -81,7 +81,13 @@ class Inspector:
                 continue
             candidate = directory / ('git.exe' if os.name == 'nt' else 'git')
             if candidate.is_file() and os.access(candidate, os.X_OK):
-                self.executable = candidate.resolve(strict=True)
+                resolved = candidate.resolve(strict=True)
+                # The project must not supply the executable used to verify itself.
+                require(not candidate.is_relative_to(self.repo)
+                        and not directory.resolve(strict=True).is_relative_to(self.repo)
+                        and not resolved.is_relative_to(self.repo),
+                        'GATE_GIT_EXECUTABLE_INSIDE_PROJECT')
+                self.executable = resolved
                 break
         require(self.executable is not None, 'GATE_GIT_UNAVAILABLE')
         self.deadline = time.monotonic() + 30

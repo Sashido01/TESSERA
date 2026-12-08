@@ -163,6 +163,21 @@ class GuardedRunTests(unittest.TestCase):
         code, result = self.invoke(test='mutate')
         self.assertEqual((code, result['reason']), (1, 'RUN_POST_TEST_STATE_CHANGED'))
 
+    def test_project_git_executable_blocks_before_agent_and_tests(self):
+        directory = self.repo / 'bin'
+        directory.mkdir()
+        candidate = directory / ('git.exe' if os.name == 'nt' else 'git')
+        candidate.write_bytes(b'fixture, never executed')
+        candidate.chmod(0o755)
+        self.assertTrue(os.access(candidate, os.X_OK))
+        with mock.patch.dict(os.environ, {'PATH': str(directory) + os.pathsep + os.environ['PATH']}):
+            code, result = self.invoke()
+        self.assertEqual((code, result['reason']), (1, 'RUN_INITIAL_BASELINE_INVALID'))
+        self.assertEqual(result['structure']['reason'], 'GATE_GIT_EXECUTABLE_INSIDE_PROJECT')
+        self.assertIsNone(result['agent_exit_code'])
+        self.assertIsNone(result['test_exit_code'])
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+
     def test_initial_dirty_tree_blocks_before_agent(self):
         (self.repo / 'untracked.txt').touch()
         code, result = self.invoke()

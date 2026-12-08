@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.0.130 — Rejected project-local Git in Completion Gate
+
+- Completion Gate rejects an executable candidate inside the checked project before Git runs, including resolved directory/target paths. Guarded Run inherits the fail-closed check. Added direct and alias-path negative tests and a controller regression verifying neither agent nor tests execute. External PATH trust and race risks remain; full CI pending.
+
 ## 0.0.129 — Recorded actual Codex Stop-hook evidence
 
 - Recorded independently checked positive and negative Stop protocol receipts, bounded continuation, fixture stability and observed deviations. Updated the release gate matrix to verified 0.0.128; remaining client and security criteria are unchanged. CI pending.
