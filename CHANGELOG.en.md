@@ -8,6 +8,8 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 - Explicit release intent on protected main; recheck CI and tags, dispatch signing on exact tag, separate publisher compares source bytes, attestations and immutability. Initial request is previously accepted 0.1.0 without moving tags. Infrastructure version only, no request to publish 0.1.1. RU/EN standard for other projects. Live acceptance pending.
 
+- Migrate the canonical GitHub identity to TalonSQU: URLs, CI conditions, catalog and publication controller. Historical immutable catalogs remain readable by version without using the previous repository URL.
+
 ## 0.1.0 — First public TESSERA library
 
 - Four independent skills with manual oversight: Microversion Release 0.0.12, Project Audit 0.0.8, Repository Workflow 0.0.6, Project Cleanup 0.0.5. Skill trees match verified v0.0.133. Current pins, source ZIP navigation, RU/EN release notes, exact skill placement checks in isolated CI profiles. Automatic activation, mandatory enforcement, production update/rollback and actual cleanup deferred. Tag, attestation and publication require separate acceptance, not inferred from VERSION.

@@ -12,7 +12,10 @@ import subprocess
 import sys
 import time
 
-REPO = "Sashido01/TESSERA"
+REPO = "TalonSQU/TESSERA"
+# Old immutable catalogs are verified as historical data, not used as API destinations.
+LEGACY_REPO = "Sashido01/TESSERA"
+LAST_LEGACY_CATALOG = (0, 1, 0)
 # Immutable repository ID, independently checked through the GitHub repository API.
 REPO_ID = "1469133234"
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -58,11 +61,15 @@ def oid(value):
     return value
 
 
-def parse_index(raw):
+def parse_index(raw, *, catalog_version=None):
     obj = decode(raw, MAX_INDEX)
+    allowed_repos = {REPO}
+    if catalog_version is not None and version(catalog_version) <= LAST_LEGACY_CATALOG:
+        allowed_repos.add(LEGACY_REPO)
     require(isinstance(obj, dict) and set(obj) == {"schema_version", "repository", "skills"}
             and type(obj["schema_version"]) is int and obj["schema_version"] == 1
-            and obj["repository"] == REPO, "CATALOG_SCHEMA")
+            and isinstance(obj["repository"], str)
+            and obj["repository"] in allowed_repos, "CATALOG_SCHEMA")
     rows = obj["skills"]
     require(isinstance(rows, list) and 0 < len(rows) <= MAX_SKILLS, "CATALOG_SKILLS")
     names = []
@@ -211,7 +218,7 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
     tag_sha, commit = annotated(catalog_ref)
     root = entries(tree(commit))
     require(blob(root, "VERSION").decode("utf-8").strip() == selected, "CATALOG_ROOT_VERSION")
-    rows = parse_index(blob(root, "CATALOG.json"))
+    rows = parse_index(blob(root, "CATALOG.json"), catalog_version=selected)
     catalog_skills = entries(entry(root, "skills", "tree", "040000"))
     require(set(catalog_skills) == {row["id"] for row in rows}, "CATALOG_SKILL_SET")
     for row in rows:
