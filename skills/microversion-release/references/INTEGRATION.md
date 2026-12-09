@@ -36,9 +36,9 @@ python skills/microversion-release/scripts/install.py --platform codex --project
 
 ## Стандартный канал распространения
 
-**Официальный GitHub CLI 2.105.0** прошёл изолированные проверки CI: `gh skill publish --dry-run`, локальная установка, удалённая установка из публичного каталога по полному тегу/commit SHA и staged re-pin/rollback. Это не доказательство установки и активации в реальном профиле агента. Локальная установка может заменить файлы существующего каталога: сначала проверьте назначение, для обновления используйте отдельный staging. Минимальный установщик на Python остаётся офлайн-резервом и отказывается работать при существующем назначении. Подробности каталога доступны в публичном репозитории TESSERA: [GH_SKILL_INSTALL](https://github.com/Sashido01/TESSERA/blob/v0.0.30/docs/GH_SKILL_INSTALL.md).
+**Официальный GitHub CLI 2.105.0** прошёл изолированные проверки CI: `gh skill publish --dry-run`, локальная установка, удалённая установка из публичного каталога по полному тегу/commit SHA и staged re-pin/rollback. Это не доказательство установки и активации в реальном профиле агента. Локальная установка может заменить файлы существующего каталога: сначала проверьте назначение, для обновления используйте отдельный staging. Минимальный установщик на Python остаётся офлайн-резервом и отказывается работать при существующем назначении. Подробности каталога доступны в публичном репозитории TESSERA: [GH_SKILL_INSTALL](https://github.com/TalonSQU/TESSERA/blob/v0.0.30/docs/GH_SKILL_INSTALL.md).
 
-TESSERA не требует стороннего менеджера навыков. `skills-ref`, NVIDIA SkillEvaluator Tier 1 и статические сканеры относятся к контуру качества разработки, а не к зависимостям среды исполнения. Обязательные платные AI API и оценка Tier 2/3 исключены. Навык содержит собственную [лицензию MIT](../LICENSE.txt); [политика зависимостей каталога](https://github.com/Sashido01/TESSERA/blob/v0.0.30/docs/DEPENDENCIES.md) — дополнительное чтение, а не локальное требование установки.
+TESSERA не требует стороннего менеджера навыков. `skills-ref`, NVIDIA SkillEvaluator Tier 1 и статические сканеры относятся к контуру качества разработки, а не к зависимостям среды исполнения. Обязательные платные AI API и оценка Tier 2/3 исключены. Навык содержит собственную [лицензию MIT](../LICENSE.txt); [политика зависимостей каталога](https://github.com/TalonSQU/TESSERA/blob/v0.0.30/docs/DEPENDENCIES.md) — дополнительное чтение, а не локальное требование установки.
 
 ## Codex (OpenAI)
 
@@ -77,9 +77,9 @@ python -B scripts/release_tag.py context
 TESSERA также подходит для штатного каталога Hermes (tap):
 
 ```bash
-hermes skills tap add Sashido01/TESSERA
+hermes skills tap add TalonSQU/TESSERA
 hermes skills search microversion-release
-hermes skills install Sashido01/TESSERA/skills/microversion-release
+hermes skills install TalonSQU/TESSERA/skills/microversion-release
 ```
 
 Команды показаны на основании официального синтаксиса Hermes; установка и обнаружение в конкретном пользовательском Desktop/CLI пока **NOT_VERIFIED**. Проверяйте отчёт сканера безопасности и активный профиль.

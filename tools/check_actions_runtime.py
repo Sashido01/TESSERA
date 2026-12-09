@@ -20,6 +20,7 @@ PINS = {
 }
 EXPECTED = {
     "validate.yml": {"actions/checkout": 8, "actions/setup-python": 5},
+    "release-automation.yml": {"actions/checkout": 3, "actions/setup-python": 3},
     "build-attested-catalog.yml": {
         "actions/checkout": 1,
         "actions/setup-python": 1,

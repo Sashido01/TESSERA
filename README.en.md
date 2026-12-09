@@ -3,27 +3,27 @@
 [Русский — оригинал](README.md) | **English — translation**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-light.svg">
-  <img src="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg" alt="TESSERA — Agent Skills / Git / CI" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-light.svg">
+  <img src="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg" alt="TESSERA — Agent Skills / Git / CI" width="100%">
 </picture>
 
 **A library of independent skills for AI agents.** Version projects, verify evidence, plan work and control repository growth. Portable [Agent Skills](https://agentskills.io/), Python standard library and Git; no mandatory paid API or orchestration service.
 
-[Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.en.md) · [Support boundaries](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md) · [Security](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.en.md)
+[Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/ARCHITECTURE.en.md) · [Support boundaries](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/RELEASE_0_1_0.en.md) · [Security](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/SECURITY.en.md)
 
-**0.1.0 — first product release.** Source version: [VERSION](VERSION). [GitHub Release and attested ZIP](https://github.com/Sashido01/TESSERA/releases/tag/v0.1.0) — publication is confirmed only by a verified immutable Release and matching artifact. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.1 — first public release prepared after the GitHub migration.** Source version: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — publication is established only by an immutable Release and verified attested ZIP. The 0.1.0 tag remains an unpublished historical candidate. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Skill catalog
 
-| Skill | Purpose | Verified pin and support |
+| Skill | Purpose | Catalog version and support |
 | --- | --- | --- |
-| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.12 — verified pin; manual microversioning and tag checks |
-| [Project Audit](skills/project-audit/README.en.md) | Evidence-based audit and metadata/Git inspection | 0.0.8 — verified pin; evidence-based audit, no automatic fixes |
+| [Microversion Release](skills/microversion-release/README.en.md) | Microversions, mandatory annotated release tags, portable use across agents | 0.0.13 — updated installation URLs; manual microversioning and tag checks |
+| [Project Audit](skills/project-audit/README.en.md) | Evidence-based audit and metadata/Git inspection | 0.0.9 — updated evidence link; evidence-based audit, no automatic fixes |
 | [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.6 — verified pin; advisory planning and Git workflow |
 | [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.5 — verified pin; read-only inventory and REVIEW plan |
 
-The table records verified independent pins from v0.0.133; the same trees are included in 0.1.0. [Exact pins and SHAs](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md).
+The table matches the 0.1.1 CATALOG.json. Microversion Release and Project Audit have documentation-only changes; client trials refer to the historical v0.0.133 baseline. Use new pins only after CI and annotated tags are verified. [Historical pins and SHAs](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.en.md).
 
 ## 02 / Quick start
 
@@ -43,7 +43,7 @@ Results: `0.0.100` and `0.1.0`. Calculating a number does not prove a release.
 
 ## 03 / First release boundaries
 
-0.1.0 is a catalog of portable instructions and verifiable local helpers for trusted projects with manual oversight. NOT an enforcement system, sandbox, automatic update manager or universal agent. Guarded Run, Stop hooks, automatic activation, profile isolation, production update/rollback and actual cleanup remain experimental; do not enable them in production profiles. Claude Code/Hermes/Harness are not claimed as fully accepted. [Trial matrix](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md) · [Release criteria](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md).
+The 0.1.x line is a catalog of portable instructions and verifiable local helpers for trusted projects with manual oversight. NOT an enforcement system, sandbox, automatic update manager or universal agent. Guarded Run, Stop hooks, automatic activation, profile isolation, production update/rollback and actual cleanup remain experimental; do not enable them in production profiles. Claude Code/Hermes/Harness are not claimed as fully accepted. [Trial matrix](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.en.md) · [Release criteria](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/RELEASE_0_1_0.en.md).
 
 ## 04 / Evidence and verification
 
@@ -58,14 +58,14 @@ python -m unittest discover -s tests -v
 python tools/run_skill_tests.py
 ```
 
-[Reproducible ZIP and attestation](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/TRUSTED_BUILD.en.md) · [Verify ZIP contents](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/CATALOG_VERIFICATION.en.md) · [CI and GitHub protection](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/GITHUB_SECURITY.en.md) · [Changelog](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CHANGELOG.en.md).
+[Reproducible ZIP and attestation](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/TRUSTED_BUILD.en.md) · [Verify ZIP contents](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/CATALOG_VERIFICATION.en.md) · [CI and GitHub protection](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/GITHUB_SECURITY.en.md) · [Changelog](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/CHANGELOG.en.md).
 
-Historical signed ZIP v0.0.21 was independently verified; evidence does not transfer to a new package. Raw Tier 1 policy does not pass: findings are not suppressed and limits are documented in the [security review](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/SKILLSPECTOR_REVIEW.en.md). Checks are not a guarantee of no vulnerabilities.
+Historical signed ZIP v0.0.21 was independently verified; evidence does not transfer to a new package. Raw Tier 1 policy does not pass: findings are not suppressed and limits are documented in the [security review](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/SKILLSPECTOR_REVIEW.en.md). Checks are not a guarantee of no vulnerabilities.
 
 ## 05 / Development and contribution
 
-[Documentation](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/INDEX.en.md) · [Roadmap](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ROADMAP.en.md) · [Development rules](https://github.com/Sashido01/TESSERA/blob/v0.1.0/AGENTS.en.md) · [Contributing](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CONTRIBUTING.en.md) · [Report a security issue](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.en.md).
+[Documentation](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/INDEX.en.md) · [Roadmap](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/ROADMAP.en.md) · [Development rules](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/AGENTS.en.md) · [Contributing](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/CONTRIBUTING.en.md) · [Report a security issue](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/SECURITY.en.md).
 
 Catalog and skills have independent versions; annotated tags are created only after mandatory CI. Never move published tags. Russian is canonical, English translation synchronized.
 
-MIT · [License](LICENSE) · [Developer profile](https://github.com/Sashido01)
+MIT · [License](LICENSE) · [Developer profile](https://github.com/TalonSQU)

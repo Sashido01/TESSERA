@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from core import release_provenance as provenance
 from core import release_certificate, release_report
 
-REPO = "Sashido01/TESSERA"
+REPO = "TalonSQU/TESSERA"
 TAG = "v0.0.13"
 COMMIT = "a" * 40
 WORKFLOW = REPO + "/.github/workflows/build.yml"

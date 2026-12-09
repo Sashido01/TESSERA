@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.13 — Updated installation URLs after owner rename
+
+- Canonical Hermes commands and TESSERA links use TalonSQU. Helper code and prior annotated tags are unchanged; new version requires CI and a new tag.
+
 ## 0.0.12 — Clarified first release boundaries
 
 - Manual mode, correct tag CLI arguments, automated enforcement experimental; client evidence remains tied to earlier pin. Helper code unchanged; CI pending.

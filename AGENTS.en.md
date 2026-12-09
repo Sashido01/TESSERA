@@ -2,7 +2,7 @@
 
 [Русский — основной язык](AGENTS.md) | **English — translation**
 
-TESSERA is a public library of portable Agent Skills, not a consuming application. Canonical repository: `Sashido01/TESSERA`.
+TESSERA is a public library of portable Agent Skills, not a consuming application. Canonical repository: `TalonSQU/TESSERA`.
 
 **GitHub-first for TESSERA:** primary development, PRs, checks and release operations use GitHub. Local Codex is reserved for necessary native tests or operations unavailable remotely. Before local work, fetch refs, inspect cleanliness, branch, worktrees and unique changes, then synchronize safely without losing data. Publish local changes promptly through protected PRs and CI. Lack of local access must not block independent GitHub-only work. This is TESSERA's development policy, not a portability restriction on its skills.
 
@@ -22,3 +22,4 @@ TESSERA is a public library of portable Agent Skills, not a consuming applicatio
 - [Development protocol](docs/DEVELOPMENT_PROTOCOL.en.md): queue, research, architecture, metrics, presentation, design, monitor, checkpoint and short continuation command.
 - [0.1.0 criteria](docs/RELEASE_0_1_0.en.md): do not expand approved scope or substitute CI for actual client acceptance.
 - User installation/update, not development: [UPDATE](UPDATE.en.md) and [CATALOG](CATALOG.json) of the exact published tag; do not run full CI for an ordinary install.
+- Public release on explicit instruction: [Release Automation standard](docs/RELEASE_AUTOMATION_STANDARD.en.md) and [TESSERA runbook](docs/RELEASE_AUTOMATION.en.md). Do not change the release intent for ordinary microversions; publish only after project-specific acceptance. New mechanism is not accepted before actual end-to-end evidence.

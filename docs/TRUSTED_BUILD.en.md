@@ -12,13 +12,13 @@ This is a **real catalog build output**, so `release-checks.json` now declares a
 
 ## Real T09.10 incident and correction
 
-On 24 November 2026, the user dispatched `build-attested-catalog.yml` at verified annotated `v0.0.19`. [GitHub Actions run #45347443989](https://github.com/Sashido01/TESSERA/actions/runs/45347443989) ended `completed/failure`: exact commit and annotated tag checks passed and 333+19 tests succeeded, but packaging failed with `BLOCKED: PACKAGE_RUNTIME_FILE_INVALID`. Sigstore attestation and artifact upload were skipped; there were zero Actions Artifacts.
+On 24 November 2026, the user dispatched `build-attested-catalog.yml` at verified annotated `v0.0.19`. [GitHub Actions run #45347443989](https://github.com/TalonSQU/TESSERA/actions/runs/45347443989) ended `completed/failure`: exact commit and annotated tag checks passed and 333+19 tests succeeded, but packaging failed with `BLOCKED: PACKAGE_RUNTIME_FILE_INVALID`. Sigstore attestation and artifact upload were skipped; there were zero Actions Artifacts.
 
 **Root cause:** tests in `skills/microversion-release/tests/` import Python modules from `skills/microversion-release/scripts/*.py`. By default, Python writes `scripts/__pycache__/*.pyc`. The ZIP builder correctly rejects anything other than ordinary `.py` files in runtime `scripts/`. Previous PR CI packaged **before running tests**, so it did not exercise the signing workflow's **test-then-package** order.
 
 **Correction:** both signing and validation jobs now set `PYTHONDONTWRITEBYTECODE: '1'`, and CI performs a second reproducible ZIP build in `dist/post-tests` after unit tests. Static security checks enforce both controls; a negative test retains the strict rejection of generated `__pycache__`. OIDC privileges, immutable action SHA pins, tag/ancestry checks and allowlisting are unchanged.
 
-**T09.10 — COMPLETE (24 November 2026):** at annotated tag `v0.0.21`, commit `0c83ae9ef119a0cfc9d07c83dbae91e5d026e407`, [signing run 45348928593](https://github.com/Sashido01/TESSERA/actions/runs/45348928593) completed SUCCESS. [Attestation 71489191](https://github.com/Sashido01/TESSERA/attestations/71489191), [Actions Artifact 14898798605](https://github.com/Sashido01/TESSERA/actions/runs/45348928593/artifacts/14898798605). Independent download: 105849-byte ZIP, SHA-256 `55db489f0219739e9296fc941fa51fa58d23c3277878fe5e3a352642947eeb73`, all 17 manifest files verified. On Windows the owner independently confirmed the same SHA-256 and ran official `gh 2.105.0` `gh attestation verify`: `Verification succeeded!`, one attestation matched SLSA v1, exact repository, commit, tag, signer workflow, OIDC issuer and GitHub-hosted runner. The owner confirmation is based on supplied CLI output; ZIP and hash were verified separately. `SIGNED_ARTIFACT=PASS` **only for this v0.0.21 file**. [Issue #11](https://github.com/Sashido01/TESSERA/issues/11) acceptance criteria have been met. No GitHub Release was created; integration of Actions Artifacts into Release Core, executable application verification and concurrent releases remain unfinished.
+**T09.10 — COMPLETE (24 November 2026):** at annotated tag `v0.0.21`, commit `0c83ae9ef119a0cfc9d07c83dbae91e5d026e407`, [signing run 45348928593](https://github.com/TalonSQU/TESSERA/actions/runs/45348928593) completed SUCCESS. [Attestation 71489191](https://github.com/TalonSQU/TESSERA/attestations/71489191), [Actions Artifact 14898798605](https://github.com/TalonSQU/TESSERA/actions/runs/45348928593/artifacts/14898798605). Independent download: 105849-byte ZIP, SHA-256 `55db489f0219739e9296fc941fa51fa58d23c3277878fe5e3a352642947eeb73`, all 17 manifest files verified. On Windows the owner independently confirmed the same SHA-256 and ran official `gh 2.105.0` `gh attestation verify`: `Verification succeeded!`, one attestation matched SLSA v1, exact repository, commit, tag, signer workflow, OIDC issuer and GitHub-hosted runner. The owner confirmation is based on supplied CLI output; ZIP and hash were verified separately. `SIGNED_ARTIFACT=PASS` **only for this v0.0.21 file**. [Issue #11](https://github.com/TalonSQU/TESSERA/issues/11) acceptance criteria have been met. No GitHub Release was created; integration of Actions Artifacts into Release Core, executable application verification and concurrent releases remain unfinished.
 
 ## Two distinct phases
 
@@ -43,28 +43,28 @@ Downloading an Actions Artifact and checking provenance requires `gh 2.102.0+`; 
 
 ## Commands
 
-After the `main` CI and tag have both completed:
+After the `main` CI and tag have both completed, and the exact tag contains the updated owner guard. Historical attestations retain their original signer identity; verify against the exact historical workflow, not an assumed renamed signer. Never move a tag to repair its workflow.
 
 ```bash
 # Local build check only: no signature or publication.
 python tools/build_catalog_package.py --repo . --output-dir dist --check-reproducible
 
 # Start actual signing workflow at the verified annotated tag.
-gh workflow run build-attested-catalog.yml --ref v0.0.14 -R Sashido01/TESSERA
+gh workflow run build-attested-catalog.yml --ref vX.Y.Z -R TalonSQU/TESSERA
 
 # Once that workflow succeeds, obtain its Actions artifact.
-gh run download <build-run-id> -R Sashido01/TESSERA -n tessera-catalog-v0.0.14
+gh run download <build-run-id> -R TalonSQU/TESSERA -n tessera-catalog-vX.Y.Z
 
 # Independently verify the extracted ZIP's signed provenance.
-gh attestation verify TESSERA-catalog-v0.0.14.zip \
-  --repo Sashido01/TESSERA \
-  --source-ref refs/tags/v0.0.14 \
+gh attestation verify TESSERA-catalog-vX.Y.Z.zip \
+  --repo TalonSQU/TESSERA \
+  --source-ref refs/tags/vX.Y.Z \
   --source-digest <full-release-commit-sha> \
-  --signer-workflow Sashido01/TESSERA/.github/workflows/build-attested-catalog.yml \
+  --signer-workflow TalonSQU/TESSERA/.github/workflows/build-attested-catalog.yml \
   --deny-self-hosted-runners
 ```
 
-Commands with `v0.0.14` are instructions to follow **after that tag is published**, not claims that the workflow already ran. Use actual run IDs and release SHAs. Never dispatch signing on a branch or an unrelated tag.
+Commands with `vX.Y.Z` are instructions to follow **after that tag is published**, not claims that the workflow already ran. Use actual run IDs and release SHAs. Never dispatch signing on a branch or an unrelated tag.
 
 ## Distinctions
 

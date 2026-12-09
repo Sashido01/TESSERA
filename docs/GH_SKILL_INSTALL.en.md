@@ -36,7 +36,7 @@ For existing projects until full T10 acceptance, use the [minimal offline instal
 Official local installation should target **a new empty skill directory only**, after reviewing the skill contents. Future remote installation syntax:
 
 ~~~text
-gh skill install Sashido01/TESSERA microversion-release --pin vX.Y.Z --dir <new-empty-skills-dir>
+gh skill install TalonSQU/TESSERA microversion-release --pin vX.Y.Z --dir <new-empty-skills-dir>
 ~~~
 
 Use the fully qualified `refs/tags/vX.Y.Z` to avoid short-ref ambiguity. `--pin` is valid in the **remote GitHub mode**, not alongside `--from-local`. Avoid `--force` on any existing installation.
@@ -51,14 +51,14 @@ Official `gh 2.105.0` resolves a short ref as a branch first, then a tag, then a
 
 `tools/check_official_remote_install.py` tests both pins using the **actual** official CLI. Two separate fresh temporary directories; isolated HOME and GH_CONFIG_DIR; only the short-lived read-only CI token (`github.token`, no PAT or user token). Git verification does not receive this token. The expected file inventory and bytes come from the independently identified annotated tag's Git tree. For SKILL.md, compare Markdown body and github-repo, github-path, github-ref, github-pinned, github-tree-sha metadata; full semantic equivalence of YAML frontmatter is not claimed. `gh skill list --dir --json` checks pinned status, source and version. `gh skill update --dry-run` must skip both pinned skills without mutation; reinstalling into a disposable existing target without --force must be refused without changing files. No skill content is executed.
 
-**Live T10.02 acceptance (24 November 2026): COMPLETE.** [GitHub Actions 45351217500](https://github.com/Sashido01/TESSERA/actions/runs/45351217500) SUCCESS, official gh 2.105.0 reported `GH_SKILL_REMOTE_PIN_PASS`: tag_install, sha_install, pinned_update_dry_run, duplicate_install_refusal — PASS. Expected skill Git tree `4ed1f6095092b51cfd80d12f68865eecc6f86398` matched both installs' metadata; supplementary file inventory and bytes, SKILL.md Markdown body and pin verified. 362 catalog and 19 skill tests passed. This proves installation with a CI token on Linux, not activation within an agent.
+**Live T10.02 acceptance (24 November 2026): COMPLETE.** [GitHub Actions 45351217500](https://github.com/TalonSQU/TESSERA/actions/runs/45351217500) SUCCESS, official gh 2.105.0 reported `GH_SKILL_REMOTE_PIN_PASS`: tag_install, sha_install, pinned_update_dry_run, duplicate_install_refusal — PASS. Expected skill Git tree `4ed1f6095092b51cfd80d12f68865eecc6f86398` matched both installs' metadata; supplementary file inventory and bytes, SKILL.md Markdown body and pin verified. 362 catalog and 19 skill tests passed. This proves installation with a CI token on Linux, not activation within an agent.
 
 Acceptance requires a real CI run with `GH_SKILL_REMOTE_PIN_PASS`; mocked tests do not establish remote installation. Actual updates with --unpin, multi-skill name conflicts/independent tags, client activation and unauthenticated API remain NOT_VERIFIED. Do not promise automatic updates to the latest Git tag: per CLI source, an unpinned install first selects the latest GitHub Release and otherwise the default branch. Never use --force in existing profiles.
 
 Example separate installation after passing CI (fresh empty directory; review the skill first):
 
 ~~~text
-gh skill install Sashido01/TESSERA microversion-release --pin refs/tags/v0.0.22 --dir <new-empty-skills-dir>
+gh skill install TalonSQU/TESSERA microversion-release --pin refs/tags/v0.0.22 --dir <new-empty-skills-dir>
 ~~~
 
 ## T10.03.01 — actual update and guarded re-pin
@@ -71,7 +71,7 @@ The guarded exact re-pin scenario never uses `--force` or directly updates a liv
 
 This is **an acceptance harness, not a production user-profile updater**. Exclusive directory access is required; crash recovery, concurrent writers, parent path substitution, Windows and live agent clients are not verified. Never silently merge local edits or apply this scenario to existing profiles. T10.03.02 separately covers multi-skill collisions and independent tags without publishing fictitious skills in TESSERA. T10.03.01 acceptance requires an actual CI `GH_SKILL_UPDATE_PASS`.
 
-**T10.03.01 — COMPLETE within the acceptance harness (24 November 2026).** [CI 45352932764](https://github.com/Sashido01/TESSERA/actions/runs/45352932764) confirmed `GH_SKILL_UPDATE_PASS`: native_unpin_dry_run, native_unpin_apply, local_edit_refusal, staged_repin, injected_rename_rollback, explicit_restore — PASS; native_local_edits_removed — CONFIRMED. Old tree `54c2f075ac9212e428198071bd0e1ed3a04ac142`, new tree `4ed1f6095092b51cfd80d12f68865eecc6f86398`. 375 catalog tests + 19 skill tests PASS. Crash recovery, concurrent writers, Windows and client activation remain unverified.
+**T10.03.01 — COMPLETE within the acceptance harness (24 November 2026).** [CI 45352932764](https://github.com/TalonSQU/TESSERA/actions/runs/45352932764) confirmed `GH_SKILL_UPDATE_PASS`: native_unpin_dry_run, native_unpin_apply, local_edit_refusal, staged_repin, injected_rename_rollback, explicit_restore — PASS; native_local_edits_removed — CONFIRMED. Old tree `54c2f075ac9212e428198071bd0e1ed3a04ac142`, new tree `4ed1f6095092b51cfd80d12f68865eecc6f86398`. 375 catalog tests + 19 skill tests PASS. Crash recovery, concurrent writers, Windows and client activation remain unverified.
 
 ## T10.03.02 — multiple skills and independent tags (local fixture)
 
@@ -83,7 +83,7 @@ Review [collisions.go](https://github.com/cli/cli/blob/v2.105.0/internal/skills/
 
 Local fixture acceptance requires GH_SKILL_MULTI_FIXTURE_PASS.
 
-**T10.03.02 result (24 November 2026): local fixture PASS.** [CI 45354011607](https://github.com/Sashido01/TESSERA/actions/runs/45354011607), `GH_SKILL_MULTI_FIXTURE_PASS`: annotated_independent_tags, independent_git_trees, two_local_installs, scoped_swap_and_restore, cli_duplicate_refusal, batch_collision_refusal — PASS; flat_namespace_collision and local_bare_name_ambiguity — CONFIRMED. 383 catalog tests + 19 skill tests PASS. Actual ordinary local CLI refused an existing target without --force, clarifying the earlier low-level InstallLocal warning. Remote namespaced pin — NOT_VERIFIED; production_skill_versions — NOT_IMPLEMENTED. T10.03.02 remains PARTIAL pending separate remote acceptance.
+**T10.03.02 result (24 November 2026): local fixture PASS.** [CI 45354011607](https://github.com/TalonSQU/TESSERA/actions/runs/45354011607), `GH_SKILL_MULTI_FIXTURE_PASS`: annotated_independent_tags, independent_git_trees, two_local_installs, scoped_swap_and_restore, cli_duplicate_refusal, batch_collision_refusal — PASS; flat_namespace_collision and local_bare_name_ambiguity — CONFIRMED. 383 catalog tests + 19 skill tests PASS. Actual ordinary local CLI refused an existing target without --force, clarifying the earlier low-level InstallLocal warning. Remote namespaced pin — NOT_VERIFIED; production_skill_versions — NOT_IMPLEMENTED. T10.03.02 remains PARTIAL pending separate remote acceptance.
 
  **Remote namespaced pin, production independent releases (T16), and live agent updates remain unverified**. Local fixture tags are not published; a real multi-skill remote test requires a second genuine skill or an explicitly approved test repository. A namespaced skill tag identifies the whole repository commit, not just a skill Git tree; both identifiers need validation. Never treat --unpin as an automatic update to the latest per-skill tag.
 

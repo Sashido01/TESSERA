@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "repository": "Sashido01/TESSERA",
+  "repository": "TalonSQU/TESSERA",
   "skills": [
     {
       "id": "microversion-release",
       "path": "skills/microversion-release",
-      "version": "0.0.12",
-      "ref": "refs/tags/microversion-release/v0.0.12"
+      "version": "0.0.13",
+      "ref": "refs/tags/microversion-release/v0.0.13"
     },
     {
       "id": "project-audit",
       "path": "skills/project-audit",
-      "version": "0.0.8",
-      "ref": "refs/tags/project-audit/v0.0.8"
+      "version": "0.0.9",
+      "ref": "refs/tags/project-audit/v0.0.9"
     },
     {
       "id": "project-cleanup",

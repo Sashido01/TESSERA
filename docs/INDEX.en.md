@@ -15,3 +15,9 @@
 [Agent pilot](AGENT_PILOT.en.md) · [Trusted build](TRUSTED_BUILD.en.md) · [GitHub protection](GITHUB_SECURITY.en.md) · [SkillSpector](SKILLSPECTOR_REVIEW.en.md) · [Tier 1](NVIDIA_TIER1.en.md) · [Gitleaks](GITLEAKS_REVIEW.en.md) · [CI](CI_PERFORMANCE.en.md) · [File-by-file audit](RELEASE_AUDIT.en.md) · [0.1.0 release notes](RELEASE_NOTES_0_1_0.en.md)
 
 Historical results apply to the stated SHAs, versions and environments. They do not prove a new release.
+
+[Release automation standard](RELEASE_AUTOMATION_STANDARD.en.md) · [TESSERA implementation](RELEASE_AUTOMATION.en.md)
+
+[GitHub owner rename audit](GITHUB_OWNER_MIGRATION.en.md)
+
+[First public release 0.1.1 notes](RELEASE_NOTES_0_1_1.en.md)

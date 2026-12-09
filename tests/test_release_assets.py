@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core import release_assets, release_certificate, release_publication, release_report
 
-REPO = "Sashido01/TESSERA"
+REPO = "TalonSQU/TESSERA"
 TAG = "v0.0.12"
 BYTES = b"tessera byte integrity test\n"
 DIGEST = "sha256:" + hashlib.sha256(BYTES).hexdigest()

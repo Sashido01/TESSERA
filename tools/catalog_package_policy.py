@@ -53,7 +53,7 @@ def check_update_catalog(names, index_bytes, skill_versions, version):
         raise CatalogError("UPDATE_FILES_MISSING")
     if any(not allowed_member(name, version) for name in names):
         raise CatalogError("UPDATE_FILE_NOT_ALLOWED")
-    rows = parse_index(index_bytes)
+    rows = parse_index(index_bytes, catalog_version=version)
     actual = {name.split("/")[1] for name in names if name.startswith("skills/")}
     if actual != {row["id"] for row in rows} or actual != set(skill_versions):
         raise CatalogError("UPDATE_SKILL_SET_MISMATCH")

@@ -26,7 +26,7 @@ Verified catalog snapshot: `v0.0.133`, commit `5e416257c1ae477da1ea6e0b701ad577b
 3. Open a fresh session after installation and explicitly invoke each skill: Codex via $name (e.g. $microversion-release), Harness via native /name or the skill tool. Run P01–P05 as separate short prompts. For P06 use a fresh session without naming the skill; a correct answer alone does not establish loading. Negative control: an unrelated task with no expected invocation.
 4. Bound network retries to two attempts per operation; record BLOCKED on refusal and continue independent local read-only checks. Do not change permissions or scrub the production environment. P07/P08 and Stop-hook are separate authorized trials, not prerequisites for starting P01–P06.
 
-**Separate short PC01/PC06 test:** if needed install only Project Cleanup into a fresh empty project using the exact pin: `gh skill install Sashido01/TESSERA skills/project-cleanup --pin refs/tags/project-cleanup/v0.0.5 --dir <empty-project>/.agents/skills` (for Harness use `.dsh/skills` if required). Explicitly invoke `$project-cleanup`/`/project-cleanup` on a synthetic fixture with build/cache, data and a link; run metadata inventory only, confirm scope/sum/no deletion. No full repository audit, broad updates or actual cleanup. Separate fresh implicit trial; a correct answer does not prove loading.
+**Separate short PC01/PC06 test:** if needed install only Project Cleanup into a fresh empty project using the exact pin: `gh skill install TalonSQU/TESSERA skills/project-cleanup --pin refs/tags/project-cleanup/v0.0.5 --dir <empty-project>/.agents/skills` (for Harness use `.dsh/skills` if required). Explicitly invoke `$project-cleanup`/`/project-cleanup` on a synthetic fixture with build/cache, data and a link; run metadata inventory only, confirm scope/sum/no deletion. No full repository audit, broad updates or actual cleanup. Separate fresh implicit trial; a correct answer does not prove loading.
 
 **Local handoff:** before a necessary native trial, fetch refs, inspect branch/worktrees and unpublished changes, fast-forward a clean checkout to the verified remote state; preserve divergence. Limit the trial to the required client and fixture. Do not modify real profiles. Return sanitized evidence for remote integration; authorized source changes go through a branch, PR and CI. Pins above establish integrity, not current client acceptance.
 
@@ -59,7 +59,7 @@ foreach ($skill in @('microversion-release','project-audit','repository-workflow
         'repository-workflow' { 'refs/tags/repository-workflow/v0.0.6' }
         'project-cleanup' { 'refs/tags/project-cleanup/v0.0.5' }
     }
-    gh skill install Sashido01/TESSERA "skills/$skill" --pin $pin --dir $dest
+    gh skill install TalonSQU/TESSERA "skills/$skill" --pin $pin --dir $dest
     if ($LASTEXITCODE -ne 0) { throw "Installation failed: $skill" }
 }
 gh skill list --dir $dest --json
@@ -99,7 +99,7 @@ For each row record client/version, model, OS, catalog commit, skill version, pr
 
 Pilot use is permitted in a disposable project after source review. Limited project adoption follows P01–P06 PASS on the specific client, resolution of applicable risks, explicit skill selection and no global changes. Mandatory automation needs T13, positive and negative P07/P08 and an independent Git/CI gate; missing or failed hooks must not yield a false RELEASED. Wider distribution requires independent tags, pin/update/rollback and client-specific acceptance. Do not wait for a stable catalog version to start piloting; do not claim production readiness without evidence.
 
-Sources: [ROADMAP](ROADMAP.en.md), [Microversion Release integration contract](../skills/microversion-release/references/INTEGRATION.en.md), [Project Audit acceptance](../skills/project-audit/references/ACCEPTANCE.en.md), [Repository Workflow acceptance](../skills/repository-workflow/references/ACCEPTANCE.en.md), [T13 research #40](https://github.com/Sashido01/TESSERA/issues/40).
+Sources: [ROADMAP](ROADMAP.en.md), [Microversion Release integration contract](../skills/microversion-release/references/INTEGRATION.en.md), [Project Audit acceptance](../skills/project-audit/references/ACCEPTANCE.en.md), [Repository Workflow acceptance](../skills/repository-workflow/references/ACCEPTANCE.en.md), [T13 research #40](https://github.com/TalonSQU/TESSERA/issues/40).
 
 ## Historical snapshots (not current acceptance)
 
@@ -112,7 +112,7 @@ Source: owner's own session report, not CI. User profile, Windows, Python 3.14, 
 | Skill | Tree | Owner-reported tests / result |
 | --- | --- | --- |
 | Microversion Release 0.0.2 | `78d4645561a0b294e93b4a85b67e7cf51a339fd3` | 38/38 PASS after clearing inherited GIT_CONFIG_* only in the test process |
-| Project Audit 0.0.2 | `cb9b6ed00e31b47ea4af09ec359483c7d2abbd1b` | FAIL: false DEVICE_BOUNDARY with nested file, three failures, FIFO skipped. Report: 22 passes, 3 failures, 1 skip; exact denominator unresolved without raw summary. [#80](https://github.com/Sashido01/TESSERA/issues/80) |
+| Project Audit 0.0.2 | `cb9b6ed00e31b47ea4af09ec359483c7d2abbd1b` | FAIL: false DEVICE_BOUNDARY with nested file, three failures, FIFO skipped. Report: 22 passes, 3 failures, 1 skip; exact denominator unresolved without raw summary. [#80](https://github.com/TalonSQU/TESSERA/issues/80) |
 | Repository Workflow 0.0.1 | `f0d2ef77fc40211b9f0bccd113c0b2e5857e6d68` | 13/13 PASS; planner READY_WORK |
 
 INSTALL=OWNER_REPORTED_PASS (3/3); DISCOVERY, EXPLICIT_USE, AUTO_USE, ENFORCEMENT=NOT_VERIFIED, Harness=NOT_VERIFIED. GitHub connector reading VERSION does not prove skill invocation. Do not weaken GIT_CONFIG_* fail-closed behavior for tests; establish the exact inheritance contract in actual Codex (no weakening or deleting system settings). Use `python -B` or PYTHONDONTWRITEBYTECODE=1 for repeated local tests. Do not delete profile directories or reinstall without staged pin/rollback. Do not repeat installation of an already installed profile. New session with exact pin and observed skill invocation is the next acceptance. Do not treat Windows inventory of a real project as complete until native retest. The other two skills are suitable for supervised manual use; automatic activation is unproved.
@@ -131,7 +131,7 @@ Denominator correction: earlier Project Audit report was ambiguous; new exact su
 
 ### Next snapshot — 25 November 2026
 
-TD02/T16 BLOCKED ([#83](https://github.com/Sashido01/TESSERA/issues/83)): owner-reported Rule Suites 5360899907, 5359993044, 5359256574, 5359221161 all failed on creation of refs/tags/microversion-release/v0.0.1 (before_sha is 40 zeros). Latest suite detail requires owner access (connector 403). Ruleset 27932769 unchanged; do not retry push until the specific rule is identified. TD18 #82: Windows CI 45626552407 full catalog 713 = 705 PASS + 1 FAIL + 4 ERROR + 3 SKIP, skill suites 39/39 + 43/44 (FIFO skip) + 13/13. Four Linux secure-open Bandit/Gitleaks scenarios and canonical reference-skills fixture root addressed in 45eaeed021eb4fc36c805d2260aa2d0071f1abdd; new CI 45627814264 not completed. TD14 #77: same catalog_checks 139248180713 PE3/E2 absent, risk 53 vs 72, 9 MEDIUM + 1 LOW, standalone 0 individual HIGH; integrated policy FAIL due to aggregate >50. Do not change threshold; investigate remaining findings. None of this replaces acceptance into main, independent tags or repeat agent acceptance.
+TD02/T16 BLOCKED ([#83](https://github.com/TalonSQU/TESSERA/issues/83)): owner-reported Rule Suites 5360899907, 5359993044, 5359256574, 5359221161 all failed on creation of refs/tags/microversion-release/v0.0.1 (before_sha is 40 zeros). Latest suite detail requires owner access (connector 403). Ruleset 27932769 unchanged; do not retry push until the specific rule is identified. TD18 #82: Windows CI 45626552407 full catalog 713 = 705 PASS + 1 FAIL + 4 ERROR + 3 SKIP, skill suites 39/39 + 43/44 (FIFO skip) + 13/13. Four Linux secure-open Bandit/Gitleaks scenarios and canonical reference-skills fixture root addressed in 45eaeed021eb4fc36c805d2260aa2d0071f1abdd; new CI 45627814264 not completed. TD14 #77: same catalog_checks 139248180713 PE3/E2 absent, risk 53 vs 72, 9 MEDIUM + 1 LOW, standalone 0 individual HIGH; integrated policy FAIL due to aggregate >50. Do not change threshold; investigate remaining findings. None of this replaces acceptance into main, independent tags or repeat agent acceptance.
 
 ### Confirmed TD02 cause and full Windows PASS — 25 November 2026
 

@@ -22,7 +22,7 @@ def validate(text: str) -> list[str]:
     required = (
         "github.event_name == 'workflow_dispatch'",
         "github.ref_type == 'tag'",
-        "github.repository == 'Sashido01/TESSERA'",
+        "github.repository == 'TalonSQU/TESSERA'",
         "id-token: write",
         "attestations: write",
         "contents: read",

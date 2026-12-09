@@ -68,7 +68,7 @@ class PilotPinsTests(unittest.TestCase):
                 text = self.read(name)
                 mapping = self.mapping(text)
                 blocks = re.findall(r"(?ms)^\x60{3}powershell\n(.*?)^\x60{3}$", text)
-                relevant = [block for block in blocks if "gh skill install Sashido01/TESSERA" in block]
+                relevant = [block for block in blocks if "gh skill install TalonSQU/TESSERA" in block]
                 self.assertEqual(len(relevant), 1)
                 cases = CASE.findall(relevant[0])
                 self.assertEqual(len(cases), len(SKILLS))
@@ -78,19 +78,19 @@ class PilotPinsTests(unittest.TestCase):
                 names = re.findall(r"'([a-z-]+)'", loop[0])
                 self.assertEqual(len(names), len(SKILLS))
                 self.assertEqual(set(names), SKILLS)
-                command = re.findall(r"gh skill install Sashido01/TESSERA skills/project-cleanup --pin ("+PIN+r")",
+                command = re.findall(r"gh skill install TalonSQU/TESSERA skills/project-cleanup --pin ("+PIN+r")",
                                      text.split("\n## ", 2)[1])
                 self.assertEqual(command, [mapping["project-cleanup"][0]])
 
-    def test_readme_catalog_matches_published_pilot(self):
-        for pilot, readme in (("AGENT_PILOT.md", "README.md"),
-                              ("AGENT_PILOT.en.md", "README.en.md")):
-            mapping = self.mapping(self.read(pilot))
+    def test_readme_catalog_matches_current_index(self):
+        catalog = json.loads((ROOT / "CATALOG.json").read_text(encoding="utf-8"))
+        expected = {row["id"]: row["version"] for row in catalog["skills"]}
+        self.assertEqual(set(expected), SKILLS)
+        for readme in ("README.md", "README.en.md"):
             body = (ROOT / readme).read_text(encoding="utf-8")
             rows = re.findall(
                 r"(?m)^\| \[[^\n]+\]\(skills/([a-z-]+)/README(?:\.en)?\.md\) \| [^\n]+? \| ([0-9]+\.[0-9]+\.[0-9]+) — [^\n]+ \|$",
                 body,
             )
             self.assertEqual(len(rows), len(SKILLS))
-            self.assertEqual(dict(rows), {skill: row[0].rsplit("/v", 1)[1]
-                                          for skill, row in mapping.items()})
+            self.assertEqual(dict(rows), expected)

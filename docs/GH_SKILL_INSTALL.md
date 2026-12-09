@@ -8,7 +8,7 @@
 
 T10.01 проверяет **локальный режим** `gh skill install <source> microversion-release --from-local --dir <destination>`, обнаружение результата с `gh skill list --dir`, сохранность исходных файлов и запрет опасного повторного размещения. Никакая настоящая пользовательская папка, профиль агента или GitHub Release при тестах не изменяются.
 
-Удалённая установка **по тегу или SHA** из `Sashido01/TESSERA` проверяется отдельным сценарием T10.02 ниже. Наличие установленного файла не доказывает загрузку навыка в работающем Codex, Harness, Claude Code или Hermes: это T03/T05.
+Удалённая установка **по тегу или SHA** из `TalonSQU/TESSERA` проверяется отдельным сценарием T10.02 ниже. Наличие установленного файла не доказывает загрузку навыка в работающем Codex, Harness, Claude Code или Hermes: это T03/T05.
 
 ## Известная опасность официального CLI
 
@@ -36,7 +36,7 @@ T10.01 проверяет **локальный режим** `gh skill install <s
 Официальный CLI при локальном использовании допустим **только в собственном новом пустом целевом каталоге**, после изучения исходного навыка. Для установки из GitHub в будущем:
 
 ~~~text
-gh skill install Sashido01/TESSERA microversion-release --pin vX.Y.Z --dir <new-empty-skills-dir>
+gh skill install TalonSQU/TESSERA microversion-release --pin vX.Y.Z --dir <new-empty-skills-dir>
 ~~~
 
 Использовать полный ref `refs/tags/vX.Y.Z` вместо короткого имени во избежание неоднозначности. `--pin` относится к **GitHub-режиму**, а не к `--from-local`. При непонятном состоянии существующей установки не применять `--force`.
@@ -47,14 +47,14 @@ gh skill install Sashido01/TESSERA microversion-release --pin vX.Y.Z --dir <new-
 
 `tools/check_official_remote_install.py` проверяет оба pin через **действительный** официальный CLI. Два отдельных новых временных каталога; отдельные HOME и GH_CONFIG_DIR; только read-only короткоживущий токен CI (`github.token`, без PAT и токена пользователя). Git-проверка не получает этот токен. Точный набор файлов и байты берутся из независимо проверенного Git tree аннотированного тега; для SKILL.md сравниваются Markdown-тело и метаданные github-repo, github-path, github-ref, github-pinned, github-tree-sha. Полная семантическая эквивалентность YAML frontmatter не заявляется. `gh skill list --dir --json` подтверждает pin, источник и версию. `gh skill update --dry-run` должен пропустить оба pinned навыка без изменений; повторная установка в одноразовый каталог без --force обязана быть отклонена без изменения файлов. Скрипт не запускает содержимое навыка.
 
-**Результат реальной приёмки T10.02 (24.11.2026): COMPLETE.** [GitHub Actions 45351217500](https://github.com/Sashido01/TESSERA/actions/runs/45351217500) SUCCESS, официальный gh 2.105.0 сообщил `GH_SKILL_REMOTE_PIN_PASS`: tag_install, sha_install, pinned_update_dry_run, duplicate_install_refusal — PASS. Ожидаемое Git tree навыка `4ed1f6095092b51cfd80d12f68865eecc6f86398` совпало с метаданными обеих установок; состав и байты вспомогательных файлов, Markdown-тело SKILL.md и pin проверены. 362 теста каталога и 19 тестов навыка PASS. Это проверка установки с CI token в Linux, не активация в агенте.
+**Результат реальной приёмки T10.02 (24.11.2026): COMPLETE.** [GitHub Actions 45351217500](https://github.com/TalonSQU/TESSERA/actions/runs/45351217500) SUCCESS, официальный gh 2.105.0 сообщил `GH_SKILL_REMOTE_PIN_PASS`: tag_install, sha_install, pinned_update_dry_run, duplicate_install_refusal — PASS. Ожидаемое Git tree навыка `4ed1f6095092b51cfd80d12f68865eecc6f86398` совпало с метаданными обеих установок; состав и байты вспомогательных файлов, Markdown-тело SKILL.md и pin проверены. 362 теста каталога и 19 тестов навыка PASS. Это проверка установки с CI token в Linux, не активация в агенте.
 
 Критерий: реальный CI со строкой `GH_SKILL_REMOTE_PIN_PASS`; mock-тесты не доказывают удалённую установку. На этапе T10.02 не проверены применённое обновление с --unpin, несколько навыков с конфликтующими именами/независимыми тегами, активация в клиентах, неавторизованное API. Не обещать автоматическое обновление до последнего Git-тега: по исходникам CLI без явного ref сначала выбирает последний GitHub Release, при его отсутствии — default branch. Не использовать --force в существующем профиле.
 
 Пример безопасной отдельной установки после PASS CI (новая пустая папка; предварительно изучить навык):
 
 ~~~text
-gh skill install Sashido01/TESSERA microversion-release --pin refs/tags/v0.0.22 --dir <new-empty-skills-dir>
+gh skill install TalonSQU/TESSERA microversion-release --pin refs/tags/v0.0.22 --dir <new-empty-skills-dir>
 ~~~
 
 ## T10.03.01 — фактическое обновление и контролируемый re-pin
@@ -67,7 +67,7 @@ gh skill install Sashido01/TESSERA microversion-release --pin refs/tags/v0.0.22 
 
 Это **испытательный стенд, не готовый инструмент обновления реального профиля**. Требуется эксклюзивное владение каталогом; устойчивость к аварийному завершению процесса, concurrent writers, подмене родительских путей, Windows и активным клиентам не доказана. Нельзя автоматически сливать пользовательские изменения или применять к существующим установкам. T10.03.02 отдельно исследует несколько навыков, коллизии и отдельные теги без публикации фиктивных навыков в TESSERA. Реальная приёмка T10.03.01 — по `GH_SKILL_UPDATE_PASS` в CI.
 
-**T10.03.01 — COMPLETE в пределах испытательного стенда (24.11.2026).** [CI 45352932764](https://github.com/Sashido01/TESSERA/actions/runs/45352932764) подтвердил `GH_SKILL_UPDATE_PASS`: native_unpin_dry_run, native_unpin_apply, local_edit_refusal, staged_repin, injected_rename_rollback, explicit_restore — PASS; native_local_edits_removed — CONFIRMED. Старое дерево `54c2f075ac9212e428198071bd0e1ed3a04ac142`, новое `4ed1f6095092b51cfd80d12f68865eecc6f86398`. 375 тестов каталога + 19 тестов навыка PASS. Crash recovery, конкурентные записи, Windows и клиентская активация не проверены.
+**T10.03.01 — COMPLETE в пределах испытательного стенда (24.11.2026).** [CI 45352932764](https://github.com/TalonSQU/TESSERA/actions/runs/45352932764) подтвердил `GH_SKILL_UPDATE_PASS`: native_unpin_dry_run, native_unpin_apply, local_edit_refusal, staged_repin, injected_rename_rollback, explicit_restore — PASS; native_local_edits_removed — CONFIRMED. Старое дерево `54c2f075ac9212e428198071bd0e1ed3a04ac142`, новое `4ed1f6095092b51cfd80d12f68865eecc6f86398`. 375 тестов каталога + 19 тестов навыка PASS. Crash recovery, конкурентные записи, Windows и клиентская активация не проверены.
 
 ## T10.03.02 — несколько навыков и независимые теги (локальный стенд)
 
@@ -79,7 +79,7 @@ gh skill install Sashido01/TESSERA microversion-release --pin refs/tags/v0.0.22 
 
 Приёмка локального стенда — GH_SKILL_MULTI_FIXTURE_PASS.
 
-**Результат T10.03.02 (24.11.2026): локальный стенд PASS.** [CI 45354011607](https://github.com/Sashido01/TESSERA/actions/runs/45354011607), `GH_SKILL_MULTI_FIXTURE_PASS`: annotated_independent_tags, independent_git_trees, two_local_installs, scoped_swap_and_restore, cli_duplicate_refusal, batch_collision_refusal — PASS; flat_namespace_collision и local_bare_name_ambiguity — CONFIRMED. 383 теста каталога + 19 тестов навыка PASS. Реальная штатная локальная команда без --force отказала при существующем назначении, уточнив прежнее предупреждение о низкоуровневом InstallLocal. Remote namespaced pin — NOT_VERIFIED; production_skill_versions — NOT_IMPLEMENTED. T10.03.02 остаётся PARTIAL до отдельного удалённого испытания.
+**Результат T10.03.02 (24.11.2026): локальный стенд PASS.** [CI 45354011607](https://github.com/TalonSQU/TESSERA/actions/runs/45354011607), `GH_SKILL_MULTI_FIXTURE_PASS`: annotated_independent_tags, independent_git_trees, two_local_installs, scoped_swap_and_restore, cli_duplicate_refusal, batch_collision_refusal — PASS; flat_namespace_collision и local_bare_name_ambiguity — CONFIRMED. 383 теста каталога + 19 тестов навыка PASS. Реальная штатная локальная команда без --force отказала при существующем назначении, уточнив прежнее предупреждение о низкоуровневом InstallLocal. Remote namespaced pin — NOT_VERIFIED; production_skill_versions — NOT_IMPLEMENTED. T10.03.02 остаётся PARTIAL до отдельного удалённого испытания.
 
  **Удалённые namespaced pin, настоящий выпуск независимых версий навыков (T16), обновление активных агентов не доказаны**. Локальные fixture-теги не публикуются; отдельный реальный многопрофильный remote-тест нужен после появления второго настоящего навыка либо специального согласованного тестового репозитория. Git-тег именованного навыка указывает на commit всего репозитория, а не на отдельный Git tree; в будущем нужно контролировать оба идентификатора. Не использовать --unpin как автоматический переход на последний тег конкретного навыка.
 

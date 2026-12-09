@@ -4,7 +4,7 @@
 
 ## Основание
 
-В проверенном окружении 2.13.6 [CI 45375135316](https://github.com/Sashido01/TESSERA/actions/runs/45375135316) OSV выявил записи для cryptography 49.0.0, langgraph 1.2.6 и pyasn1 0.6.4. В [официальном релизе v2.13.7](https://github.com/NVIDIA/SkillSpector/releases/tag/v2.13.7) upstream документирует обновления зависимостей по advisory. Закреплённый uv.lock содержит cryptography 50.0.2, langgraph 1.2.20, pyasn1 0.6.5. Это кандидат исправления, а не доказательство отсутствия CVE.
+В проверенном окружении 2.13.6 [CI 45375135316](https://github.com/TalonSQU/TESSERA/actions/runs/45375135316) OSV выявил записи для cryptography 49.0.0, langgraph 1.2.6 и pyasn1 0.6.4. В [официальном релизе v2.13.7](https://github.com/NVIDIA/SkillSpector/releases/tag/v2.13.7) upstream документирует обновления зависимостей по advisory. Закреплённый uv.lock содержит cryptography 50.0.2, langgraph 1.2.20, pyasn1 0.6.5. Это кандидат исправления, а не доказательство отсутствия CVE.
 
 ## Контракт
 
@@ -16,7 +16,7 @@
 
 Статус PARTIAL, реальный CI необходим. Gitleaks/gh, юридическая совместимость, доказанная достижимость CVE, нативные компоненты и сетевой sandbox остаются отдельными задачами. Tier 2/3 и платные API не используются.
 
-[CI 45376675127](https://github.com/Sashido01/TESSERA/actions/runs/45376675127) PASS: 494+19 тестов; SkillSpector 2.13.7, 17/17 файлов, complete, 100%, 16 MEDIUM (AE4 6, AST3 6, AST4 3, LP3 1), HIGH 0, риск 53/100 HIGH, код 1, подавлений 0, оба fixture PASS, 11,37 с. OSV: 74 Python-дистрибутива, 0 пакетов с записями, 0 по исходному коммиту; cryptography 50.0.2, langgraph 1.2.20, pyasn1 0.6.5. T12.03.03 COMPLETE в границах обновления и повторного OSV; новые AST3 и превышение порога остаются открытыми. Выпуск ожидает последовательной приёмки.
+[CI 45376675127](https://github.com/TalonSQU/TESSERA/actions/runs/45376675127) PASS: 494+19 тестов; SkillSpector 2.13.7, 17/17 файлов, complete, 100%, 16 MEDIUM (AE4 6, AST3 6, AST4 3, LP3 1), HIGH 0, риск 53/100 HIGH, код 1, подавлений 0, оба fixture PASS, 11,37 с. OSV: 74 Python-дистрибутива, 0 пакетов с записями, 0 по исходному коммиту; cryptography 50.0.2, langgraph 1.2.20, pyasn1 0.6.5. T12.03.03 COMPLETE в границах обновления и повторного OSV; новые AST3 и превышение порога остаются открытыми. Выпуск ожидает последовательной приёмки.
 
 
 ## T12.03.05 — локализация замечаний (кандидат)

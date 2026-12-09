@@ -37,7 +37,7 @@ class GhStageTests(unittest.TestCase):
                           "    github-path: skills/alpha\n"
                           "    github-pinned: " + ref + "\n"
                           "    github-ref: " + ref + "\n"
-                          "    github-repo: https://github.com/Sashido01/TESSERA\n"
+                          "    github-repo: https://github.com/TalonSQU/TESSERA\n"
                           "    github-tree-sha: " + tree + "\nname: alpha\n---\nBody\n").encode()
         self.path = self.stage / "alpha" / "SKILL.md"
         self.path.write_bytes(self.installed)

@@ -36,9 +36,9 @@ Available choices: `--platform codex|harness|claude|hermes|shared`. The `shared`
 
 ## Native distribution
 
-The official **GitHub CLI 2.105.0** has passed isolated CI checks for `gh skill publish --dry-run`, local installation, public remote installation pinned to a full tag/commit SHA, and staged re-pin/rollback. This is not evidence of installation or activation in a real agent profile. Local installation may replace files in an existing target; inspect the destination first and use an isolated staging directory for updates. The minimal Python installer remains the offline fallback and refuses an existing destination. Catalog-wide details are available in the public TESSERA repository: [GH_SKILL_INSTALL](https://github.com/Sashido01/TESSERA/blob/v0.0.30/docs/GH_SKILL_INSTALL.en.md).
+The official **GitHub CLI 2.105.0** has passed isolated CI checks for `gh skill publish --dry-run`, local installation, public remote installation pinned to a full tag/commit SHA, and staged re-pin/rollback. This is not evidence of installation or activation in a real agent profile. Local installation may replace files in an existing target; inspect the destination first and use an isolated staging directory for updates. The minimal Python installer remains the offline fallback and refuses an existing destination. Catalog-wide details are available in the public TESSERA repository: [GH_SKILL_INSTALL](https://github.com/TalonSQU/TESSERA/blob/v0.0.30/docs/GH_SKILL_INSTALL.en.md).
 
-TESSERA does not require a third-party skill manager. `skills-ref`, NVIDIA SkillEvaluator Tier 1 and static scanners are development-quality tools rather than runtime dependencies. No mandatory paid AI API or Tier 2/3 evaluation. The skill includes its own [MIT license](../LICENSE.txt); the [catalog dependency policy](https://github.com/Sashido01/TESSERA/blob/v0.0.30/docs/DEPENDENCIES.en.md) is optional reading, not a local installation prerequisite.
+TESSERA does not require a third-party skill manager. `skills-ref`, NVIDIA SkillEvaluator Tier 1 and static scanners are development-quality tools rather than runtime dependencies. No mandatory paid AI API or Tier 2/3 evaluation. The skill includes its own [MIT license](../LICENSE.txt); the [catalog dependency policy](https://github.com/TalonSQU/TESSERA/blob/v0.0.30/docs/DEPENDENCIES.en.md) is optional reading, not a local installation prerequisite.
 
 ## Codex (OpenAI)
 
@@ -75,9 +75,9 @@ Project: `<project-root>/.hermes/skills/microversion-release/` or the shared `<p
 The TESSERA GitHub catalog also matches Hermes tap distribution:
 
 ```bash
-hermes skills tap add Sashido01/TESSERA
+hermes skills tap add TalonSQU/TESSERA
 hermes skills search microversion-release
-hermes skills install Sashido01/TESSERA/skills/microversion-release
+hermes skills install TalonSQU/TESSERA/skills/microversion-release
 ```
 
 These are documented Hermes CLI patterns, **not** proof of installation in a specific Desktop/CLI environment. Review the security scanner's results and the active profile.

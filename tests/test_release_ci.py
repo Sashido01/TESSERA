@@ -16,7 +16,7 @@ from core import release_ci, release_report, release_state
 
 
 SHA = "a" * 40
-REPO = "Sashido01/TESSERA"
+REPO = "TalonSQU/TESSERA"
 RUN_ID = 12345
 
 
@@ -220,7 +220,7 @@ class CIEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["ci_status"], "PASS")
         self.assertEqual(len(urls), 2)
-        self.assertTrue(all(x.startswith("https://api.github.com/repos/Sashido01/TESSERA/") for x in urls))
+        self.assertTrue(all(x.startswith("https://api.github.com/repos/TalonSQU/TESSERA/") for x in urls))
 
     def test_shared_transport_rejects_noncanonical_release_routes(self):
         root = "https://api.github.com/repos/owner/repo/releases/tags/"

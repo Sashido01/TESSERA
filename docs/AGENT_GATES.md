@@ -2,7 +2,7 @@
 
 [**Русский — оригинал**](AGENT_GATES.md) | [English — перевод](AGENT_GATES.en.md)
 
-TESSERA — отдельный публичный каталог Agent Skills. Канонический репозиторий: `Sashido01/TESSERA`.
+TESSERA — отдельный публичный каталог Agent Skills. Канонический репозиторий: `TalonSQU/TESSERA`.
 
 1. Сначала изучи README, правила проекта и существующие навыки. Не путай проект TESSERA с приложением, которое использует отдельный навык.
 2. Каждый навык размещается в `skills/<имя>/SKILL.md`; имя в метаданных должно совпадать с именем каталога. Сохраняй совместимость со спецификацией Agent Skills.
@@ -37,7 +37,7 @@ TESSERA — отдельный публичный каталог Agent Skills. �
 
 28. T10.01: низкоуровневый InstallLocal не проверяет перезапись; команда `gh skill install --from-local` вызывает checkOverwrite. Перед вызовом CLI обязательная проверка отсутствия целевого каталога; проверка проводится только во временном профиле и директории. `--pin` и `--from-local` взаимоисключающие; не заявляй привязку по тегу для локальной копии. Реальная установка из GitHub по SHA и тегу относится к T10.02. См. [docs/GH_SKILL_INSTALL.md](GH_SKILL_INSTALL.md).
 
-29. T09.10.01: подписывающий workflow выполняет Python-тесты до ZIP-сборки. Обязательно `PYTHONDONTWRITEBYTECODE=1` в signing и validate; основной CI дополнительно собирает ZIP **после** тестов. `scripts/__pycache__` запрещён, расширять allowlist ради временного байткода нельзя. Не считать исправление подтверждением Sigstore-подписи. Фактический сбой: [Actions 45347443989](https://github.com/Sashido01/TESSERA/actions/runs/45347443989); [TRUSTED_BUILD](TRUSTED_BUILD.md).
+29. T09.10.01: подписывающий workflow выполняет Python-тесты до ZIP-сборки. Обязательно `PYTHONDONTWRITEBYTECODE=1` в signing и validate; основной CI дополнительно собирает ZIP **после** тестов. `scripts/__pycache__` запрещён, расширять allowlist ради временного байткода нельзя. Не считать исправление подтверждением Sigstore-подписи. Фактический сбой: [Actions 45347443989](https://github.com/TalonSQU/TESSERA/actions/runs/45347443989); [TRUSTED_BUILD](TRUSTED_BUILD.md).
 30. T09.10 COMPLETE: [реальная приёмка v0.0.21](TRUSTED_BUILD.md) подтверждает конкретный подписанный ZIP. Не переносить `SIGNED_ARTIFACT=PASS` на новый SHA или тег. Последующие пакеты требуют самостоятельного скачивания, SHA-256, проверки манифеста и независимой проверки Sigstore через безопасную версию `gh`. Actions Artifact не равен GitHub Release.
 31. T10.02: для удалённого pin используй полный refs/tags/vX.Y.Z и проверенный commit SHA, не короткое имя (приоритет веток). Проверяй ожидаемое Git tree и реальные установленные файлы в новом временном каталоге. Только read-only CI token; не передавай его Git и не выводи сырые ошибки CLI. Не используй --force или --unpin в профиле пользователя. См. [docs/GH_SKILL_INSTALL.md](GH_SKILL_INSTALL.md).
 32. T10.03.01: не применять нативный gh skill update --unpin/--all к пользовательскому профилю без проверки локальных изменений: CLI заменяет содержимое каталога. Для точного pin тестировать отдельный staging, сверку полного снимка, backup и проверяемый откат в одноразовом окружении. Не обещать crash recovery или защиту от гонок. [GH_SKILL_INSTALL](GH_SKILL_INSTALL.md).

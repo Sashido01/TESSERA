@@ -26,6 +26,13 @@ class CatalogIndexTests(unittest.TestCase):
         rows = c.check_source(ROOT)
         self.assertGreaterEqual(len(rows), 1)
 
+    def test_legacy_repository_only_for_historical_catalog(self):
+        legacy = encoded({**index(), "repository": c.LEGACY_REPO})
+        self.assertEqual(c.parse_index(legacy, catalog_version="0.1.0"), index()["skills"])
+        for version in (None, "0.1.1", "1.0.0"):
+            with self.subTest(version=version), self.assertRaises(c.CatalogError):
+                c.parse_index(legacy, catalog_version=version)
+
     def test_invalid_index(self):
         for change in ({"schema_version": True}, {"repository": "different/repo"},
                        {"skills": []}, {"extra": 1}):
