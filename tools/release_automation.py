@@ -27,6 +27,7 @@ REPO = "TalonSQU/TESSERA"
 REPO_ID = 1469133234
 OWNER_ID = 230237372
 OWNER_CLI = None
+OWNER_GIT = None
 CI = ".github/workflows/validate.yml"
 SIGNER = ".github/workflows/build-attested-catalog.yml"
 PREPARER = ".github/workflows/release-automation.yml"
@@ -95,8 +96,15 @@ def child_env():
     return env
 
 
+def git_command(*args):
+    if OWNER_CLI is not None:
+        require(OWNER_GIT is not None, "OWNER_GIT_REQUIRED")
+        return [str(OWNER_GIT), "--no-pager", "--no-replace-objects", *args]
+    return ["git", *args]
+
+
 def git(*args):
-    result = subprocess.run(["git", *args], capture_output=True, check=True, timeout=60, env=child_env())
+    result = subprocess.run(git_command(*args), capture_output=True, check=True, timeout=60, env=child_env())
     require(len(result.stdout) <= MAX_ARCHIVE, "GIT_OUTPUT_LIMIT")
     return result.stdout
 
@@ -385,7 +393,14 @@ def check_preparation(receipt):
             "PREPARATION_JOBS")
 
 
+def owner_git_environment():
+    # Do not silently drop inherited Git policy or redirected repository data.
+    require(not any(key.upper().startswith("GIT_") and key.upper() != "GIT_PAGER"
+                    for key in os.environ), "OWNER_GIT_CONTEXT_UNSAFE")
+
+
 def verify_owner_context(receipt):
+    owner_git_environment()
     require(OWNER_CLI is not None and not os.environ.get("GITHUB_ACTIONS")
             and not os.environ.get("CI"), "OWNER_LOCAL_ONLY")
     row = json.loads(gh(OWNER_CLI, "api", "--hostname", "github.com", "--method", "GET", "user"))
@@ -409,7 +424,7 @@ def verify_owner_context(receipt):
             "OWNER_CONTROL_CI")
     successful_ci(receipt["ci"], receipt["commit"])
     check_preparation(receipt)
-    subprocess.run(["git", "merge-base", "--is-ancestor", receipt["commit"], receipt["controller"]],
+    subprocess.run(git_command("merge-base", "--is-ancestor", receipt["commit"], receipt["controller"]),
                    check=True, capture_output=True, timeout=30, env=child_env())
     verify_tag(receipt["tag"], receipt["commit"], receipt["tag_object"])
 
@@ -562,24 +577,32 @@ def main():
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--signing-run", type=int, default=-1)
     parser.add_argument("--repo", type=Path)
+    parser.add_argument("--git-executable", type=Path)
     parser.add_argument("--receipt", type=Path)
     parser.add_argument("--publish", action="store_true", help="Owner only: create draft and publish after rechecking")
     parser.add_argument("--confirm-tag", help="Exact tag approved by the owner")
     args = parser.parse_args()
     try:
         if args.phase == "owner":
-            global OWNER_CLI
+            global OWNER_CLI, OWNER_GIT
             require(not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("CI")
                     and args.cli is not None and args.cli.is_absolute() and args.cli.is_file()
+                    and args.git_executable is not None and args.git_executable.is_absolute()
+                    and args.git_executable.is_file()
                     and args.repo is not None and args.receipt is not None, "OWNER_ARGS")
             root = args.repo.resolve(strict=True)
             require(Path(__file__).resolve().parents[1] == root
-                    and not args.cli.resolve(strict=True).is_relative_to(root), "OWNER_TRUSTED_PATH")
+                    and not args.cli.resolve(strict=True).is_relative_to(root)
+                    and not args.git_executable.resolve(strict=True).is_relative_to(root)
+                    and os.access(args.cli, os.X_OK) and os.access(args.git_executable, os.X_OK),
+                    "OWNER_TRUSTED_PATH")
             require(args.receipt.is_file() and not args.receipt.is_symlink()
                     and args.receipt.stat().st_size <= 16384, "RECEIPT_FILE")
             receipt = receipt_schema(json.loads(args.receipt.read_text(encoding="utf-8-sig")))
             require(not args.publish or args.confirm_tag == receipt["tag"], "OWNER_CONFIRM_TAG")
+            owner_git_environment()
             OWNER_CLI = args.cli.resolve(strict=True)
+            OWNER_GIT = args.git_executable.resolve(strict=True)
             os.chdir(root)
             verify_owner_context(receipt)
             t = {k: receipt[k] for k in ("controller", "control_ci", "version", "tag", "commit", "ci", "tag_object")}
@@ -587,7 +610,7 @@ def main():
                     owner_publish=args.publish, approved=receipt)
             return 0
         require(not args.publish and args.confirm_tag is None and args.repo is None
-                and args.receipt is None, "OWNER_FLAGS_FORBIDDEN")
+                and args.receipt is None and args.git_executable is None, "OWNER_FLAGS_FORBIDDEN")
         t = target(wait=args.phase == "gate")
         print("RELEASE_TARGET:", json.dumps(t, sort_keys=True), flush=True)
         if args.phase == "sign":

@@ -233,6 +233,19 @@ class ReleaseAutomationTests(unittest.TestCase):
             settings.assert_not_called()
             gh.assert_not_called()
 
+    def test_owner_git_context_and_executable_fail_closed(self):
+        for env in ({"GIT_DIR": "other"}, {"git_config_count": "0"}, {"GIT_CONFIG_PARAMETERS": "fixture"}):
+            with patch.dict(os.environ, env, clear=True), self.assertRaisesRegex(release.Blocked, "OWNER_GIT_CONTEXT_UNSAFE"):
+                release.owner_git_environment()
+        with patch.dict(os.environ, {"GIT_PAGER": "cat"}, clear=True):
+            release.owner_git_environment()
+        with patch.object(release, "OWNER_CLI", Path("fixture")), patch.object(release, "OWNER_GIT", None):
+            with self.assertRaisesRegex(release.Blocked, "OWNER_GIT_REQUIRED"):
+                release.git_command("status")
+            with patch.object(release, "OWNER_GIT", Path("trusted-git")):
+                self.assertEqual(release.git_command("status"),
+                                 ["trusted-git", "--no-pager", "--no-replace-objects", "status"])
+
     def test_owner_token_not_extracted_or_forwarded(self):
         with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture",
                                      "GH_TOKEN": "job-fixture", "GITHUB_TOKEN": "job-fixture"}, clear=True):

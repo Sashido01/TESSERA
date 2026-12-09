@@ -10,12 +10,12 @@
 
 ## Действие владельца
 
-AI готовит exact receipt, проверяет CI и артефакт, даёт одну команду для конкретного утверждённого выпуска. Владелец использует обычный доверенный PowerShell и существующий gh auth, Python 3.13+, проверенный абсолютный gh executable и синхронизированную чистую main. Не передавать токены, не выключать TLS и не менять настройки сети; если нужен proxy, использовать уже принятый процессный маршрут. Приёмка на одноразовом fixture и реальный следующий выпуск ещё требуются. Старый v0.1.1 не перепубликовывать.
+AI готовит exact receipt, проверяет CI и артефакт, даёт одну команду для конкретного утверждённого выпуска. Владелец использует обычный доверенный PowerShell и существующий gh auth, Python 3.13+, проверенные абсолютные gh и Git executables вне проекта и синхронизированную чистую main. Не передавать токены, не выключать TLS и не менять настройки сети; если нужен proxy, использовать уже принятый процессный маршрут. Приёмка на одноразовом fixture и реальный следующий выпуск ещё требуются. Старый v0.1.1 не перепубликовывать.
 
-Оператор `tools/release_automation.py owner` по умолчанию read-only; параметры --repo, --cli, --receipt. При явном согласии владельца дополнительно --publish --confirm-tag <точный тег>. Шаблон из корня синхронизированного проекта, не команда на выпуск:
+Оператор `tools/release_automation.py owner` по умолчанию read-only; параметры --repo, --cli, --git-executable, --receipt. Неизвестный inherited Git-контекст блокирует запуск без чтения значений или изменения среды. При явном согласии владельца дополнительно --publish --confirm-tag <точный тег>. Шаблон из корня синхронизированного проекта, не команда на выпуск:
 
 ```powershell
-python -I -B .\tools\release_automation.py owner --repo (Get-Location).Path --cli (Get-Command gh -CommandType Application).Source --receipt (Join-Path $env:TEMP 'approved-release-receipt.json') --publish --confirm-tag '<approved-tag>'
+python -I -B .\tools\release_automation.py owner --repo (Get-Location).Path --cli (Get-Command gh -CommandType Application).Source --git-executable (Get-Command git -CommandType Application).Source --receipt (Join-Path $env:TEMP 'approved-release-receipt.json') --publish --confirm-tag '<approved-tag>'
 ```
 
 Контроллер проверяет ID авторизованного владельца через gh api user, точный чистый main и origin, intent, CI и тег. Не извлекает токен из gh и не использует токены CI/агента. Проверяет immutable settings через existing gh GET до draft и непосредственно перед publish; при отказе BLOCKED. Сверяет receipt с независимым rebuild и скачанным артефактом, создаёт draft через --verify-tag, независимо скачивает и проверяет его, сверяет notes и ID, публикует только проверенный draft ID. Повторный запуск для опубликованного immutable Release — только read-only verification; существующий draft блокируется, автоматического повтора записи/удаления нет. После выпуска — точные asset bytes, gh release verify/verify-asset, workflow attestation, metadata immutable=true; AI подтверждает публичный API. RELEASE_VERIFIED — только при успехе. Исторический ручной контракт: [Immutable Release](IMMUTABLE_RELEASE.md).

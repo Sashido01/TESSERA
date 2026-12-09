@@ -10,12 +10,12 @@ Only on explicit instruction change `.github/release-intent.json` in a protected
 
 ## Owner action
 
-AI prepares exact receipt, verifies CI and artifact, provides one command for the specific approved release. Owner uses trusted PowerShell, existing gh auth, Python 3.13+, trusted absolute gh executable and synchronized clean main. Never share credentials, disable TLS or change network settings; if proxy is necessary use the existing approved process route. Disposable fixture acceptance and the next live release remain pending. Do not republish v0.1.1.
+AI prepares exact receipt, verifies CI and artifact, provides one command for the specific approved release. Owner uses trusted PowerShell, existing gh auth, Python 3.13+, trusted absolute gh and Git executables outside the project and synchronized clean main. Never share credentials, disable TLS or change network settings; if proxy is necessary use the existing approved process route. Disposable fixture acceptance and the next live release remain pending. Do not republish v0.1.1.
 
-The `tools/release_automation.py owner` operator is read-only by default; --repo, --cli, --receipt. Only with explicit owner approval add --publish --confirm-tag <exact tag>. Template from synchronized project root, not a publication instruction:
+The `tools/release_automation.py owner` operator is read-only by default; --repo, --cli, --git-executable, --receipt. Unexpected inherited Git context blocks without reading values or changing the environment. Only with explicit owner approval add --publish --confirm-tag <exact tag>. Template from synchronized project root, not a publication instruction:
 
 ```powershell
-python -I -B .\tools\release_automation.py owner --repo (Get-Location).Path --cli (Get-Command gh -CommandType Application).Source --receipt (Join-Path $env:TEMP 'approved-release-receipt.json') --publish --confirm-tag '<approved-tag>'
+python -I -B .\tools\release_automation.py owner --repo (Get-Location).Path --cli (Get-Command gh -CommandType Application).Source --git-executable (Get-Command git -CommandType Application).Source --receipt (Join-Path $env:TEMP 'approved-release-receipt.json') --publish --confirm-tag '<approved-tag>'
 ```
 
 Controller checks authenticated owner ID via gh api user, exact clean main and origin, intent, CI and tag. Does not extract gh credentials or use CI/agent tokens. GET immutable settings via existing gh before draft and immediately before publish; refusal BLOCKED. Compare receipt against independent rebuild and downloaded artifact; create draft with --verify-tag, independently download and verify draft, check notes and ID, publish only verified draft ID. Repeat against existing immutable Release is read-only; existing draft blocks, no automatic write retry or deletion. After publication verify exact bytes, gh release verify/verify-asset, workflow attestation and immutable=true metadata; AI independently confirms public API. RELEASE_VERIFIED only on success. Historical manual contract: [Immutable Release](IMMUTABLE_RELEASE.en.md).

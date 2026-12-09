@@ -16,7 +16,7 @@
 
 Исторические результаты относятся к указанным SHA, версиям и средам. Не считать их подтверждением нового выпуска.
 
-[Стандарт автоматизации релизов](RELEASE_AUTOMATION_STANDARD.md) · [Применение в TESSERA](RELEASE_AUTOMATION.md)
+[Полуавтоматический стандарт релизов](RELEASE_AUTOMATION_STANDARD.md) · [Применение в TESSERA](RELEASE_AUTOMATION.md)
 
 [Аудит переименования владельца GitHub](GITHUB_OWNER_MIGRATION.md)
 
