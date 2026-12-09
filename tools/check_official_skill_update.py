@@ -33,7 +33,39 @@ OLD_TAG = "652fdf798254335c753ad40df3b10561699d5147"
 NEW_REF = "refs/tags/v0.0.23"
 NEW_COMMIT = "90ba23df206934d90a2067019c0b38f0548ec5fc"
 NEW_TAG = "e821244a623981e40e05b91894973b8e334c53a5"
-MAIN_REF = "refs/heads/main"
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+RELEASE_TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
+
+
+def latest_release(gh):
+    """Independently resolve the exact published stable release; no main fallback."""
+    def get(suffix):
+        result = gh("api", "repos/" + REPO + "/" + suffix)
+        require(result.returncode == 0, "UPDATE_RELEASE_API_FAILED")
+        row = json.loads(result.stdout)
+        require(isinstance(row, dict), "UPDATE_RELEASE_API_INVALID")
+        return row
+
+    row = get("releases/latest")
+    tag = row.get("tag_name")
+    require(isinstance(tag, str) and bool(RELEASE_TAG.fullmatch(tag))
+            and row.get("draft") is False and row.get("prerelease") is False
+            and row.get("immutable") is True
+            and type(row.get("id")) is int and row["id"] > 0
+            and bool(row.get("published_at")), "UPDATE_LATEST_RELEASE_INVALID")
+    ref = "refs/tags/" + tag
+    remote = get("git/ref/tags/" + tag)
+    obj = remote.get("object") or {}
+    oid = obj.get("sha")
+    require(remote.get("ref") == ref and obj.get("type") == "tag"
+            and isinstance(oid, str) and bool(SHA.fullmatch(oid)), "UPDATE_LATEST_TAG_INVALID")
+    annotated = get("git/tags/" + oid)
+    target = annotated.get("object") or {}
+    commit = target.get("sha")
+    require(annotated.get("sha") == oid and annotated.get("tag") == tag
+            and target.get("type") == "commit" and isinstance(commit, str)
+            and bool(SHA.fullmatch(commit)), "UPDATE_LATEST_TAG_TARGET_INVALID")
+    return row["id"], ref, commit, oid
 
 
 def snapshot(root: pathlib.Path) -> dict[str, tuple]:
@@ -133,16 +165,13 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
             check_listing(listing.stdout, pin, target)
             return target
 
-        def main_commit():
-            result = gh("api", "repos/" + REPO + "/git/ref/heads/main", "--jq", ".object.sha")
-            sha = result.stdout.strip()
-            require(result.returncode == 0 and bool(re.fullmatch(r"[0-9a-f]{40}", sha)),
-                    "UPDATE_MAIN_REF_UNAVAILABLE")
-            return sha
-
-        main_sha = main_commit()
-        main_tree, main_files = files_at_commit(repo, env, main_sha)
-        require(main_tree != old_tree, "UPDATE_NO_ACTUAL_TREE_CHANGE")
+        # gh v2.106.1 resolves unpinned updates to the latest release tag
+        # before the default branch. The first public release changes this contract.
+        selection = latest_release(gh)
+        _, latest_ref, latest_sha, latest_tag = selection
+        latest_tree, latest_files = expected_files(
+            repo, env, ref=latest_ref, commit=latest_sha, tag_object=latest_tag)
+        require(latest_tree != old_tree, "UPDATE_NO_ACTUAL_TREE_CHANGE")
 
         # Demonstrate actual native update behavior with fabricated local edits.
         native = install("native", OLD_REF, old_tree, old_files)
@@ -153,16 +182,16 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
         base = ("skill", "update", SKILL, "--dir", str(native.parent))
         dry = gh(*base, "--unpin", "--dry-run")
         require(dry.returncode == 0 and "1 update(s) available" in dry.stderr
-                and old_tree[:7] in dry.stdout and main_tree[:7] in dry.stdout,
+                and old_tree[:7] in dry.stdout and latest_tree[:7] in dry.stdout,
                 "UPDATE_NATIVE_DRY_RUN_NOT_CONFIRMED")
         require(snapshot(native) == native_modified, "UPDATE_DRY_RUN_MUTATED_FILES")
         apply = gh(*base, "--unpin", "--all")
         require(apply.returncode == 0 and "Updated " + SKILL in apply.stdout,
                 "UPDATE_NATIVE_APPLY_FAILED")
-        verify_install(native, main_files, main_tree, None, ref=MAIN_REF)
+        verify_install(native, latest_files, latest_tree, None, ref=latest_ref)
         require(not marker.exists() and (native / "README.md").read_bytes() ==
-                main_files["README.md"], "UPDATE_NATIVE_LOCAL_EDIT_RISK_NOT_CONFIRMED")
-        require(main_commit() == main_sha, "UPDATE_MAIN_MOVED")
+                latest_files["README.md"], "UPDATE_NATIVE_LOCAL_EDIT_RISK_NOT_CONFIRMED")
+        require(latest_release(gh) == selection, "UPDATE_LATEST_RELEASE_CHANGED")
 
         # Safe alternative: stage an exact new pin separately and compare
         # all local entries against a known clean installed snapshot.
@@ -204,7 +233,8 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
         require(tree_fingerprint(repo / "skills") == before, "UPDATE_SOURCE_MUTATED")
     return {"status": "PASS", "gh_version": VERSION, "old_ref": OLD_REF,
             "new_ref": NEW_REF, "old_tree": old_tree, "new_tree": new_tree,
-            "native_update_main_commit": main_sha, "native_update_tree": main_tree,
+            "native_update_release_ref": latest_ref, "native_update_release_commit": latest_sha,
+            "native_update_tree": latest_tree,
             "native_unpin_dry_run": "PASS", "native_unpin_apply": "PASS",
             "native_local_edits_removed": "CONFIRMED", "local_edit_refusal": "PASS",
             "staged_repin": "PASS", "injected_rename_rollback": "PASS",

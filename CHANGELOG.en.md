@@ -7,6 +7,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 ## 0.1.2 — Verify an existing release without an administrative query
 
 - Separate read-only verification of an existing immutable Release from preflight for new publication; preserve mandatory pre-write checks. Record actual 0.1.1 publication and operator deployment reconciliation; regression coverage for API failure, collisions and idempotent verification. No new release intent; full CI pending. #146.
+- Post-release gh skill update regression: with the first Release published, unpin acceptance uses the exact latest immutable tag instead of main (gh 2.106.1); independently checks Git bytes, annotated tag object and re-resolves selection. API errors or unsuitable releases block without fallback.
 
 ## 0.1.1 — Publication controller and GitHub owner migration
 
