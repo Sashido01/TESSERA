@@ -31,14 +31,15 @@ with zipfile.ZipFile(WRAPPER_BUFFER, "w") as z:
 WRAPPER = WRAPPER_BUFFER.getvalue()
 OUTER = hashlib.sha256(WRAPPER).hexdigest()
 RECEIPT = {"schema_version": 1, "repository": release.REPO, **TARGET,
-           "signing_run": 1, "artifact_id": 2, "outer_bytes": len(WRAPPER),
+           "preparation_run": 3, "signing_run": 1, "artifact_id": 2, "outer_bytes": len(WRAPPER),
            "outer_sha256": OUTER, "sha256": DIGEST, "bytes": len(ASSET),
            "notes_sha256": hashlib.sha256(b"Russian\n---\n\nEnglish").hexdigest()}
 
 
 def run(path=release.CI, branch="main", event="push"):
     return {"id": 1, "head_sha": SHA, "path": path, "head_branch": branch, "event": event,
-            "repository": {"full_name": release.REPO}, "head_repository": {"full_name": release.REPO},
+            "repository": {"full_name": release.REPO, "id": release.REPO_ID},
+            "head_repository": {"full_name": release.REPO, "id": release.REPO_ID},
             "status": "completed", "conclusion": "success"}
 
 
@@ -119,6 +120,19 @@ class ReleaseAutomationTests(unittest.TestCase):
                 releases.assert_not_called()
                 gh.assert_not_called()
 
+    def test_preparation_run_must_be_exact_success(self):
+        value = {**run(release.PREPARER), "id": 3, "head_sha": TARGET["controller"]}
+        jobs = {"total_count": 3, "jobs": [{"name": name, "status": "completed", "conclusion": "success"}
+                                         for name in release.PREPARE_JOBS]}
+        with patch.object(release, "repo_api", side_effect=[value, jobs]):
+            release.check_preparation(RECEIPT)
+        for modified in ({**value, "conclusion": "failure"}, {**value, "head_sha": SHA}):
+            with patch.object(release, "repo_api", return_value=modified), self.assertRaises(release.Blocked):
+                release.check_preparation(RECEIPT)
+        with patch.object(release, "repo_api", side_effect=[value, {"total_count": 1, "jobs": []}]), \
+                self.assertRaisesRegex(release.Blocked, "PREPARATION_JOBS"):
+            release.check_preparation(RECEIPT)
+
     def test_receipt_rejects_bad_binding(self):
         self.assertEqual(release.receipt_schema(RECEIPT), RECEIPT)
         for change in ({"repository": "other/repo"}, {"artifact_id": True}, {"sha256": "bad"},
@@ -140,8 +154,8 @@ class ReleaseAutomationTests(unittest.TestCase):
     def test_wrong_signer_and_artifact_metadata(self):
         with self.assertRaises(release.Blocked):
             release.check_signing(run(), TARGET)
-        row = {"draft": True, "prerelease": False, "assets": [
-            {"name": NAME, "state": "uploaded", "size": len(ASSET), "digest": "sha256:" + DIGEST}]}
+        row = {"id": 3, "draft": True, "prerelease": False, "assets": [
+            {"id": 4, "name": NAME, "state": "uploaded", "size": len(ASSET), "digest": "sha256:" + DIGEST}]}
         release.asset_metadata(row, NAME, len(ASSET), DIGEST, draft=True)
         for key, value in (("digest", "sha256:" + "0"*64), ("size", 0), ("name", "other.zip")):
             invalid = {**row, "assets": [{**row["assets"][0], key: value}]}
@@ -163,11 +177,11 @@ class ReleaseAutomationTests(unittest.TestCase):
             raise AssertionError(suffix)
         def gh(cli, *args):
             if args[0] == "api" and "GET" in args:
-                return WRAPPER
-            if args[:2] == ("release", "download"):
-                dest = Path(args[args.index("--dir") + 1])
-                (dest / NAME).write_bytes(ASSET)
-            elif args[:2] == ("release", "create"):
+                if args[-1] == "repos/" + release.REPO + "/actions/artifacts/2/zip":
+                    return WRAPPER
+                self.assertEqual(args[-1], "repos/" + release.REPO + "/releases/assets/4")
+                return ASSET
+            if args[:2] == ("release", "create"):
                 writes.append("draft")
                 notes = Path(args[args.index("--notes-file") + 1]).read_text(encoding="utf-8")
                 state["release"] = {"id": 3, "tag_name": TARGET["tag"], "draft": True,
@@ -191,15 +205,15 @@ class ReleaseAutomationTests(unittest.TestCase):
                 patch.object(release, "verify"), patch.object(release, "gh", side_effect=gh), \
                 patch.object(release, "verify_tag"), patch.object(release, "verify_owner_context"):
             with patch("builtins.print") as printed:
-                release.publish(Path("fixture"), TARGET, 1)
+                release.publish(Path("fixture"), TARGET, 1, preparation_run=3)
                 self.assertEqual(json.loads(printed.call_args.args[1]), RECEIPT)
             self.assertEqual(writes, [])
             settings.assert_not_called()
             with self.assertRaisesRegex(release.Blocked, "RECEIPT_ARTIFACT_MISMATCH"):
-                release.publish(Path("fixture"), TARGET, 1, owner_publish=True,
+                release.publish(Path("fixture"), TARGET, 1, preparation_run=3, owner_publish=True,
                                 approved={**RECEIPT, "artifact_id": 3})
             self.assertEqual(writes, [])
-            release.publish(Path("fixture"), TARGET, 1, owner_publish=True, approved=RECEIPT)
+            release.publish(Path("fixture"), TARGET, 1, preparation_run=3, owner_publish=True, approved=RECEIPT)
             self.assertEqual(writes, ["draft", "publish"])
             with patch.object(release, "immutable_settings", side_effect=AssertionError("admin API must not be used for existing immutable release")) as settings:
                 release.publish(Path("fixture"), TARGET, 0)

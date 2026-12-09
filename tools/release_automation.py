@@ -29,6 +29,8 @@ OWNER_ID = 230237372
 OWNER_CLI = None
 CI = ".github/workflows/validate.yml"
 SIGNER = ".github/workflows/build-attested-catalog.yml"
+PREPARER = ".github/workflows/release-automation.yml"
+PREPARE_JOBS = {"gate", "sign", "prepare"}
 INTENT = ".github/release-intent.json"
 JOBS = {"catalog_checks", "history_checks", "source_secret_checks",
         "windows_skill_checks", "validate", "Создать аннотированный тег проверенной версии"}
@@ -126,7 +128,9 @@ def check_run(run, sha, path, branch, event):
     require(run.get("head_sha") == sha and run.get("path") == path
             and run.get("head_branch") == branch and run.get("event") == event
             and run.get("repository", {}).get("full_name") == REPO
-            and run.get("head_repository", {}).get("full_name") == REPO,
+            and run.get("head_repository", {}).get("full_name") == REPO
+            and run.get("repository", {}).get("id") == REPO_ID
+            and run.get("head_repository", {}).get("id") == REPO_ID,
             "RUN_IDENTITY")
 
 
@@ -294,12 +298,15 @@ def immutable_settings():
 
 def asset_metadata(row, name, size, digest, *, draft):
     require(row.get("draft") is draft and row.get("prerelease") is False
+            and type(row.get("id")) is int and row["id"] > 0
             and (draft or row.get("immutable") is True), "RELEASE_STATE")
     assets = row.get("assets", [])
     require(len(assets) == 1 and assets[0].get("name") == name
+            and type(assets[0].get("id")) is int and assets[0]["id"] > 0
             and assets[0].get("state") == "uploaded" and assets[0].get("size") == size
             and assets[0].get("digest") == "sha256:" + digest,
             "RELEASE_ASSET_METADATA")
+    return assets[0]
 
 
 def attestation(cli, path, t):
@@ -308,13 +315,14 @@ def attestation(cli, path, t):
        "--signer-workflow", REPO + "/" + SIGNER, "--deny-self-hosted-runners")
 
 
-def download_release(cli, directory, t, name):
+def download_release(cli, directory, asset, name, expected):
     directory.mkdir()
-    gh(cli, "release", "download", t["tag"], "--repo", REPO,
-       "--pattern", name, "--dir", str(directory))
+    raw = gh(cli, "api", "--hostname", "github.com", "--method", "GET",
+             "-H", "Accept: application/octet-stream",
+             f"repos/{REPO}/releases/assets/{asset['id']}")
+    require(raw == expected, "RELEASE_DOWNLOAD_BYTES")
     path = directory / name
-    require(list(directory.iterdir()) == [path] and path.is_file() and not path.is_symlink()
-            and 0 < path.stat().st_size <= MAX_ARCHIVE, "RELEASE_DOWNLOAD")
+    path.write_bytes(raw)
     return path
 
 
@@ -345,7 +353,7 @@ def release_notes(source, t):
 
 def receipt_schema(raw):
     keys = {"schema_version", "repository", "version", "tag", "commit", "tag_object",
-            "controller", "ci", "control_ci", "signing_run", "artifact_id",
+            "controller", "ci", "control_ci", "preparation_run", "signing_run", "artifact_id",
             "outer_sha256", "outer_bytes", "sha256", "bytes", "notes_sha256"}
     require(isinstance(raw, dict) and set(raw) == keys
             and type(raw["schema_version"]) is int and raw["schema_version"] == 1
@@ -355,12 +363,26 @@ def receipt_schema(raw):
             and all(isinstance(raw[k], str) and SHA.fullmatch(raw[k])
                     for k in ("commit", "tag_object", "controller"))
             and all(type(raw[k]) is int and raw[k] > 0
-                    for k in ("ci", "control_ci", "signing_run", "artifact_id", "outer_bytes", "bytes"))
+                    for k in ("ci", "control_ci", "preparation_run", "signing_run", "artifact_id", "outer_bytes", "bytes"))
             and all(isinstance(raw[k], str) and re.fullmatch(r"[a-f0-9]{64}", raw[k])
                     for k in ("outer_sha256", "sha256", "notes_sha256"))
             and raw["bytes"] <= MAX_ARCHIVE and raw["outer_bytes"] <= MAX_ARCHIVE,
             "RECEIPT_SCHEMA")
     return raw
+
+
+def check_preparation(receipt):
+    run_id = receipt["preparation_run"]
+    run = repo_api(f"actions/runs/{run_id}")
+    check_run(run, receipt["controller"], PREPARER, "main", "push")
+    require(run.get("id") == run_id and run.get("status") == "completed"
+            and run.get("conclusion") == "success", "PREPARATION_NOT_SUCCESS")
+    data = repo_api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    jobs = data.get("jobs", [])
+    require(data.get("total_count") == len(jobs) == len(PREPARE_JOBS)
+            and {j.get("name") for j in jobs} == PREPARE_JOBS
+            and all(j.get("status") == "completed" and j.get("conclusion") == "success" for j in jobs),
+            "PREPARATION_JOBS")
 
 
 def verify_owner_context(receipt):
@@ -386,6 +408,7 @@ def verify_owner_context(receipt):
     require(find_current_ci(receipt["controller"], wait=False) == receipt["control_ci"],
             "OWNER_CONTROL_CI")
     successful_ci(receipt["ci"], receipt["commit"])
+    check_preparation(receipt)
     subprocess.run(["git", "merge-base", "--is-ancestor", receipt["commit"], receipt["controller"]],
                    check=True, capture_output=True, timeout=30, env=child_env())
     verify_tag(receipt["tag"], receipt["commit"], receipt["tag_object"])
@@ -427,7 +450,7 @@ def signed_package(cli, root, t, signing_run, expected, name):
     return path, {"artifact_id": row["id"], "outer_bytes": len(raw), "outer_sha256": row["digest"][7:]}
 
 
-def publish(cli, t, signing_run, *, owner_publish=False, approved=None):
+def publish(cli, t, signing_run, *, preparation_run=0, owner_publish=False, approved=None):
     """Preparation is read-only by default; only the local owner may write."""
     if owner_publish:
         require(OWNER_CLI is not None and not os.environ.get("GITHUB_ACTIONS")
@@ -464,6 +487,7 @@ def publish(cli, t, signing_run, *, owner_publish=False, approved=None):
         notes = root / "notes.md"
         notes.write_bytes(release_notes(source, t).encode("utf-8"))
         common = {"schema_version": 1, "repository": REPO, **t,
+                  "preparation_run": preparation_run,
                   "signing_run": signing_run, "sha256": digest, "bytes": len(expected),
                   "notes_sha256": hashlib.sha256(notes.read_bytes()).hexdigest()}
         if approved is not None:
@@ -484,18 +508,19 @@ def publish(cli, t, signing_run, *, owner_publish=False, approved=None):
                "--notes-file", str(notes))
             draft = releases(t["tag"])
             require(draft is not None, "DRAFT_MISSING")
-            asset_metadata(draft, name, len(expected), digest, draft=True)
-            require(draft.get("name") == "TESSERA " + t["version"]
+            draft_asset = asset_metadata(draft, name, len(expected), digest, draft=True)
+            require(draft.get("tag_name") == t["tag"] and draft.get("name") == "TESSERA " + t["version"]
                     and draft.get("body", "").strip() == notes.read_text(encoding="utf-8").strip(),
                     "DRAFT_NOTES_MISMATCH")
-            saved = download_release(cli, root / "draft", t, name)
+            saved = download_release(cli, root / "draft", draft_asset, name, expected)
             verify_asset(cli, saved, t, expected)
             verify_owner_context(approved)
             immutable_settings()
             observed = releases(t["tag"])
             require(observed is not None and observed.get("id") == draft.get("id"), "DRAFT_CHANGED")
-            asset_metadata(observed, name, len(expected), digest, draft=True)
-            require(observed.get("name") == draft.get("name") and observed.get("body") == draft.get("body"),
+            observed_asset = asset_metadata(observed, name, len(expected), digest, draft=True)
+            require(observed.get("tag_name") == t["tag"] and observed_asset["id"] == draft_asset["id"]
+                    and observed.get("name") == draft.get("name") and observed.get("body") == draft.get("body"),
                     "DRAFT_NOTES_CHANGED")
             # Edit by exact draft ID rather than an ambiguous tag lookup.
             require(type(draft.get("id")) is int and draft["id"] > 0, "DRAFT_ID")
@@ -504,10 +529,14 @@ def publish(cli, t, signing_run, *, owner_publish=False, approved=None):
         # No writes to an existing release. Verify public state and bytes.
         row = releases(t["tag"])
         require(row is not None and row.get("tag_name") == t["tag"], "PUBLISHED_MISSING")
-        asset_metadata(row, name, len(expected), digest, draft=False)
+        final_asset = asset_metadata(row, name, len(expected), digest, draft=False)
         if existing is not None:
             require(row.get("id") == existing.get("id"), "EXISTING_RELEASE_CHANGED")
-        final = download_release(cli, root / "published", t, name)
+        else:
+            require(row["id"] == draft["id"] and final_asset["id"] == draft_asset["id"]
+                    and row.get("name") == draft.get("name") and row.get("body") == draft.get("body"),
+                    "PUBLISHED_DRAFT_MISMATCH")
+        final = download_release(cli, root / "published", final_asset, name, expected)
         verify_asset(cli, final, t, expected)
         # Release attestation may appear after publication. Only read checks
         # are retried; never repeat an ambiguous publication write.
@@ -546,14 +575,16 @@ def main():
             root = args.repo.resolve(strict=True)
             require(Path(__file__).resolve().parents[1] == root
                     and not args.cli.resolve(strict=True).is_relative_to(root), "OWNER_TRUSTED_PATH")
-            require(args.receipt.is_file() and args.receipt.stat().st_size <= 16384, "RECEIPT_FILE")
+            require(args.receipt.is_file() and not args.receipt.is_symlink()
+                    and args.receipt.stat().st_size <= 16384, "RECEIPT_FILE")
             receipt = receipt_schema(json.loads(args.receipt.read_text(encoding="utf-8-sig")))
             require(not args.publish or args.confirm_tag == receipt["tag"], "OWNER_CONFIRM_TAG")
             OWNER_CLI = args.cli.resolve(strict=True)
             os.chdir(root)
             verify_owner_context(receipt)
             t = {k: receipt[k] for k in ("controller", "control_ci", "version", "tag", "commit", "ci", "tag_object")}
-            publish(OWNER_CLI, t, receipt["signing_run"], owner_publish=args.publish, approved=receipt)
+            publish(OWNER_CLI, t, receipt["signing_run"], preparation_run=receipt["preparation_run"],
+                    owner_publish=args.publish, approved=receipt)
             return 0
         require(not args.publish and args.confirm_tag is None and args.repo is None
                 and args.receipt is None, "OWNER_FLAGS_FORBIDDEN")
@@ -566,7 +597,9 @@ def main():
         elif args.phase == "prepare":
             require(args.cli is not None and args.cli.is_absolute()
                     and args.cli.is_file() and args.signing_run >= 0, "PREPARE_ARGS")
-            publish(args.cli, t, args.signing_run)
+            preparation_run = int(os.environ.get("GITHUB_RUN_ID", "0"))
+            require(preparation_run > 0, "PREPARATION_RUN_ID")
+            publish(args.cli, t, args.signing_run, preparation_run=preparation_run)
     except Blocked as exc:
         print("BLOCKED: " + str(exc), file=sys.stderr)
         return 1
