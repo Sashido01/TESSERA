@@ -2,7 +2,7 @@
 
 [Русский — оригинал](UPDATE.md) | **English — translation**
 
-**0.1.0 scope:** targeted installation into a fresh empty project at an exact verified pin and manual checks. Production update/rollback and universal automatic activation are post-0.1.0. Do not apply transactional tools to a production profile before separate acceptance. [Release boundaries](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md).
+**0.1.x scope:** targeted installation into a fresh empty project at an exact verified pin and manual checks. Production update/rollback and universal automatic activation are post-0.1.0. Do not apply transactional tools to a production profile before separate acceptance. [Release boundaries](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/RELEASE_0_1_0.en.md).
 
 For the owner's requests to install or update one, several, or all skills from this repository, follow this route, not a repository audit. [CATALOG.json](CATALOG.json) is the machine-readable list of names, paths, versions and full independent refs. A record on main is not a release.
 

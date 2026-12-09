@@ -19,3 +19,5 @@
 [Стандарт автоматизации релизов](RELEASE_AUTOMATION_STANDARD.md) · [Применение в TESSERA](RELEASE_AUTOMATION.md)
 
 [Аудит переименования владельца GitHub](GITHUB_OWNER_MIGRATION.md)
+
+[Примечания к первому публичному выпуску 0.1.1](RELEASE_NOTES_0_1_1.md)

@@ -16,6 +16,6 @@ Canonical repository: [TalonSQU/TESSERA](https://github.com/TalonSQU/TESSERA), u
 
 ## Blockers and further acceptance
 
-Candidate PARTIAL until full CI and integration. VERSION and a PR are not proof of release. The v0.1.0 signing workflow contains the former owner guard; a change on main cannot change it. Without a verified compatible prior attestation, publication of 0.1.0 is BLOCKED. The initial release intent was removed from the PR so migration does not trigger a known incompatible publication. Never move a tag or bypass provenance checks. Publication recovery requires a separate decision and the same exact evidence requirements.
+Candidate PARTIAL until full CI and integration. VERSION and a PR are not proof of release. The v0.1.0 signing workflow contains the former owner guard; a change on main cannot change it. Without a verified compatible prior attestation, publication of 0.1.0 is BLOCKED. The initial release intent was removed from the PR so migration does not trigger a known incompatible publication. On 9 December 2026 after full PASS CI 48276486373, issue #148 was registered: explicit new 0.1.1 intent, separate release notes, and repeat exact CI. Never move the old tag or bypass provenance checks.
 
 Local Windows checkout is inaccessible via GitHub API; origin and local Git identity need independent verification. No local files, user profile, history or GitHub security settings were modified. Final PASS requires full candidate CI, merge, main CI, new annotated tags and repeat link verification.

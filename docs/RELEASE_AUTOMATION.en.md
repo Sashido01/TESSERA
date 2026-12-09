@@ -2,7 +2,7 @@
 
 [Русский — оригинал](RELEASE_AUTOMATION.md) | **English — translation**
 
-Issue #146, version 0.1.1 — infrastructure and owner-name migration. [Unified standard](RELEASE_AUTOMATION_STANDARD.en.md). Status: candidate, actual publication NOT_VERIFIED. v0.1.0 remains at 865086dbb30154594fd32ec034624ed32d8f82af; exact main CI 48171283144 SUCCESS. The initial intent targeted that release, not 0.1.1. After the owner rename it was temporarily removed from the PR: the immutable v0.1.0 contains the former owner guard, so a new attestation cannot be guaranteed. Publication recovery requires a separate explicit decision and verified provenance; never move existing tags.
+Issue #146, version 0.1.1 — infrastructure and owner-name migration. [Unified standard](RELEASE_AUTOMATION_STANDARD.en.md). Status: candidate, actual publication NOT_VERIFIED. v0.1.0 remains at 865086dbb30154594fd32ec034624ed32d8f82af; exact main CI 48171283144 SUCCESS. After the owner rename the initial intent was replaced by mode current, version 0.1.1, under issue #148: immutable v0.1.0 contains the former owner guard and has no signing run. The first public release is prepared at a new tag. Never move existing tags.
 
 ## Operation
 

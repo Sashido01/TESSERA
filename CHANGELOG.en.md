@@ -6,7 +6,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 ## 0.1.1 — Publication controller and GitHub owner migration
 
-- Explicit release intent on protected main; recheck CI and tags, dispatch signing on exact tag, separate publisher compares source bytes, attestations and immutability. Initial 0.1.0 intent removed from the PR after finding the incompatible owner guard in the old immutable tag; no new publication requested. RU/EN standard for other projects. Live acceptance pending.
+- Explicit release intent on protected main; recheck CI and tags, dispatch signing on exact tag, separate publisher compares source bytes, attestations and immutability. Initial 0.1.0 intent replaced by an explicit 0.1.1 intent after finding the incompatible owner guard in the old immutable tag (issue #148); old tag preserved. Publication requires independent verification. RU/EN standard for other projects. Live acceptance pending.
 
 - Migrate the canonical GitHub identity to TalonSQU: URLs, CI conditions, catalog and publication controller. Historical immutable catalogs remain readable by version without using the previous repository URL. Updated Microversion Release 0.0.13 and Project Audit 0.0.9 instructions and metadata; prior pins unchanged. Added per-file reference gate and [migration report](docs/GITHUB_OWNER_MIGRATION.en.md).
 

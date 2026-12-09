@@ -82,15 +82,15 @@ class PilotPinsTests(unittest.TestCase):
                                      text.split("\n## ", 2)[1])
                 self.assertEqual(command, [mapping["project-cleanup"][0]])
 
-    def test_readme_catalog_matches_published_pilot(self):
-        for pilot, readme in (("AGENT_PILOT.md", "README.md"),
-                              ("AGENT_PILOT.en.md", "README.en.md")):
-            mapping = self.mapping(self.read(pilot))
+    def test_readme_catalog_matches_current_index(self):
+        catalog = json.loads((ROOT / "CATALOG.json").read_text(encoding="utf-8"))
+        expected = {row["id"]: row["version"] for row in catalog["skills"]}
+        self.assertEqual(set(expected), SKILLS)
+        for readme in ("README.md", "README.en.md"):
             body = (ROOT / readme).read_text(encoding="utf-8")
             rows = re.findall(
                 r"(?m)^\| \[[^\n]+\]\(skills/([a-z-]+)/README(?:\.en)?\.md\) \| [^\n]+? \| ([0-9]+\.[0-9]+\.[0-9]+) — [^\n]+ \|$",
                 body,
             )
             self.assertEqual(len(rows), len(SKILLS))
-            self.assertEqual(dict(rows), {skill: row[0].rsplit("/v", 1)[1]
-                                          for skill, row in mapping.items()})
+            self.assertEqual(dict(rows), expected)
