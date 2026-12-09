@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.3 — GitHub App for immutable settings read
+
+- Prepare optional dedicated GitHub App authorization with minimum Administration: Read, exact repository, short-lived token and automatic revocation; built-in GITHUB_TOKEN performs writes. No PAT, no fallback when App is selected. Separate protected-main read-only probe without Deployments or publication, strict schema and negative fixtures. RU/EN standard and runbook updated. App not registered yet; real permissions/probe and end-to-end publication not accepted. #146.
+
 ## 0.1.2 — Verify an existing release without an administrative query
 
 - Separate read-only verification of an existing immutable Release from preflight for new publication; preserve mandatory pre-write checks. Record actual 0.1.1 publication and operator deployment reconciliation; regression coverage for API failure, collisions and idempotent verification. No new release intent; full CI pending. #146.

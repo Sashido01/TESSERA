@@ -1,0 +1,54 @@
+name: Проверить доступ GitHub App к настройкам релиза
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release-settings-probe.json']
+
+permissions: {}
+
+concurrency:
+  group: tessera-explicit-release
+  cancel-in-progress: false
+
+jobs:
+  verify-settings:
+    if: github.repository == 'TalonSQU/TESSERA' && github.ref == 'refs/heads/main'
+    environment:
+      name: release-publish
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Проверить запрос, CI и scope до передачи ключа
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SETTINGS_AUTH: ${{ vars.RELEASE_SETTINGS_AUTH }}
+        run: python -I -B tools/release_automation.py probe-guard
+      - name: Получить краткоживущий токен чтения настроек
+        id: settings-app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_SETTINGS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_SETTINGS_APP_PRIVATE_KEY }}
+          owner: TalonSQU
+          repositories: TESSERA
+          permission-administration: read
+          skip-token-revoke: false
+      - name: Только чтение фактической настройки immutable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SETTINGS_AUTH: ${{ vars.RELEASE_SETTINGS_AUTH }}
+          RELEASE_SETTINGS_READ_TOKEN: ${{ steps.settings-app.outputs.token }}
+        run: python -I -B tools/release_automation.py probe-settings

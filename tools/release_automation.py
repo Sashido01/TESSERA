@@ -26,6 +26,7 @@ REPO = "TalonSQU/TESSERA"
 CI = ".github/workflows/validate.yml"
 SIGNER = ".github/workflows/build-attested-catalog.yml"
 INTENT = ".github/release-intent.json"
+PROBE = ".github/release-settings-probe.json"
 JOBS = {"catalog_checks", "history_checks", "source_secret_checks",
         "windows_skill_checks", "validate", "Создать аннотированный тег проверенной версии"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -74,7 +75,8 @@ def repo_api(suffix, **kwargs):
 
 
 def child_env():
-    return {k: v for k, v in os.environ.items() if k != "RELEASE_SETTINGS_READ_TOKEN"}
+    return {k: v for k, v in os.environ.items()
+            if k not in {"RELEASE_SETTINGS_READ_TOKEN", "RELEASE_SETTINGS_APP_PRIVATE_KEY"}}
 
 
 def git(*args):
@@ -132,7 +134,8 @@ def successful_ci(run_id, sha):
     return run
 
 
-def control_context():
+def main_push_context(marker):
+    require(marker in (INTENT, PROBE), "CONTROLLER_MARKER")
     require(os.environ.get("GITHUB_REPOSITORY") == REPO
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") == "push"
@@ -146,11 +149,30 @@ def control_context():
     require(SHA.fullmatch(before) and event.get("after") == sha
             and event.get("ref") == "refs/heads/main"
             and event.get("repository", {}).get("full_name") == REPO
-            and INTENT in git_text("diff", "--name-only", before, sha, "--", INTENT).splitlines(),
+            and marker in git_text("diff", "--name-only", before, sha, "--", marker).splitlines(),
             "INTENT_NOT_CHANGED")
     require(repo_api("git/ref/heads/main")["object"]["sha"] == sha, "MAIN_MOVED")
-    raw = json.loads(git_text("show", sha + ":" + INTENT))
+    return sha, json.loads(git_text("show", sha + ":" + marker))
+
+
+def control_context():
+    sha, raw = main_push_context(INTENT)
     return sha, parse_intent(raw)
+
+
+def parse_probe(raw):
+    require(isinstance(raw, dict) and set(raw) == {"schema_version", "request_id"}
+            and type(raw["schema_version"]) is int and raw["schema_version"] == 1
+            and type(raw["request_id"]) is int and 0 < raw["request_id"] <= 2**31 - 1,
+            "SETTINGS_PROBE_SCHEMA")
+    return raw
+
+
+def probe_context(*, wait=False):
+    sha, raw = main_push_context(PROBE)
+    request = parse_probe(raw)
+    ci = find_current_ci(sha, wait=wait)
+    return {"controller": sha, "control_ci": ci, "request_id": request["request_id"]}
 
 
 def find_current_ci(sha, *, wait):
@@ -281,18 +303,48 @@ def check_secret_environment():
             "RELEASE_ENVIRONMENT_BRANCH")
 
 
+def settings_auth():
+    mode = os.environ.get("RELEASE_SETTINGS_AUTH", "") or "job"
+    require(mode in ("job", "app"), "SETTINGS_AUTH_MODE")
+    return mode
+
+
+def settings_guard():
+    # Called before the pinned token action receives its environment secret.
+    require(settings_auth() == "app", "SETTINGS_APP_NOT_SELECTED")
+    check_secret_environment()
+
+
 def immutable_settings():
-    # The optional read-only credential is never used for publishing or sent
-    # to gh. Try the ordinary job token when no separate read token exists.
-    secret = os.environ.get("RELEASE_SETTINGS_READ_TOKEN")
-    if secret:
+    # A configured App must produce its own short-lived installation token.
+    # No silent fallback to GH_TOKEN or a long-lived PAT.
+    mode = settings_auth()
+    secret = os.environ.get("RELEASE_SETTINGS_READ_TOKEN", "")
+    if mode == "app":
+        require(bool(secret) and secret != os.environ.get("GH_TOKEN"),
+                "SETTINGS_APP_TOKEN_MISSING_OR_SAME")
         check_secret_environment()
-    token = secret or os.environ.get("GH_TOKEN")
+        token = secret
+    else:
+        require(not secret, "SETTINGS_UNEXPECTED_READ_TOKEN")
+        token = os.environ.get("GH_TOKEN")
     try:
         settings = repo_api("immutable-releases", token=token)
     except Blocked:
         raise Blocked("IMMUTABILITY_SETTINGS_UNVERIFIED") from None
-    require(settings.get("enabled") is True, "IMMUTABILITY_NOT_ENABLED")
+    require(isinstance(settings, dict) and settings.get("enabled") is True, "IMMUTABILITY_NOT_ENABLED")
+
+
+def settings_probe(*, wait=False, guard_only=False):
+    evidence = probe_context(wait=wait)
+    settings_guard()
+    if not guard_only:
+        immutable_settings()
+        print("SETTINGS_PROBE_VERIFIED:", json.dumps({
+            **evidence, "auth": "app", "immutable_enabled": True,
+            "publication": "NOT_ATTEMPTED"}, sort_keys=True))
+    else:
+        print("SETTINGS_PROBE_GUARD:", json.dumps(evidence, sort_keys=True))
 
 
 def asset_metadata(row, name, size, digest, *, draft):
@@ -445,14 +497,20 @@ def publish(cli, t, signing_run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("gate", "sign", "publish"))
+    parser.add_argument("phase", choices=("gate", "sign", "publish", "settings-guard",
+                                         "probe-guard", "probe-settings"))
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--signing-run", type=int, default=-1)
     args = parser.parse_args()
     try:
+        if args.phase in ("probe-guard", "probe-settings"):
+            settings_probe(wait=args.phase == "probe-guard", guard_only=args.phase == "probe-guard")
+            return 0
         t = target(wait=args.phase == "gate")
         print("RELEASE_TARGET:", json.dumps(t, sort_keys=True), flush=True)
-        if args.phase == "sign":
+        if args.phase == "settings-guard":
+            settings_guard()
+        elif args.phase == "sign":
             run_id = sign(t)
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                 out.write(f"run_id={run_id}\n")

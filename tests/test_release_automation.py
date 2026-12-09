@@ -191,6 +191,72 @@ class ReleaseAutomationTests(unittest.TestCase):
                 self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_POLICY"):
             release.check_secret_environment()
 
+    def test_app_read_token_explicit_and_never_used_for_other_calls(self):
+        env = {"RELEASE_SETTINGS_AUTH": "app", "RELEASE_SETTINGS_READ_TOKEN": "fixture-app",
+               "GH_TOKEN": "fixture-job"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(release, "check_secret_environment") as guard, \
+                patch.object(release, "repo_api", return_value={"enabled": True}) as api:
+            release.immutable_settings()
+            guard.assert_called_once_with()
+            api.assert_called_once_with("immutable-releases", token="fixture-app")
+            self.assertEqual(release.child_env()["GH_TOKEN"], "fixture-job")
+            self.assertNotIn("RELEASE_SETTINGS_READ_TOKEN", release.child_env())
+
+    def test_app_mode_never_falls_back_to_job_token(self):
+        for token in ("", "fixture-job"):
+            with patch.dict(os.environ, {"RELEASE_SETTINGS_AUTH": "app",
+                    "RELEASE_SETTINGS_READ_TOKEN": token, "GH_TOKEN": "fixture-job"}, clear=True), \
+                    patch.object(release, "repo_api") as api:
+                with self.assertRaisesRegex(release.Blocked, "SETTINGS_APP_TOKEN_MISSING_OR_SAME"):
+                    release.immutable_settings()
+                api.assert_not_called()
+        with patch.dict(os.environ, {"RELEASE_SETTINGS_AUTH": "legacy"}, clear=True), \
+                patch.object(release, "repo_api") as api:
+            with self.assertRaisesRegex(release.Blocked, "SETTINGS_AUTH_MODE"):
+                release.immutable_settings()
+            api.assert_not_called()
+
+    def test_job_mode_rejects_unexpected_extra_token(self):
+        with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "unexpected",
+                                     "GH_TOKEN": "job-fixture"}, clear=True), \
+                patch.object(release, "repo_api") as api:
+            with self.assertRaisesRegex(release.Blocked, "SETTINGS_UNEXPECTED_READ_TOKEN"):
+                release.immutable_settings()
+            api.assert_not_called()
+
+    def test_app_guard_blocks_before_minting_when_policy_bad(self):
+        with patch.dict(os.environ, {"RELEASE_SETTINGS_AUTH": "app"}, clear=True), \
+                patch.object(release, "check_secret_environment", side_effect=release.Blocked("RELEASE_ENVIRONMENT_POLICY")), \
+                patch.object(release, "repo_api") as api:
+            with self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_POLICY"):
+                release.settings_guard()
+            api.assert_not_called()
+        with patch.dict(os.environ, {}, clear=True), patch.object(release, "check_secret_environment") as guard:
+            with self.assertRaisesRegex(release.Blocked, "SETTINGS_APP_NOT_SELECTED"):
+                release.settings_guard()
+            guard.assert_not_called()
+
+    def test_probe_request_is_read_only_and_strict(self):
+        value = {"schema_version": 1, "request_id": 1}
+        self.assertEqual(release.parse_probe(value), value)
+        for change in ({"schema_version": True}, {"request_id": True}, {"request_id": 0},
+                       {"publish": True}, {"command": "ignored"}):
+            with self.subTest(change=change), self.assertRaises(release.Blocked):
+                release.parse_probe({**value, **change})
+        evidence = {"controller": SHA, "control_ci": 1, "request_id": 1}
+        with patch.object(release, "probe_context", return_value=evidence), \
+                patch.object(release, "settings_guard"), patch.object(release, "immutable_settings") as settings, \
+                patch.object(release, "publish") as publish, patch.object(release, "sign") as sign, \
+                patch.object(release, "gh") as gh:
+            release.settings_probe(guard_only=True)
+            settings.assert_not_called()
+            release.settings_probe()
+            settings.assert_called_once_with()
+            publish.assert_not_called()
+            sign.assert_not_called()
+            gh.assert_not_called()
+
     def test_settings_secret_not_forwarded_to_subprocesses(self):
         with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture", "GH_TOKEN": "job-fixture"}):
             self.assertNotIn("RELEASE_SETTINGS_READ_TOKEN", release.child_env())
@@ -207,5 +273,32 @@ class ReleaseAutomationTests(unittest.TestCase):
         self.assertEqual(text.count("actions: write"), 1)
         self.assertIn("sign:\n    needs: gate", text)
         self.assertIn("publish:\n    needs: sign\n    environment: release-publish", text)
-        self.assertEqual(text.count("RELEASE_SETTINGS_READ_TOKEN"), 2)
+        self.assertEqual(text.count("RELEASE_SETTINGS_READ_TOKEN"), 1)
+        self.assertNotIn("secrets.RELEASE_SETTINGS_READ_TOKEN", text)
+        self.assertIn("needs.sign.outputs.run_id != '0' && vars.RELEASE_SETTINGS_AUTH == 'app'", text)
+        self.assertLess(text.index("release_automation.py settings-guard"),
+                        text.index("actions/create-github-app-token@"))
+        self.assertIn("permission-administration: read", text)
+        self.assertIn("repositories: TESSERA", text)
+        self.assertIn("skip-token-revoke: false", text)
+        self.assertIn("actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", text)
         self.assertEqual(text.count("ref: \u0024{{ github.sha }}"), 3)
+
+    def test_settings_probe_workflow_no_release_write_or_deployment(self):
+        text = (ROOT / ".github/workflows/release-settings-probe.yml").read_text(encoding="utf-8")
+        self.assertIn("push:\n    branches: [main]\n    paths: ['.github/release-settings-probe.json']", text)
+        self.assertIn("name: release-publish\n      deployment: false", text)
+        self.assertNotIn("pull_request", text)
+        self.assertNotIn("workflow_dispatch", text)
+        self.assertNotIn(": write", text)
+        self.assertNotIn("release-intent.json", text)
+        self.assertNotIn("persist-credentials: true", text)
+        self.assertNotIn("release_automation.py publish", text)
+        self.assertLess(text.index("release_automation.py probe-guard"),
+                        text.index("actions/create-github-app-token@"))
+        self.assertLess(text.index("actions/create-github-app-token@"),
+                        text.index("release_automation.py probe-settings"))
+        self.assertIn("permission-administration: read", text)
+        self.assertIn("repositories: TESSERA", text)
+        self.assertIn("skip-token-revoke: false", text)
+        self.assertIn("actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", text)
