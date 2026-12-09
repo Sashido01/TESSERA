@@ -3,16 +3,16 @@
 [**Русский — оригинал**](README.md) | [English — перевод](README.en.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-light.svg">
-  <img src="https://raw.githubusercontent.com/Sashido01/Sashido01/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg" alt="TESSERA — Agent Skills / Git / CI" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-light.svg">
+  <img src="https://raw.githubusercontent.com/TalonSQU/TalonSQU/5a14d0c06cb521ee8b1f6b3025f6df5028301068/assets/projects/tessera-dark.svg" alt="TESSERA — Agent Skills / Git / CI" width="100%">
 </picture>
 
 **Библиотека независимых навыков для AI-агентов.** Версионируйте проекты, проверяйте факты, планируйте работу и контролируйте рост репозитория. Переносимый формат [Agent Skills](https://agentskills.io/), Python standard library, Git; без обязательных платных API и сервиса-оркестратора.
 
-[Установка](UPDATE.md) · [Каталог](CATALOG.json) · [Архитектура](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.md) · [Границы поддержки](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.md) · [Безопасность](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.md)
+[Установка](UPDATE.md) · [Каталог](CATALOG.json) · [Архитектура](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.md) · [Границы поддержки](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.md) · [Безопасность](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/SECURITY.md)
 
-**0.1.0 — первый продуктовый выпуск.** Версия исходников: [VERSION](VERSION). [GitHub Release и аттестованный ZIP](https://github.com/Sashido01/TESSERA/releases/tag/v0.1.0) — публикация подтверждена только при наличии проверенного immutable Release и соответствующего артефакта. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.0 — первый продуктовый выпуск.** Версия исходников: [VERSION](VERSION). [GitHub Release и аттестованный ZIP](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.0) — публикация подтверждена только при наличии проверенного immutable Release и соответствующего артефакта. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Каталог навыков
 
@@ -23,7 +23,7 @@
 | [Repository Workflow](skills/repository-workflow/README.md) | Локальный Git и GitHub, независимые задачи, CI, интеграция и технический долг | 0.0.6 — проверенный pin; рекомендательное планирование и Git-процесс |
 | [Project Cleanup](skills/project-cleanup/README.md) | Инвентаризация, безопасная очистка локального проекта и GitHub, контроль роста | 0.0.5 — проверенный pin; read-only инвентаризация и REVIEW-план |
 
-Таблица фиксирует проверенные независимые pin из v0.0.133; те же деревья включены в 0.1.0. [Точные pin и SHA](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md).
+Таблица фиксирует проверенные независимые pin из v0.0.133; те же деревья включены в 0.1.0. [Точные pin и SHA](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md).
 
 ## 02 / Быстрый старт
 
@@ -43,7 +43,7 @@ python skills/microversion-release/scripts/next_version.py 0.0.100 --mode releas
 
 ## 03 / Границы первого релиза
 
-0.1.0 — каталог переносимых инструкций и проверяемых локальных помощников для доверенных проектов, с ручным контролем. НЕ система обязательного исполнения, sandbox, автоматический менеджер обновлений или универсальный агент. Guarded Run, Stop hooks, автоактивация, изоляция профиля, production update/rollback и реальная очистка остаются экспериментальными; не включайте их в рабочем профиле. Claude Code/Hermes/Harness не объявляются полностью принятыми. [Матрица испытаний](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md) · [Критерии выпуска](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.md).
+0.1.0 — каталог переносимых инструкций и проверяемых локальных помощников для доверенных проектов, с ручным контролем. НЕ система обязательного исполнения, sandbox, автоматический менеджер обновлений или универсальный агент. Guarded Run, Stop hooks, автоактивация, изоляция профиля, production update/rollback и реальная очистка остаются экспериментальными; не включайте их в рабочем профиле. Claude Code/Hermes/Harness не объявляются полностью принятыми. [Матрица испытаний](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md) · [Критерии выпуска](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.md).
 
 ## 04 / Доказательства и проверка
 
@@ -58,14 +58,14 @@ python -m unittest discover -s tests -v
 python tools/run_skill_tests.py
 ```
 
-[Воспроизводимый ZIP и attestation](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/TRUSTED_BUILD.md) · [Проверка содержимого ZIP](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/CATALOG_VERIFICATION.md) · [CI и защита GitHub](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/GITHUB_SECURITY.md) · [История версий](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CHANGELOG.md).
+[Воспроизводимый ZIP и attestation](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/TRUSTED_BUILD.md) · [Проверка содержимого ZIP](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/CATALOG_VERIFICATION.md) · [CI и защита GitHub](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/GITHUB_SECURITY.md) · [История версий](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/CHANGELOG.md).
 
-Исторический подписанный ZIP v0.0.21 независимо проверен; доказательство не переносится на новый пакет. Raw Tier 1 policy не пройдена: замечания не подавляются, ограничения описаны в [security review](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/SKILLSPECTOR_REVIEW.md). Проверки не являются гарантией отсутствия уязвимостей.
+Исторический подписанный ZIP v0.0.21 независимо проверен; доказательство не переносится на новый пакет. Raw Tier 1 policy не пройдена: замечания не подавляются, ограничения описаны в [security review](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/SKILLSPECTOR_REVIEW.md). Проверки не являются гарантией отсутствия уязвимостей.
 
 ## 05 / Разработка и участие
 
-[Документация](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/INDEX.md) · [Дорожная карта](https://github.com/Sashido01/TESSERA/blob/v0.1.0/docs/ROADMAP.md) · [Правила разработки](https://github.com/Sashido01/TESSERA/blob/v0.1.0/AGENTS.md) · [Как участвовать](https://github.com/Sashido01/TESSERA/blob/v0.1.0/CONTRIBUTING.md) · [Сообщить о проблеме безопасности](https://github.com/Sashido01/TESSERA/blob/v0.1.0/SECURITY.md).
+[Документация](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/INDEX.md) · [Дорожная карта](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/ROADMAP.md) · [Правила разработки](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/AGENTS.md) · [Как участвовать](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/CONTRIBUTING.md) · [Сообщить о проблеме безопасности](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/SECURITY.md).
 
 Каталог и навыки имеют отдельные версии; аннотированные теги создаются только после обязательного CI. Не изменяйте опубликованные теги. Русский — основной язык, английский перевод синхронизируется.
 
-MIT · [Лицензия](LICENSE) · [Профиль разработчика](https://github.com/Sashido01)
+MIT · [Лицензия](LICENSE) · [Профиль разработчика](https://github.com/TalonSQU)
