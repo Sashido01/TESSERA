@@ -12,7 +12,7 @@
 
 [Установка](UPDATE.md) · [Каталог](CATALOG.json) · [Архитектура](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.md) · [Границы поддержки](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.md) · [Безопасность](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/SECURITY.md)
 
-**0.1.0 — первый продуктовый выпуск.** Версия исходников: [VERSION](VERSION). [GitHub Release и аттестованный ZIP](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.0) — публикация подтверждена только при наличии проверенного immutable Release и соответствующего артефакта. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.0 — первый продуктовый кандидат с аннотированным тегом.** Версия исходников: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — публикация 0.1.0 пока не подтверждена; требуется проверенный immutable Release и соответствующий аттестованный ZIP. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Каталог навыков
 
@@ -23,7 +23,7 @@
 | [Repository Workflow](skills/repository-workflow/README.md) | Локальный Git и GitHub, независимые задачи, CI, интеграция и технический долг | 0.0.6 — проверенный pin; рекомендательное планирование и Git-процесс |
 | [Project Cleanup](skills/project-cleanup/README.md) | Инвентаризация, безопасная очистка локального проекта и GitHub, контроль роста | 0.0.5 — проверенный pin; read-only инвентаризация и REVIEW-план |
 
-Таблица фиксирует проверенные независимые pin из v0.0.133; те же деревья включены в 0.1.0. [Точные pin и SHA](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md).
+Таблица фиксирует проверенные независимые pin из v0.0.133; те же деревья включены в 0.1.0. Текущий исходный каталог 0.1.1 содержит кандидаты Microversion Release 0.0.13 и Project Audit 0.0.9 с обновлёнными адресами; новые pin нельзя считать опубликованными до проверки CI и аннотированных тегов. [Точные pin и SHA](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.md).
 
 ## 02 / Быстрый старт
 

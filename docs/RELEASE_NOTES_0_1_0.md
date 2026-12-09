@@ -13,7 +13,7 @@ TESSERA объединяет независимые переносимые Agent
 
 ## Установка
 
-Скачать именно аттестованный TESSERA-catalog-v0.1.0.zip из [GitHub Release](https://github.com/Sashido01/TESSERA/releases/tag/v0.1.0), сверить SHA-256, manifest и attestation по [Trusted Build](TRUSTED_BUILD.md) и [Immutable Release](IMMUTABLE_RELEASE.md). Распаковать в новый пустой каталог; копировать целую папку навыка в поддерживаемый project-local каталог, явно вызвать навык и независимо проверить результат. Не перезаписывать существующие навыки. GitHub CLI даже с --dir пишет пользовательский lockfile: только отдельная тестовая учётная запись/ВМ. [Установка](../UPDATE.md), [каталог](../CATALOG.json).
+Скачать именно аттестованный TESSERA-catalog-v0.1.0.zip из [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) только после подтверждения публикации 0.1.0, сверить SHA-256, manifest и attestation по [Trusted Build](TRUSTED_BUILD.md) и [Immutable Release](IMMUTABLE_RELEASE.md). Распаковать в новый пустой каталог; копировать целую папку навыка в поддерживаемый project-local каталог, явно вызвать навык и независимо проверить результат. Не перезаписывать существующие навыки. GitHub CLI даже с --dir пишет пользовательский lockfile: только отдельная тестовая учётная запись/ВМ. [Установка](../UPDATE.md), [каталог](../CATALOG.json).
 
 ## Доказательства и ограничения
 

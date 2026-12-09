@@ -20,7 +20,7 @@ T12.02.02.01 status: COMPLETE within direct scan execution scope. T12.02.02 and 
 
 ## Actual acceptance
 
-[CI 45365133732](https://github.com/Sashido01/TESSERA/actions/runs/45365133732) PASS: 414+19 tests, 60 Python files, 87 findings (45 runtime, 42 tests; 2 medium, 85 low, 0 high); clean and negative fixtures PASS; direct review 1.69 s.
+[CI 45365133732](https://github.com/TalonSQU/TESSERA/actions/runs/45365133732) PASS: 414+19 tests, 60 Python files, 87 findings (45 runtime, 42 tests; 2 medium, 85 low, 0 high); clean and negative fixtures PASS; direct review 1.69 s.
 
 | Rule | Runtime | Tests | Severity |
 | --- | ---: | ---: | --- |

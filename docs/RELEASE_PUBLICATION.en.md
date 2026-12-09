@@ -6,7 +6,7 @@
 
 A public Agent Skills catalog must distinguish a **commit with passing CI**, an **annotated Git tag**, a **GitHub Release of source code**, and **verified binary/installable artifacts**. These are separate facts. A `vX.Y.Z` Git tag does not establish a GitHub Release. A GitHub Release does not prove application delivery or operation.
 
-As of 23 November 2026, public `Sashido01/TESSERA` has annotated tags through `v0.0.10`, but **no GitHub Releases**. Previous microversions must not be represented as published GitHub Releases.
+As of 23 November 2026, public `Sashido01/TESSERA` (now `TalonSQU/TESSERA`) has annotated tags through `v0.0.10`, but **no GitHub Releases**. Previous microversions must not be represented as published GitHub Releases.
 
 The implementation introduces `core/release_publication.py` (read-only GitHub Release metadata verification) and `core/release_certificate.py` (deterministic unsigned evidence manifest). Neither component publishes GitHub Releases automatically.
 

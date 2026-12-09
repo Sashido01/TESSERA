@@ -14,7 +14,7 @@
 
 **Политика первого запуска — advisory:** технически корректный отчёт с FAIL качества/схемы не делает навык PASS. CI блокируется при невозможности запустить проверку, неполном/несогласованном отчёте или пропущенной негативной проверке. Реальные замечания подлежат разбору, а не автоматическому подавлению. Англоязычные эвристики качества необходимо отдельно оценить на русском оригинале.
 
-**Результат T12.01 (24.11.2026): PASS выбранных проверок.** [CI 45358283596](https://github.com/Sashido01/TESSERA/actions/runs/45358283596) подтвердил `NVIDIA_TIER1_FOCUSED_EXECUTION_PASS`: официальный wheel и 19 зависимостей установлены по хешам, pip check PASS, schema PASSED, quality PASSED, оценка 75.0/100 при пороге 70, 18 замечаний (7 medium, 11 low), негативный пример PASS, LLM DISABLED. 393 теста каталога и 19 тестов навыка PASS. Первый CI 45358033088 отказал из-за несовпадения ожидаемого машинного имени валидатора с фактическим `QUALITY`; исправление проверено повторным CI. Замечания не подавлены. Полная безопасность и языковые ложные срабатывания ещё не оценены. T12.01 COMPLETE в пределах schema/quality. T12 целиком PARTIAL: security, PII, license, code-integrity, unicode, lint, dependency и harness-check ещё не проверены; полная Tier 1 оценка, совместимость клиентских агентов, ложные срабатывания, полный аудит затрат и лицензий зависимостей остаются NOT_VERIFIED. Никаких платных AI API. Затраты CI не тождественны нулевой цене.
+**Результат T12.01 (24.11.2026): PASS выбранных проверок.** [CI 45358283596](https://github.com/TalonSQU/TESSERA/actions/runs/45358283596) подтвердил `NVIDIA_TIER1_FOCUSED_EXECUTION_PASS`: официальный wheel и 19 зависимостей установлены по хешам, pip check PASS, schema PASSED, quality PASSED, оценка 75.0/100 при пороге 70, 18 замечаний (7 medium, 11 low), негативный пример PASS, LLM DISABLED. 393 теста каталога и 19 тестов навыка PASS. Первый CI 45358033088 отказал из-за несовпадения ожидаемого машинного имени валидатора с фактическим `QUALITY`; исправление проверено повторным CI. Замечания не подавлены. Полная безопасность и языковые ложные срабатывания ещё не оценены. T12.01 COMPLETE в пределах schema/quality. T12 целиком PARTIAL: security, PII, license, code-integrity, unicode, lint, dependency и harness-check ещё не проверены; полная Tier 1 оценка, совместимость клиентских агентов, ложные срабатывания, полный аудит затрат и лицензий зависимостей остаются NOT_VERIFIED. Никаких платных AI API. Затраты CI не тождественны нулевой цене.
 
 Следующий изолированный этап: [T12.02.01 — статические проверки и профили](NVIDIA_STATIC_REVIEW.md).
 
@@ -24,7 +24,7 @@
 
 ## T12.03.13 — результат PR
 
-[CI 45403712350](https://github.com/Sashido01/TESSERA/actions/runs/45403712350) PASS: 543+29 тестов, 13 строк, execution PASS, policy FAIL (Security Scan 1 HIGH, 19 MEDIUM), остальные 12 PASSED; SkillSpector 53/100, 0 подавлений. Semgrep NOT_RUN, certification NOT_VERIFIED. Слит в main; приёмка main и тега отдельно.
+[CI 45403712350](https://github.com/TalonSQU/TESSERA/actions/runs/45403712350) PASS: 543+29 тестов, 13 строк, execution PASS, policy FAIL (Security Scan 1 HIGH, 19 MEDIUM), остальные 12 PASSED; SkillSpector 53/100, 0 подавлений. Semgrep NOT_RUN, certification NOT_VERIFIED. Слит в main; приёмка main и тега отдельно.
 
 ## T12.03.14 — живой контроль адаптера Gitleaks (кандидат)
 
@@ -32,7 +32,7 @@
 
 ## T12.03.14 — результат PR
 
-[CI 45405865725](https://github.com/Sashido01/TESSERA/actions/runs/45405865725) PASS: 548+29=577 тестов, clean/detection/stdout-stderr redaction/fixture entries PASS реального shim. Общий policy FAIL, 1 HIGH и 19 MEDIUM в Security Scan; Semgrep NOT_RUN. v0.0.45 main CI 45405654421 и аннотированный тег подтверждены; v0.0.46 принят в main, его собственная приёмка отдельно.
+[CI 45405865725](https://github.com/TalonSQU/TESSERA/actions/runs/45405865725) PASS: 548+29=577 тестов, clean/detection/stdout-stderr redaction/fixture entries PASS реального shim. Общий policy FAIL, 1 HIGH и 19 MEDIUM в Security Scan; Semgrep NOT_RUN. v0.0.45 main CI 45405654421 и аннотированный тег подтверждены; v0.0.46 принят в main, его собственная приёмка отдельно.
 
 ## T12.03.15 — происхождение агрегированной HIGH-находки (кандидат)
 
@@ -40,7 +40,7 @@
 
 ## T12.03.15 — результат PR
 
-[CI 45418208676](https://github.com/Sashido01/TESSERA/actions/runs/45418208676) PASS: 551+29 тестов, aggregate_risk_gate=1, other_high=0, MEDIUM=19, policy FAIL. v0.0.46 main CI 45417975016 и аннотированный тег подтверждены; v0.0.47 принят в main, его приёмка отдельно.
+[CI 45418208676](https://github.com/TalonSQU/TESSERA/actions/runs/45418208676) PASS: 551+29 тестов, aggregate_risk_gate=1, other_high=0, MEDIUM=19, policy FAIL. v0.0.46 main CI 45417975016 и аннотированный тег подтверждены; v0.0.47 принят в main, его приёмка отдельно.
 
 ## T12.03.16 — Semgrep в Tier 1 (кандидат)
 
@@ -48,7 +48,7 @@
 
 ## T12.03.16 — результат PR
 
-[CI 45419767513](https://github.com/Sashido01/TESSERA/actions/runs/45419767513) PASS: 556+29=585 тестов, Semgrep 1.182.0 EXECUTED, clean/detection/coverage/fixture PASS, Code Risk Analysis PASSED. 67 Python distributions, OSV 8 ID в 3 пакетах (mcp 1.29.0:5, opentelemetry-api 1.37.0:2, wcmatch 8.5.2:1), 3 UNKNOWN license metadata, native binaries NOT_SCANNED. Это отдельные открытые риски; policy FAIL 19 MEDIUM + aggregate HIGH без изменений. v0.0.47 main CI и аннотированный тег подтверждены; v0.0.48 принят в main, собственная приёмка отдельно.
+[CI 45419767513](https://github.com/TalonSQU/TESSERA/actions/runs/45419767513) PASS: 556+29=585 тестов, Semgrep 1.182.0 EXECUTED, clean/detection/coverage/fixture PASS, Code Risk Analysis PASSED. 67 Python distributions, OSV 8 ID в 3 пакетах (mcp 1.29.0:5, opentelemetry-api 1.37.0:2, wcmatch 8.5.2:1), 3 UNKNOWN license metadata, native binaries NOT_SCANNED. Это отдельные открытые риски; policy FAIL 19 MEDIUM + aggregate HIGH без изменений. v0.0.47 main CI и аннотированный тег подтверждены; v0.0.48 принят в main, собственная приёмка отдельно.
 
 ## T12.03.17 — усиление Git helper навыка (кандидат)
 
@@ -56,7 +56,7 @@
 
 ## T12.03.17 — результат PR
 
-[CI 45421559705](https://github.com/Sashido01/TESSERA/actions/runs/45421559705) PASS: 556+35=591 тест, все шесть новых регрессий. SkillSpector 53/100, 19 MEDIUM, 0 подавлений, coverage 100% проверяемых файлов, Code Risk Analysis PASSED; policy FAIL неизменён. v0.0.48 main CI 45421312225 и аннотированный тег подтверждены; v0.0.49 принят в main, собственная приёмка отдельно.
+[CI 45421559705](https://github.com/TalonSQU/TESSERA/actions/runs/45421559705) PASS: 556+35=591 тест, все шесть новых регрессий. SkillSpector 53/100, 19 MEDIUM, 0 подавлений, coverage 100% проверяемых файлов, Code Risk Analysis PASSED; policy FAIL неизменён. v0.0.48 main CI 45421312225 и аннотированный тег подтверждены; v0.0.49 принят в main, собственная приёмка отдельно.
 
 ## T12.03.18 — статические импорты тестов (кандидат)
 
@@ -64,7 +64,7 @@
 
 ## T12.03.18 — результат PR
 
-[CI 45423325658](https://github.com/Sashido01/TESSERA/actions/runs/45423325658) PASS: 556+38=594 теста, AST3 6→0, SkillSpector 53→36/100, MEDIUM 19→13, aggregate HIGH 1→0, 0 подавлений, coverage 100% проверяемых файлов. Интегрированная статическая policy PASS, не сертификация безопасности. v0.0.49 main CI 45423143946 и аннотированный тег подтверждены; v0.0.50 принят в main, собственная приёмка отдельно.
+[CI 45423325658](https://github.com/TalonSQU/TESSERA/actions/runs/45423325658) PASS: 556+38=594 теста, AST3 6→0, SkillSpector 53→36/100, MEDIUM 19→13, aggregate HIGH 1→0, 0 подавлений, coverage 100% проверяемых файлов. Интегрированная статическая policy PASS, не сертификация безопасности. v0.0.49 main CI 45423143946 и аннотированный тег подтверждены; v0.0.50 принят в main, собственная приёмка отдельно.
 
 ## T12.03.19 — ясность русской терминологии (кандидат)
 
@@ -72,7 +72,7 @@
 
 ## T12.03.19 — результат PR
 
-[CI 45425640926](https://github.com/Sashido01/TESSERA/actions/runs/45425640926) PASS, 556+38=594 теста, AE4 6→0, MEDIUM 13→7 (AST4 6, LP3 1), SkillSpector 36→22/100, 0 подавлений, integrated policy PASS. v0.0.50 main CI 45425408841 и аннотированный тег подтверждены; v0.0.51 принят в main, собственная приёмка отдельно.
+[CI 45425640926](https://github.com/TalonSQU/TESSERA/actions/runs/45425640926) PASS, 556+38=594 теста, AE4 6→0, MEDIUM 13→7 (AST4 6, LP3 1), SkillSpector 36→22/100, 0 подавлений, integrated policy PASS. v0.0.50 main CI 45425408841 и аннотированный тег подтверждены; v0.0.51 принят в main, собственная приёмка отдельно.
 
 ## T12.03.20 — Linux namespace preflight (кандидат)
 
@@ -84,11 +84,11 @@
 
 ## T12.03.21 — контейнерный Gitleaks (кандидат)
 
-T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45428224320) PASS, 566+38=604 теста, Docker synthetic preflight PASS. v0.0.52 принят в main, тег отдельно. Новый обязательный контроль сравнивает host и container для tracked UTF-8 stdin scope; идентичный snapshot fingerprint, TSG1 digest, точные количества файлов/байтов, findings по правилам, clean/negative/redaction controls. Один nonroot контейнер с закреплённым образом и SHA256 binary, только минимальные helper modules и binary в отдельном read-only bind, repo/.git/socket не монтируются, сеть отключена, 2 CPU/512 MiB/64 PID, log-driver none, 300s timeout и rm --force. Девять offline регрессий; конкретный новый код и реальный Docker workload требуют CI. Host scan сохраняется, history/path checks не изолированы, образ не сертифицирован, retained report limit не hard disk quota, cleanup timeout/daemon failures не доказаны. T12 PARTIAL.
+T12.03.20: [CI 45428224320](https://github.com/TalonSQU/TESSERA/actions/runs/45428224320) PASS, 566+38=604 теста, Docker synthetic preflight PASS. v0.0.52 принят в main, тег отдельно. Новый обязательный контроль сравнивает host и container для tracked UTF-8 stdin scope; идентичный snapshot fingerprint, TSG1 digest, точные количества файлов/байтов, findings по правилам, clean/negative/redaction controls. Один nonroot контейнер с закреплённым образом и SHA256 binary, только минимальные helper modules и binary в отдельном read-only bind, repo/.git/socket не монтируются, сеть отключена, 2 CPU/512 MiB/64 PID, log-driver none, 300s timeout и rm --force. Девять offline регрессий; конкретный новый код и реальный Docker workload требуют CI. Host scan сохраняется, history/path checks не изолированы, образ не сертифицирован, retained report limit не hard disk quota, cleanup timeout/daemon failures не доказаны. T12 PARTIAL.
 
 ## T12.03.21 — результат PR
 
-[CI 45432568241](https://github.com/Sashido01/TESSERA/actions/runs/45432568241) PASS: 575+38=613 тестов; Docker Gitleaks 177 файлов, 1 404 601 байт, 0 находок, host parity/frame digest/redaction/source preservation PASS. Host history: 864 blobs, 10 663 788 байт, 0 находок. Integrated Tier 1 policy PASS; v0.0.52 main CI 45432307038 и аннотированный тег подтверждены. v0.0.53 принят в main, собственная приёмка отдельно.
+[CI 45432568241](https://github.com/TalonSQU/TESSERA/actions/runs/45432568241) PASS: 575+38=613 тестов; Docker Gitleaks 177 файлов, 1 404 601 байт, 0 находок, host parity/frame digest/redaction/source preservation PASS. Host history: 864 blobs, 10 663 788 байт, 0 находок. Integrated Tier 1 policy PASS; v0.0.52 main CI 45432307038 и аннотированный тег подтверждены. v0.0.53 принят в main, собственная приёмка отдельно.
 
 ## T12.03.22 — контейнерное сканирование истории (кандидат)
 
@@ -96,7 +96,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.22 — результат PR
 
-[CI 45434506035](https://github.com/Sashido01/TESSERA/actions/runs/45434506035) PASS: 582+38=620 тестов; история Docker 878 blobs, 10 952 864 байта, 4 пакета, 316.56s, 0 находок; identity, digest, host parity, previous-content PASS. CI 795s при лимите 1200s. v0.0.53 main CI и тег подтверждены; v0.0.54 принят в main, тег отдельно.
+[CI 45434506035](https://github.com/TalonSQU/TESSERA/actions/runs/45434506035) PASS: 582+38=620 тестов; история Docker 878 blobs, 10 952 864 байта, 4 пакета, 316.56s, 0 находок; identity, digest, host parity, previous-content PASS. CI 795s при лимите 1200s. v0.0.53 main CI и тег подтверждены; v0.0.54 принят в main, тег отдельно.
 
 ## T12.03.23 — контейнерная проверка по путям (кандидат)
 
@@ -104,7 +104,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.23 — результат PR
 
-[CI 45439256012](https://github.com/Sashido01/TESSERA/actions/runs/45439256012) PASS: 591+38=629 тестов, Docker current 181 файл/1 437 066 байт, history 893 blobs/11 251 084 байта/416.82s, path 4 current+37 history targets/5 fixtures/21.52s; 0 находок во всех областях, host parity PASS, Tier 1 policy PASS. v0.0.54 main CI и тег подтверждены; v0.0.55 принят в main, собственная приёмка отдельно. Рост времени history с 316.56 до 416.82s требует измерений и оптимизации CI без снижения coverage.
+[CI 45439256012](https://github.com/TalonSQU/TESSERA/actions/runs/45439256012) PASS: 591+38=629 тестов, Docker current 181 файл/1 437 066 байт, history 893 blobs/11 251 084 байта/416.82s, path 4 current+37 history targets/5 fixtures/21.52s; 0 находок во всех областях, host parity PASS, Tier 1 policy PASS. v0.0.54 main CI и тег подтверждены; v0.0.55 принят в main, собственная приёмка отдельно. Рост времени history с 316.56 до 416.82s требует измерений и оптимизации CI без снижения coverage.
 
 ## T12.03.24 — лицензии Semgrep (кандидат)
 
@@ -112,7 +112,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.24 — результат PR
 
-[CI 45442813029](https://github.com/Sashido01/TESSERA/actions/runs/45442813029) PASS: 593+38=631 тест. face 26.0.1, peewee 3.19.0, protobuf 6.33.6 — UPSTREAM_TEXT_MATCH и RECORD MATCH для всех трёх. Metadata UNKNOWN сохранена, legal compliance NOT_VERIFIED, восемь OSV IDs открыты. History Docker: 902 blobs/11 504 044 байта/425.15s/4 пакета/0 findings. v0.0.55 main CI 45442651348 и тег проверены; v0.0.56 принят в main, тег отдельно.
+[CI 45442813029](https://github.com/TalonSQU/TESSERA/actions/runs/45442813029) PASS: 593+38=631 тест. face 26.0.1, peewee 3.19.0, protobuf 6.33.6 — UPSTREAM_TEXT_MATCH и RECORD MATCH для всех трёх. Metadata UNKNOWN сохранена, legal compliance NOT_VERIFIED, восемь OSV IDs открыты. History Docker: 902 blobs/11 504 044 байта/425.15s/4 пакета/0 findings. v0.0.55 main CI 45442651348 и тег проверены; v0.0.56 принят в main, тег отдельно.
 
 ## T12.03.25 — ограниченная параллельность Gitleaks (кандидат)
 
@@ -120,7 +120,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.25 — результат PR
 
-[CI 45448926511](https://github.com/Sashido01/TESSERA/actions/runs/45448926511) PASS: 596+38=634 теста; Docker history 911 blobs / 11 754 891 bytes / 243.73s / 0 findings. Предыдущий PR 425.15s / 902 blobs, снижение elapsed 42.7%, не контролируемый benchmark. v0.0.56 main CI 45448734293 и тег подтверждены; v0.0.57 принят в main, собственная приёмка отдельно.
+[CI 45448926511](https://github.com/TalonSQU/TESSERA/actions/runs/45448926511) PASS: 596+38=634 теста; Docker history 911 blobs / 11 754 891 bytes / 243.73s / 0 findings. Предыдущий PR 425.15s / 902 blobs, снижение elapsed 42.7%, не контролируемый benchmark. v0.0.56 main CI 45448734293 и тег подтверждены; v0.0.57 принят в main, собственная приёмка отдельно.
 
 ## T12.03.26 — интегрированный Gitleaks Docker (кандидат)
 
@@ -128,7 +128,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.26 — результат PR
 
-[CI 45453412802](https://github.com/Sashido01/TESSERA/actions/runs/45453412802) PASS: 604+38=642 теста, интегрированный Gitleaks DOCKER_RESTRICTED_SNAPSHOT, clean/detection/redaction/source controls PASS, Secrets Detection и Tier 1 policy PASS. History Docker 921 blobs/12 027 318 байт/249.95s/0 findings. v0.0.57 main CI 45453163183 и тег проверены; v0.0.58 принят в main, тег отдельно.
+[CI 45453412802](https://github.com/TalonSQU/TESSERA/actions/runs/45453412802) PASS: 604+38=642 теста, интегрированный Gitleaks DOCKER_RESTRICTED_SNAPSHOT, clean/detection/redaction/source controls PASS, Secrets Detection и Tier 1 policy PASS. History Docker 921 blobs/12 027 318 байт/249.95s/0 findings. v0.0.57 main CI 45453163183 и тег проверены; v0.0.58 принят в main, тег отдельно.
 
 ## T12.03.27 — самостоятельный Bandit Docker (кандидат)
 
@@ -140,7 +140,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.27 — результат PR
 
-[CI 45460535618](https://github.com/Sashido01/TESSERA/actions/runs/45460535618) PASS: 611+38=649 тестов, Bandit Docker 92 Python files/167 advisory findings, host parity, clean/B307 nosec controls PASS; seven exact wheel. History 943 blobs/12 477 834 bytes/244.15s/0 findings. Tier 1 policy PASS. v0.0.58 main CI 45455978368 и тег подтверждены; v0.0.59 принят в main, тег отдельно.
+[CI 45460535618](https://github.com/TalonSQU/TESSERA/actions/runs/45460535618) PASS: 611+38=649 тестов, Bandit Docker 92 Python files/167 advisory findings, host parity, clean/B307 nosec controls PASS; seven exact wheel. History 943 blobs/12 477 834 bytes/244.15s/0 findings. Tier 1 policy PASS. v0.0.58 main CI 45455978368 и тег подтверждены; v0.0.59 принят в main, тег отдельно.
 
 ## T12.03.28 — интегрированный Bandit Docker (кандидат)
 
@@ -148,7 +148,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.28 — результат PR
 
-[CI 45465436002](https://github.com/Sashido01/TESSERA/actions/runs/45465436002) PASS: 617+38=655 тестов; integrated Bandit Docker clean/B307/ignored skill INI and nosec/excluded test/source controls PASS, Tier 1 policy PASS. Standalone Bandit 94 Python files/175 advisory findings (2 HIGH B324, 20 MEDIUM B108, 153 LOW), exact host parity. History Docker 947 blobs/12 654 872 bytes/197.37s/0 findings. v0.0.59 main CI 45465154352 и аннотированный тег проверены; v0.0.60 принят в main, тег отдельно.
+[CI 45465436002](https://github.com/TalonSQU/TESSERA/actions/runs/45465436002) PASS: 617+38=655 тестов; integrated Bandit Docker clean/B307/ignored skill INI and nosec/excluded test/source controls PASS, Tier 1 policy PASS. Standalone Bandit 94 Python files/175 advisory findings (2 HIGH B324, 20 MEDIUM B108, 153 LOW), exact host parity. History Docker 947 blobs/12 654 872 bytes/197.37s/0 findings. v0.0.59 main CI 45465154352 и аннотированный тег проверены; v0.0.60 принят в main, тег отдельно.
 
 ## T12.03.29 — SHA-256 конфигураций сканеров (кандидат)
 
@@ -156,7 +156,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.29 — результат PR
 
-[CI 45468107315](https://github.com/Sashido01/TESSERA/actions/runs/45468107315) PASS: 619+38=657 тестов. Bandit 94 files/173 findings, HIGH B324 2→0, MEDIUM20 LOW153, exact host parity. Live SHA256 configuration controls и Tier 1 policy PASS. History Docker 958 blobs/12 955 181 bytes/215.04s/0 findings. v0.0.60 main CI 45467866557 и аннотированный тег проверены; v0.0.61 принят в main, тег отдельно.
+[CI 45468107315](https://github.com/TalonSQU/TESSERA/actions/runs/45468107315) PASS: 619+38=657 тестов. Bandit 94 files/173 findings, HIGH B324 2→0, MEDIUM20 LOW153, exact host parity. Live SHA256 configuration controls и Tier 1 policy PASS. History Docker 958 blobs/12 955 181 bytes/215.04s/0 findings. v0.0.60 main CI 45467866557 и аннотированный тег проверены; v0.0.61 принят в main, тег отдельно.
 
 ## T12.03.30 — безопасные координаты Bandit (кандидат)
 
@@ -164,7 +164,7 @@ T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45
 
 ## T12.03.30 — результат PR
 
-[CI 45470763020](https://github.com/Sashido01/TESSERA/actions/runs/45470763020) PASS: 625+38=663 теста, 94 Python files/173 findings, все 173 primary locations, unresolved/omitted 0, exact host parity, HIGH0 MEDIUM20 LOW153. History Docker 969 blobs/13 244 932 bytes/160.31s/0 findings. v0.0.61 main CI 45470561925 и тег подтверждены; v0.0.62 принят в main, тег отдельно.
+[CI 45470763020](https://github.com/TalonSQU/TESSERA/actions/runs/45470763020) PASS: 625+38=663 теста, 94 Python files/173 findings, все 173 primary locations, unresolved/omitted 0, exact host parity, HIGH0 MEDIUM20 LOW153. History Docker 969 blobs/13 244 932 bytes/160.31s/0 findings. v0.0.61 main CI 45470561925 и тег подтверждены; v0.0.62 принят в main, тег отдельно.
 
 ## T12.03.31 — самостоятельный SkillSpector Docker (кандидат)
 
@@ -172,7 +172,7 @@ Exact 74 distribution inventory (CI 45468107315, включая bootstrap pip), 
 
 ## T12.03.31 — результат PR
 
-[CI 45475253034](https://github.com/Sashido01/TESSERA/actions/runs/45475253034) PASS: 633+38=671 тест; SkillSpector Docker 74 distributions/14109 files/2128 dirs/252237592 bytes, clean/P1, exact host parity, source/package preservation PASS. Risk22, coverage100%, seven MEDIUM, zero suppressed. Bandit 96 files/177 findings (HIGH0 MEDIUM20 LOW157), all coordinates. History 981 blobs/13566473 bytes/267.05s/0 findings. v0.0.62 main CI 45474929540 и тег проверены; v0.0.63 принят в main, тег отдельно.
+[CI 45475253034](https://github.com/TalonSQU/TESSERA/actions/runs/45475253034) PASS: 633+38=671 тест; SkillSpector Docker 74 distributions/14109 files/2128 dirs/252237592 bytes, clean/P1, exact host parity, source/package preservation PASS. Risk22, coverage100%, seven MEDIUM, zero suppressed. Bandit 96 files/177 findings (HIGH0 MEDIUM20 LOW157), all coordinates. History 981 blobs/13566473 bytes/267.05s/0 findings. v0.0.62 main CI 45474929540 и тег проверены; v0.0.63 принят в main, тег отдельно.
 
 ## T12.03.32 — интегрированный SkillSpector Docker (кандидат)
 
@@ -186,7 +186,7 @@ NVIDIA static-only exact CLI contract; только текущий skill или 
 
 ## 08.12.2026 — применимость advisory Semgrep в проверенном CI
 
-Точный main 92f8bb2412172e6f4c904259da6a34f604b36a48, [CI 48064800977](https://github.com/Sashido01/TESSERA/actions/runs/48064800977), catalog job 147471890273: DEPENDENCY_REVIEW_EXECUTION_PASS, 8 advisory ID в трёх пакетах (не 8 доказанных эксплуатируемых путей). Semgrep 1.182.0; mcp 1.29.0, opentelemetry-api 1.37.0, wcmatch 8.5.2. FULL_TIER1_EXECUTION_PASS: semgrep_isolation=DOCKER_RESTRICTED_SNAPSHOT; clean, detection, coverage, fixture_preserved PASS; raw policy FAIL всех четырёх навыков.
+Точный main 92f8bb2412172e6f4c904259da6a34f604b36a48, [CI 48064800977](https://github.com/TalonSQU/TESSERA/actions/runs/48064800977), catalog job 147471890273: DEPENDENCY_REVIEW_EXECUTION_PASS, 8 advisory ID в трёх пакетах (не 8 доказанных эксплуатируемых путей). Semgrep 1.182.0; mcp 1.29.0, opentelemetry-api 1.37.0, wcmatch 8.5.2. FULL_TIER1_EXECUTION_PASS: semgrep_isolation=DOCKER_RESTRICTED_SNAPSHOT; clean, detection, coverage, fixture_preserved PASS; raw policy FAIL всех четырёх навыков.
 
 | Advisory (GHSA) | Условие проявления | Проверенная граница и остаток |
 | --- | --- | --- |

@@ -68,7 +68,7 @@ class PilotPinsTests(unittest.TestCase):
                 text = self.read(name)
                 mapping = self.mapping(text)
                 blocks = re.findall(r"(?ms)^\x60{3}powershell\n(.*?)^\x60{3}$", text)
-                relevant = [block for block in blocks if "gh skill install Sashido01/TESSERA" in block]
+                relevant = [block for block in blocks if "gh skill install TalonSQU/TESSERA" in block]
                 self.assertEqual(len(relevant), 1)
                 cases = CASE.findall(relevant[0])
                 self.assertEqual(len(cases), len(SKILLS))
@@ -78,7 +78,7 @@ class PilotPinsTests(unittest.TestCase):
                 names = re.findall(r"'([a-z-]+)'", loop[0])
                 self.assertEqual(len(names), len(SKILLS))
                 self.assertEqual(set(names), SKILLS)
-                command = re.findall(r"gh skill install Sashido01/TESSERA skills/project-cleanup --pin ("+PIN+r")",
+                command = re.findall(r"gh skill install TalonSQU/TESSERA skills/project-cleanup --pin ("+PIN+r")",
                                      text.split("\n## ", 2)[1])
                 self.assertEqual(command, [mapping["project-cleanup"][0]])
 

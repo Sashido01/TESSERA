@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "mode": "existing-tag",
-  "version": "0.1.0",
-  "publish": true,
-  "commit": "865086dbb30154594fd32ec034624ed32d8f82af",
-  "tag_object": "cb437340e94f10eb491d218d2e83e23e3c4707c9",
-  "ci_run_id": 48171283144
-}

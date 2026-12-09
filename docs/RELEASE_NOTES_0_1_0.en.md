@@ -13,7 +13,7 @@ TESSERA brings together independent portable Agent Skills for manually supervise
 
 ## Installation
 
-Download the attested TESSERA-catalog-v0.1.0.zip specifically from [GitHub Release](https://github.com/Sashido01/TESSERA/releases/tag/v0.1.0); verify SHA-256, manifest and attestation according to [Trusted Build](TRUSTED_BUILD.en.md) and [Immutable Release](IMMUTABLE_RELEASE.en.md). Extract into a fresh empty directory; copy the whole skill folder to a supported project-local directory, explicitly invoke the skill and independently check results. Never overwrite existing skills. GitHub CLI even with --dir writes the user lockfile: dedicated test OS account/VM only. [Install](../UPDATE.en.md), [catalog](../CATALOG.json).
+Download the attested TESSERA-catalog-v0.1.0.zip specifically from [GitHub Release](https://github.com/TalonSQU/TESSERA/releases); verify SHA-256, manifest and attestation according to [Trusted Build](TRUSTED_BUILD.en.md) and [Immutable Release](IMMUTABLE_RELEASE.en.md). Extract into a fresh empty directory; copy the whole skill folder to a supported project-local directory, explicitly invoke the skill and independently check results. Never overwrite existing skills. GitHub CLI even with --dir writes the user lockfile: dedicated test OS account/VM only. [Install](../UPDATE.en.md), [catalog](../CATALOG.json).
 
 ## Evidence and limitations
 

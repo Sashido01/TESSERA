@@ -2,7 +2,7 @@
 
 [Русский — основной язык](AGENT_GATES.md) | **English — translation**
 
-TESSERA is a public library of portable Agent Skills. Canonical repository: `Sashido01/TESSERA`.
+TESSERA is a public library of portable Agent Skills. Canonical repository: `TalonSQU/TESSERA`.
 
 1. Read the README, repository rules, and existing skills before making changes. Do not confuse TESSERA with an application that consumes one of its skills.
 2. Place each skill in `skills/<name>/SKILL.md`; the frontmatter `name` must match the directory. Follow the Agent Skills specification.
@@ -37,7 +37,7 @@ TESSERA is a public library of portable Agent Skills. Canonical repository: `Sas
 
 28. T10.01: low-level InstallLocal lacks its own overwrite check; `gh skill install --from-local` invokes checkOverwrite. A target-existence check before invoking `gh` is mandatory, and tests may write only to a temporary isolated profile and destination. `--pin` and `--from-local` are mutually exclusive; never claim a local copy is tag-pinned. Remote SHA/tag installation belongs to T10.02. See [docs/GH_SKILL_INSTALL.en.md](GH_SKILL_INSTALL.en.md).
 
-29. T09.10.01: signing runs Python tests before packaging. Require `PYTHONDONTWRITEBYTECODE=1` in both signing and validate jobs; main CI must additionally build a reproducible ZIP **after** tests. Never allow `scripts/__pycache__` into signed ZIP or weaken the package allowlist. This fix is not evidence of a Sigstore signature. Actual failed run: [Actions 45347443989](https://github.com/Sashido01/TESSERA/actions/runs/45347443989); [TRUSTED_BUILD](TRUSTED_BUILD.en.md).
+29. T09.10.01: signing runs Python tests before packaging. Require `PYTHONDONTWRITEBYTECODE=1` in both signing and validate jobs; main CI must additionally build a reproducible ZIP **after** tests. Never allow `scripts/__pycache__` into signed ZIP or weaken the package allowlist. This fix is not evidence of a Sigstore signature. Actual failed run: [Actions 45347443989](https://github.com/TalonSQU/TESSERA/actions/runs/45347443989); [TRUSTED_BUILD](TRUSTED_BUILD.en.md).
 30. T09.10 COMPLETE: [live v0.0.21 acceptance](TRUSTED_BUILD.en.md) verifies one specific signed ZIP. Never inherit `SIGNED_ARTIFACT=PASS` for a new SHA or tag. Subsequent packages need separate download, SHA-256, manifest and independent Sigstore verification with a safe `gh` version. An Actions Artifact is not a GitHub Release.
 31. T10.02: use fully qualified refs/tags/vX.Y.Z and an independently verified commit SHA, not an ambiguous short ref (branches take precedence). Compare expected Git tree and installed files in a fresh temporary directory. Only a read-only CI token; do not pass it to Git or print raw CLI errors. Never use --force or --unpin in a user profile. See [docs/GH_SKILL_INSTALL.en.md](GH_SKILL_INSTALL.en.md).
 32. T10.03.01: never apply native gh skill update --unpin/--all to user profiles without checking local edits: CLI replaces directory contents. Test exact re-pin through separate staging, complete snapshots, backup and verified rollback in disposable environments. Never claim crash recovery or race protection. [GH_SKILL_INSTALL](GH_SKILL_INSTALL.en.md).

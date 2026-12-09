@@ -2,7 +2,7 @@
 
 [Русский — оригинал](README.md) | **English — translation**
 
-**Source version: [0.0.12](VERSION).** Catalog 0.1.0 boundary: manual version calculation, local tag verification and authorized owner operations; Guarded Run/Stop experimental. Use an exact verified pin; new version requires CI and annotated tag.
+**Source version: [0.0.13](VERSION).** Catalog 0.1.0 boundary: manual version calculation, local tag verification and authorized owner operations; Guarded Run/Stop experimental. Use an exact verified pin; new version requires CI and annotated tag.
 
 **Portable Agent Skill for Codex, DeepSeek Harness, Claude Code, Hermes, and other compatible agents.** It guides microversioning, human-readable commits, and mandatory verification of annotated release tags. The canonical entry point is the Russian [SKILL.md](SKILL.md); its full English reference is [SKILL.en.md](references/SKILL.en.md).
 
@@ -37,8 +37,8 @@ The installer rejects symbolic links and redirected components of the standard p
 Hermes also supports installation via the GitHub skills catalog:
 
 ```bash
-hermes skills tap add Sashido01/TESSERA
-hermes skills install Sashido01/TESSERA/skills/microversion-release
+hermes skills tap add TalonSQU/TESSERA
+hermes skills install TalonSQU/TESSERA/skills/microversion-release
 ```
 
 Project-level Hermes trust may be required. See the complete [integration guide](references/INTEGRATION.en.md) / [Russian original](references/INTEGRATION.md).

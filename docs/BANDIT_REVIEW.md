@@ -20,7 +20,7 @@ Bandit 1.9.4 уже закреплён в tools/nvidia-tier1-requirements.txt п
 
 ## Реальная приёмка
 
-[CI 45365133732](https://github.com/Sashido01/TESSERA/actions/runs/45365133732) PASS: 414+19 тестов, 60 Python-файлов, 87 замечаний (45 runtime, 42 tests; 2 medium, 85 low, 0 high); положительный и отрицательный сценарии PASS; непосредственный обзор 1,69 с.
+[CI 45365133732](https://github.com/TalonSQU/TESSERA/actions/runs/45365133732) PASS: 414+19 тестов, 60 Python-файлов, 87 замечаний (45 runtime, 42 tests; 2 medium, 85 low, 0 high); положительный и отрицательный сценарии PASS; непосредственный обзор 1,69 с.
 
 | Правило | Runtime | Tests | Критичность |
 | --- | ---: | ---: | --- |

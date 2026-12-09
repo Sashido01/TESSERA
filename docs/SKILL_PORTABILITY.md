@@ -2,7 +2,7 @@
 
 [**Русский — оригинал**](SKILL_PORTABILITY.md) | [English — перевод](SKILL_PORTABILITY.en.md)
 
-В изолированной проверке SkillSpector 2.13.6 обнаружены четыре reference_missing ([CI 45370414762](https://github.com/Sashido01/TESSERA/actions/runs/45370414762)); в документации действительно были четыре ссылки за пределы каталога навыка. NVIDIA License Compliance ранее возвращал not_detected. Это подтверждённые недостатки переносимости.
+В изолированной проверке SkillSpector 2.13.6 обнаружены четыре reference_missing ([CI 45370414762](https://github.com/TalonSQU/TESSERA/actions/runs/45370414762)); в документации действительно были четыре ссылки за пределы каталога навыка. NVIDIA License Compliance ранее возвращал not_detected. Это подтверждённые недостатки переносимости.
 
 Исправление: отдельный LICENSE.txt с точными байтами корневого MIT, license: MIT в каноническом frontmatter, автономные инструкции RU/EN, внешние ссылки на неизменяемый v0.0.30 только для дополнительного чтения. Сборщик ZIP включает отдельную лицензию. Регрессии проверяют её наличие и байты в ZIP, отказ при symlink, сохранение лицензии при реальном gh skill install --from-local, отказ при её потере и разрешимость простых относительных Markdown-ссылок только в составе пакета (не общий Markdown-парсер, не проверка доступности внешних URL или фрагментов).
 
@@ -14,4 +14,4 @@
 
 ## Предварительная реальная приёмка
 
-[CI 45373618225](https://github.com/Sashido01/TESSERA/actions/runs/45373618225): 486+19 тестов PASS. SkillSpector 2.13.6: complete, 17/17 файлов, 100%, reference_missing 4→0, риск 78→36 (HIGH→MEDIUM), HIGH 2→0, MEDIUM 10, подавлений 0, оба fixture PASS, 19,40 с. NVIDIA: лицензия allowed, качество RU 80,0 (65×0,35 + 80×0,25 + 95×0,25 + 90×0,15), Codex custom provider degraded→loads. Общий CI FAIL только на унаследованном Go-аудите; выпуск и реальная активация NOT_VERIFIED.
+[CI 45373618225](https://github.com/TalonSQU/TESSERA/actions/runs/45373618225): 486+19 тестов PASS. SkillSpector 2.13.6: complete, 17/17 файлов, 100%, reference_missing 4→0, риск 78→36 (HIGH→MEDIUM), HIGH 2→0, MEDIUM 10, подавлений 0, оба fixture PASS, 19,40 с. NVIDIA: лицензия allowed, качество RU 80,0 (65×0,35 + 80×0,25 + 95×0,25 + 90×0,15), Codex custom provider degraded→loads. Общий CI FAIL только на унаследованном Go-аудите; выпуск и реальная активация NOT_VERIFIED.

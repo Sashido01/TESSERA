@@ -8,7 +8,7 @@
 
 Запуск: `python tools/check_skillspector_review.py --repo . --cli <путь-к-skillspector>`.
 
-[CI 45370414762](https://github.com/Sashido01/TESSERA/actions/runs/45370414762) PASS: 454+19 тестов; 16/16 файлов, 100% покрытия, complete_with_caveats (4 reference_missing), риск 78/100 HIGH, код 1 (порог 50 превышен), 12 замечаний (10 MEDIUM, 2 HIGH), 0 подавлений, оба синтетических сценария PASS, 13,32 с. T12.02.02.03 COMPLETE в границах прямого статического выполнения; сами замечания и полная приёмка NVIDIA security остаются открытыми.
+[CI 45370414762](https://github.com/TalonSQU/TESSERA/actions/runs/45370414762) PASS: 454+19 тестов; 16/16 файлов, 100% покрытия, complete_with_caveats (4 reference_missing), риск 78/100 HIGH, код 1 (порог 50 превышен), 12 замечаний (10 MEDIUM, 2 HIGH), 0 подавлений, оба синтетических сценария PASS, 13,32 с. T12.02.02.03 COMPLETE в границах прямого статического выполнения; сами замечания и полная приёмка NVIDIA security остаются открытыми.
 
 
 ## Инвентарь замечаний
@@ -29,7 +29,7 @@
 
 ## 04.12.2026 — сверка G09, v0.0.116
 
-Точный commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, [main CI 47313244713](https://github.com/Sashido01/TESSERA/actions/runs/47313244713), catalog job 144973678232. SkillSpector 2.13.7, direct coverage 26/26, 35/35, 24/24, 30/30 файлов, 100%; integrated execution PASS; raw policy FAIL всех четырёх. 20 HIGH (6+1+11+2), 0 CRITICAL findings; агрегированный severity CRITICAL не равен отдельной CRITICAL находке. Ничего не подавлено. Все 20 сообщённых координат, включая повторные occurrences, сверены с точным commit.
+Точный commit `907cc16a3c5aa0943ae54a91c554431d86ebb70e`, [main CI 47313244713](https://github.com/TalonSQU/TESSERA/actions/runs/47313244713), catalog job 144973678232. SkillSpector 2.13.7, direct coverage 26/26, 35/35, 24/24, 30/30 файлов, 100%; integrated execution PASS; raw policy FAIL всех четырёх. 20 HIGH (6+1+11+2), 0 CRITICAL findings; агрегированный severity CRITICAL не равен отдельной CRITICAL находке. Ничего не подавлено. Все 20 сообщённых координат, включая повторные occurrences, сверены с точным commit.
 
 | Навык / правило | Координаты (число) | Оценка конкретного совпадения |
 | --- | --- | --- |
@@ -52,8 +52,8 @@
 
 ## Исправление контракта отчёта — кандидат 0.0.119
 
-В [CI 47625445506](https://github.com/Sashido01/TESSERA/actions/runs/47625445506) для v0.0.118 обе YR4 остались UNRESOLVED; 20 HIGH, 0 CRITICAL, raw policy FAIL всех четырёх навыков. Причина ошибки идентификации: закреплённый [static_runner.py](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/analyzers/static_runner.py) переносит `AnalyzerFinding.message` в `Finding.pattern`, а `explanation` заполняет отдельно общим описанием rule ID. `Finding.to_dict` сохраняет оба поля. Сверяем только точный публичный pattern, без fallback на explanation, без вывода сырого текста. Добавлена проверка контракта на синтетическом отрицательном fixture реальным сканером, не загружаемым в агент. Никаких изменений правил, scores или suppression. CI и фактическая идентификация двух исходных совпадений ожидаются; G09 PARTIAL.
+В [CI 47625445506](https://github.com/TalonSQU/TESSERA/actions/runs/47625445506) для v0.0.118 обе YR4 остались UNRESOLVED; 20 HIGH, 0 CRITICAL, raw policy FAIL всех четырёх навыков. Причина ошибки идентификации: закреплённый [static_runner.py](https://github.com/NVIDIA/SkillSpector/blob/v2.13.7/src/skillspector/nodes/analyzers/static_runner.py) переносит `AnalyzerFinding.message` в `Finding.pattern`, а `explanation` заполняет отдельно общим описанием rule ID. `Finding.to_dict` сохраняет оба поля. Сверяем только точный публичный pattern, без fallback на explanation, без вывода сырого текста. Добавлена проверка контракта на синтетическом отрицательном fixture реальным сканером, не загружаемым в агент. Никаких изменений правил, scores или suppression. CI и фактическая идентификация двух исходных совпадений ожидаются; G09 PARTIAL.
 
 ## Подтверждение идентификации YR4
 
-[PR CI 47772235134](https://github.com/Sashido01/TESSERA/actions/runs/47772235134), catalog job 146471159995, head 73c5e177a35a9a49479941b047291c4d154c1399: штатный scanner определил обе YR4 как agent_skill_prompt_injection_hidden_instructions. Содержательная сверка неизменённых строк 57 INTEGRATION.en.md и 34/218 completion_gate.py: отрицательный запрет обхода политики, а не указание обхода; контекстное совпадение имени fullmatch. 20 HIGH = 3 AR3 + 6 E2 + 9 PE3 + 2 YR4; 0 CRITICAL, raw policy FAIL всех четырёх, без подавлений. Все 20 идентифицированы и разобраны по месту; не считать это доказательством безопасности исполнения. Main v0.0.119 CI 47774351233 6/6 PASS; тег d0f49ae851f32032678e8056d7dfcd0e52901429 → c8208418656a6ecb9c116568d6808107bbb7009d. G09 остаётся PARTIAL: advisory/TOCTOU/ресурсы и клиентский контекст.
+[PR CI 47772235134](https://github.com/TalonSQU/TESSERA/actions/runs/47772235134), catalog job 146471159995, head 73c5e177a35a9a49479941b047291c4d154c1399: штатный scanner определил обе YR4 как agent_skill_prompt_injection_hidden_instructions. Содержательная сверка неизменённых строк 57 INTEGRATION.en.md и 34/218 completion_gate.py: отрицательный запрет обхода политики, а не указание обхода; контекстное совпадение имени fullmatch. 20 HIGH = 3 AR3 + 6 E2 + 9 PE3 + 2 YR4; 0 CRITICAL, raw policy FAIL всех четырёх, без подавлений. Все 20 идентифицированы и разобраны по месту; не считать это доказательством безопасности исполнения. Main v0.0.119 CI 47774351233 6/6 PASS; тег d0f49ae851f32032678e8056d7dfcd0e52901429 → c8208418656a6ecb9c116568d6808107bbb7009d. G09 остаётся PARTIAL: advisory/TOCTOU/ресурсы и клиентский контекст.

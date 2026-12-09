@@ -2,7 +2,7 @@
 
 [**Русский — оригинал**](README.md) | [English — перевод](README.en.md)
 
-**Версия исходников: [0.0.12](VERSION).** Граница каталога 0.1.0: ручной расчёт версии, проверка локального тега и согласованные операции владельца; Guarded Run/Stop экспериментальны. Использовать точный проверенный pin; новая версия требует CI и аннотированного тега.
+**Версия исходников: [0.0.13](VERSION).** Граница каталога 0.1.0: ручной расчёт версии, проверка локального тега и согласованные операции владельца; Guarded Run/Stop экспериментальны. Использовать точный проверенный pin; новая версия требует CI и аннотированного тега.
 
 **Переносимый Agent Skill для Codex, DeepSeek Harness, Claude Code, Hermes и других совместимых агентов.** Помогает вести микроверсии, оформлять коммиты и подтверждать обязательные аннотированные теги релизов. TESSERA хранит [русский SKILL.md](SKILL.md) как единственную точку входа, английская версия доступна для чтения: [SKILL.en.md](references/SKILL.en.md).
 
@@ -37,8 +37,8 @@ python skills/microversion-release/scripts/install.py --platform codex --project
 Для Hermes есть также штатный путь установки через собственный каталог на GitHub:
 
 ```bash
-hermes skills tap add Sashido01/TESSERA
-hermes skills install Sashido01/TESSERA/skills/microversion-release
+hermes skills tap add TalonSQU/TESSERA
+hermes skills install TalonSQU/TESSERA/skills/microversion-release
 ```
 
 Необходимость `hermes skills trust` зависит от выбранного проектного пути. **Полная инструкция для всех платформ:** [INTEGRATION.md](references/INTEGRATION.md) / [English](references/INTEGRATION.en.md).

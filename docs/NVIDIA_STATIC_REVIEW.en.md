@@ -16,7 +16,7 @@ Actual harness-check uses vendor static profiles and **does not launch any clien
 
 NVIDIA_TIER1_STATIC_REVIEW_EXECUTION_PASS proves completion of selected checks, not absence of findings. First live CI confirmed. All inputs are disposable, HOME isolated and API keys not passed. Monotonic elapsed review time is not actual billing. T12.02.02: isolate and assess external SkillSpector/Gitleaks scanners, Bandit/code-integrity, dependencies and CVEs. Full Tier 1 remains NOT_VERIFIED; T12 PARTIAL.
 
-**Live acceptance:** [CI 45360122208](https://github.com/Sashido01/TESSERA/actions/runs/45360122208) SUCCESS; NVIDIA_TIER1_STATIC_REVIEW_EXECUTION_PASS. 403 catalog + 19 skill tests passed. 5.70 s is measured elapsed review time in the first run, excluding dependency installation and the rest of CI; actual billing was not measured. T12.02.01 COMPLETE within local assessment; T12.02 remains PARTIAL.
+**Live acceptance:** [CI 45360122208](https://github.com/TalonSQU/TESSERA/actions/runs/45360122208) SUCCESS; NVIDIA_TIER1_STATIC_REVIEW_EXECUTION_PASS. 403 catalog + 19 skill tests passed. 5.70 s is measured elapsed review time in the first run, excluding dependency installation and the rest of CI; actual billing was not measured. T12.02.01 COMPLETE within local assessment; T12.02 remains PARTIAL.
 
 ### Microversion Release results
 

@@ -12,7 +12,7 @@
 
 [Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/ARCHITECTURE.en.md) · [Support boundaries](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/RELEASE_0_1_0.en.md) · [Security](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/SECURITY.en.md)
 
-**0.1.0 — first product release.** Source version: [VERSION](VERSION). [GitHub Release and attested ZIP](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.0) — publication is confirmed only by a verified immutable Release and matching artifact. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.0 — first product candidate with an annotated tag.** Source version: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — 0.1.0 publication remains unverified; a verified immutable Release and matching attested ZIP are required. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Skill catalog
 
@@ -23,7 +23,7 @@
 | [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.6 — verified pin; advisory planning and Git workflow |
 | [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.5 — verified pin; read-only inventory and REVIEW plan |
 
-The table records verified independent pins from v0.0.133; the same trees are included in 0.1.0. [Exact pins and SHAs](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md).
+The table records verified independent pins from v0.0.133; the same trees are included in 0.1.0. The current 0.1.1 source catalog contains Microversion Release 0.0.13 and Project Audit 0.0.9 candidates with updated addresses; do not treat new pins as published before CI and annotated tags are verified. [Exact pins and SHAs](https://github.com/TalonSQU/TESSERA/blob/v0.1.0/docs/AGENT_PILOT.en.md).
 
 ## 02 / Quick start
 

@@ -12,13 +12,13 @@ TESSERA — публичный каталог Agent Skills, **не исполн�
 
 ## Реальный инцидент T09.10 и исправление
 
-24.11.2026 пользователь запустил `build-attested-catalog.yml` на подтверждённом аннотированном теге `v0.0.19`. [GitHub Actions run #45347443989](https://github.com/Sashido01/TESSERA/actions/runs/45347443989) завершился `completed/failure`. Подтверждены правильный commit, аннотированный тег и 333+19 успешных тестов, но следующий этап упаковки вернул `BLOCKED: PACKAGE_RUNTIME_FILE_INVALID`. Подписание и выгрузка были пропущены; количество Actions Artifacts — 0.
+24.11.2026 пользователь запустил `build-attested-catalog.yml` на подтверждённом аннотированном теге `v0.0.19`. [GitHub Actions run #45347443989](https://github.com/TalonSQU/TESSERA/actions/runs/45347443989) завершился `completed/failure`. Подтверждены правильный commit, аннотированный тег и 333+19 успешных тестов, но следующий этап упаковки вернул `BLOCKED: PACKAGE_RUNTIME_FILE_INVALID`. Подписание и выгрузка были пропущены; количество Actions Artifacts — 0.
 
 **Причина:** скрипты `skills/microversion-release/tests/` импортируют модули `skills/microversion-release/scripts/*.py`; стандартный Python пишет `scripts/__pycache__/*.pyc`. `tools/build_catalog_package.py` правильно блокирует любой не-`.py` файл или каталог в `scripts/`. PR CI раньше собирал ZIP **до тестов**, поэтому не воспроизводил проблему signing workflow, где ZIP собирается **после тестов**.
 
 **Исправление:** подписывающий job и validate job получили `PYTHONDONTWRITEBYTECODE: '1'`. В validate CI после тестов добавлена повторная воспроизводимая сборка каталога `dist/post-tests`. Проверки гарантируют наличие этих мер, а отдельный отрицательный тест подтверждает, что `__pycache__` всё ещё отклоняется. Разрешения OIDC, закреплённые SHA, ancestry, требования к тегу и неизменяемость каталога не ослаблены.
 
-**T09.10 — COMPLETE (24.11.2026):** на аннотированном теге `v0.0.21`, commit `0c83ae9ef119a0cfc9d07c83dbae91e5d026e407`, [signing run 45348928593](https://github.com/Sashido01/TESSERA/actions/runs/45348928593) завершился SUCCESS. [Attestation 71489191](https://github.com/Sashido01/TESSERA/attestations/71489191), [Actions Artifact 14898798605](https://github.com/Sashido01/TESSERA/actions/runs/45348928593/artifacts/14898798605). Независимое скачивание: ZIP 105849 байт, SHA-256 `55db489f0219739e9296fc941fa51fa58d23c3277878fe5e3a352642947eeb73`, 17 файлов манифеста проверены. Владелец на Windows независимо подтвердил этот SHA-256 и `gh attestation verify` официальным `gh 2.105.0`: `Verification succeeded!`, одна аттестация соответствует SLSA v1, точному репозиторию, commit, тегу, signer workflow, OIDC issuer и GitHub-hosted runner. Подтверждение владельца основано на предоставленном выводе CLI; ZIP и хеш отдельно проверены. `SIGNED_ARTIFACT=PASS` **только для этого файла версии 0.0.21**. [Issue #11](https://github.com/Sashido01/TESSERA/issues/11) имеет подтверждённые критерии приёмки. GitHub Release не создавался; интеграция Actions Artifacts в Release Core, проверки приложений и конкурентные релизы остаются незавершёнными.
+**T09.10 — COMPLETE (24.11.2026):** на аннотированном теге `v0.0.21`, commit `0c83ae9ef119a0cfc9d07c83dbae91e5d026e407`, [signing run 45348928593](https://github.com/TalonSQU/TESSERA/actions/runs/45348928593) завершился SUCCESS. [Attestation 71489191](https://github.com/TalonSQU/TESSERA/attestations/71489191), [Actions Artifact 14898798605](https://github.com/TalonSQU/TESSERA/actions/runs/45348928593/artifacts/14898798605). Независимое скачивание: ZIP 105849 байт, SHA-256 `55db489f0219739e9296fc941fa51fa58d23c3277878fe5e3a352642947eeb73`, 17 файлов манифеста проверены. Владелец на Windows независимо подтвердил этот SHA-256 и `gh attestation verify` официальным `gh 2.105.0`: `Verification succeeded!`, одна аттестация соответствует SLSA v1, точному репозиторию, commit, тегу, signer workflow, OIDC issuer и GitHub-hosted runner. Подтверждение владельца основано на предоставленном выводе CLI; ZIP и хеш отдельно проверены. `SIGNED_ARTIFACT=PASS` **только для этого файла версии 0.0.21**. [Issue #11](https://github.com/TalonSQU/TESSERA/issues/11) имеет подтверждённые критерии приёмки. GitHub Release не создавался; интеграция Actions Artifacts в Release Core, проверки приложений и конкурентные релизы остаются незавершёнными.
 
 ## Два отдельных этапа
 
@@ -43,28 +43,28 @@ TESSERA — публичный каталог Agent Skills, **не исполн�
 
 ## Команды
 
-После полного завершения `main` CI и проверки тега:
+После полного завершения `main` CI и проверки тега, содержащего исправленное условие владельца. Исторические аттестации сохраняют исходную идентичность подписанта; проверять по фактическому историческому workflow, а не предполагать новое имя подписанта. Не перемещать тег для исправления workflow.
 
 ```bash
 # Сборка локально для проверки (не подписывает и не публикует).
 python tools/build_catalog_package.py --repo . --output-dir dist --check-reproducible
 
 # Запуск реального signing workflow по подтверждённому тегу.
-gh workflow run build-attested-catalog.yml --ref v0.0.14 -R Sashido01/TESSERA
+gh workflow run build-attested-catalog.yml --ref vX.Y.Z -R TalonSQU/TESSERA
 
 # После появления завершённого run: получить пакет из GitHub Actions Artifacts.
-gh run download <build-run-id> -R Sashido01/TESSERA -n tessera-catalog-v0.0.14
+gh run download <build-run-id> -R TalonSQU/TESSERA -n tessera-catalog-vX.Y.Z
 
 # Независимо проверить подписанное происхождение извлечённого ZIP.
-gh attestation verify TESSERA-catalog-v0.0.14.zip \
-  --repo Sashido01/TESSERA \
-  --source-ref refs/tags/v0.0.14 \
+gh attestation verify TESSERA-catalog-vX.Y.Z.zip \
+  --repo TalonSQU/TESSERA \
+  --source-ref refs/tags/vX.Y.Z \
   --source-digest <full-release-commit-sha> \
-  --signer-workflow Sashido01/TESSERA/.github/workflows/build-attested-catalog.yml \
+  --signer-workflow TalonSQU/TESSERA/.github/workflows/build-attested-catalog.yml \
   --deny-self-hosted-runners
 ```
 
-Команды с `v0.0.14` являются инструкцией для этой версии **после выпуска тега**, а не утверждением о фактически выполненном workflow. Не запускай signing по ветке или чужому тегу. Перед проверкой подставь действительные ID запуска и SHA. Для следующей версии обнови номер.
+Команды с `vX.Y.Z` являются инструкцией для этой версии **после выпуска тега**, а не утверждением о фактически выполненном workflow. Не запускай signing по ветке или чужому тегу. Перед проверкой подставь действительные ID запуска и SHA. Для следующей версии обнови номер.
 
 ## Важные различия
 

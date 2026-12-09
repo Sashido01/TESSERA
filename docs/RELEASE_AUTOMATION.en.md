@@ -2,11 +2,11 @@
 
 [Русский — оригинал](RELEASE_AUTOMATION.md) | **English — translation**
 
-Issue #146, infrastructure version 0.1.1. [Unified standard](RELEASE_AUTOMATION_STANDARD.en.md). Status: candidate, actual publication NOT_VERIFIED. v0.1.0 remains at 865086dbb30154594fd32ec034624ed32d8f82af; exact main CI 48171283144 SUCCESS. Initial intent targets that accepted release, not 0.1.1. Never move existing tags.
+Issue #146, version 0.1.1 — infrastructure and owner-name migration. [Unified standard](RELEASE_AUTOMATION_STANDARD.en.md). Status: candidate, actual publication NOT_VERIFIED. v0.1.0 remains at 865086dbb30154594fd32ec034624ed32d8f82af; exact main CI 48171283144 SUCCESS. The initial intent targeted that release, not 0.1.1. After the owner rename it was temporarily removed from the PR: the immutable v0.1.0 contains the former owner guard, so a new attestation cannot be guaranteed. Publication recovery requires a separate explicit decision and verified provenance; never move existing tags.
 
 ## Operation
 
-Change [.github/release-intent.json](../.github/release-intent.json) only in an explicit release PR. Schema 1: mode existing-tag, version, publish=true, commit, tag_object, ci_run_id. For a new release alongside sources, mode current, version, publish=true and schema_version=1 are allowed; SHA and CI resolve after main acceptance, exact tag required. No extra fields. Do not change intent for ordinary microversions.
+Change `.github/release-intent.json` only in an explicit release PR. Schema 1: mode existing-tag, version, publish=true, commit, tag_object, ci_run_id. For a new release alongside sources, mode current, version, publish=true and schema_version=1 are allowed; SHA and CI resolve after main acceptance, exact tag required. No extra fields. Do not change intent for ordinary microversions.
 
 [Workflow](../.github/workflows/release-automation.yml) triggers only on main push changing intent. Gate waits for successful exact controller CI and verifies target; sign receives separate actions:write, finds/dispatches exact tag signer and never signs main. Publish uses separate contents:write token, compares signed ZIP to independent Git archive rebuild without executing target code, checks manifest and provenance, RU/EN notes, SHA-256, draft and final immutable publication. CLI SHA-256 pinned. Existing immutable Release is verified only; existing draft or ambiguous signing run is BLOCKED. Retry only the specific failure after checking actual state; never force or clobber.
 

@@ -14,7 +14,7 @@ The official [Tier 1 reference](https://docs.nvidia.com/skills/skillevaluator/ti
 
 **Initial policy is advisory:** a valid report with a quality/schema FAIL does not make the skill PASS. CI blocks missing execution, incomplete/inconsistent reports or a missed negative test. Findings require review rather than automatic suppression. Evaluate English-language quality heuristics separately against the Russian original.
 
-**T12.01 result (24 November 2026): selected checks PASS.** [CI 45358283596](https://github.com/Sashido01/TESSERA/actions/runs/45358283596) confirmed `NVIDIA_TIER1_FOCUSED_EXECUTION_PASS`: official wheel and 19 dependencies installed with hashes, pip check PASS, schema PASSED, quality PASSED, score 75.0/100 at threshold 70, 18 findings (7 medium, 11 low), negative fixture PASS, LLM DISABLED. 393 catalog tests and 19 skill tests PASS. First CI 45358033088 failed because the expected validator display name differed from its actual machine identifier `QUALITY`; corrected and verified in the second run. Findings were not suppressed. Full security and language-specific false positives remain unassessed. T12.01 COMPLETE within schema/quality scope. Overall T12 PARTIAL: security, PII, license, code-integrity, unicode, lint, dependency and harness-check are untested; full Tier 1, client-agent compatibility, false positives, complete cost and dependency license audit remain NOT_VERIFIED. No paid AI APIs. CI resource costs are not necessarily zero.
+**T12.01 result (24 November 2026): selected checks PASS.** [CI 45358283596](https://github.com/TalonSQU/TESSERA/actions/runs/45358283596) confirmed `NVIDIA_TIER1_FOCUSED_EXECUTION_PASS`: official wheel and 19 dependencies installed with hashes, pip check PASS, schema PASSED, quality PASSED, score 75.0/100 at threshold 70, 18 findings (7 medium, 11 low), negative fixture PASS, LLM DISABLED. 393 catalog tests and 19 skill tests PASS. First CI 45358033088 failed because the expected validator display name differed from its actual machine identifier `QUALITY`; corrected and verified in the second run. Findings were not suppressed. Full security and language-specific false positives remain unassessed. T12.01 COMPLETE within schema/quality scope. Overall T12 PARTIAL: security, PII, license, code-integrity, unicode, lint, dependency and harness-check are untested; full Tier 1, client-agent compatibility, false positives, complete cost and dependency license audit remain NOT_VERIFIED. No paid AI APIs. CI resource costs are not necessarily zero.
 
 Next isolated stage: [T12.02.01 — static checks and profiles](NVIDIA_STATIC_REVIEW.en.md).
 
@@ -24,7 +24,7 @@ Explicit 11 check groups and 13 validator rows including dependency. Pinned Skil
 
 ## T12.03.13 — PR result
 
-[CI 45403712350](https://github.com/Sashido01/TESSERA/actions/runs/45403712350) PASS: 543+29 tests, 13 rows, execution PASS, policy FAIL (Security Scan 1 HIGH, 19 MEDIUM), the other 12 PASSED; SkillSpector 53/100, 0 suppressions. Semgrep NOT_RUN, certification NOT_VERIFIED. Merged into main; main and tag acceptance separate.
+[CI 45403712350](https://github.com/TalonSQU/TESSERA/actions/runs/45403712350) PASS: 543+29 tests, 13 rows, execution PASS, policy FAIL (Security Scan 1 HIGH, 19 MEDIUM), the other 12 PASSED; SkillSpector 53/100, 0 suppressions. Semgrep NOT_RUN, certification NOT_VERIFIED. Merged into main; main and tag acceptance separate.
 
 ## T12.03.14 — live Gitleaks adapter control (candidate)
 
@@ -32,7 +32,7 @@ The real pinned binary is invoked through the same private shim with the exact u
 
 ## T12.03.14 — PR result
 
-[CI 45405865725](https://github.com/Sashido01/TESSERA/actions/runs/45405865725) PASS: 548+29=577 tests; real shim clean/detection/stdout-stderr redaction/fixture entries PASS. Overall policy FAIL, 1 HIGH and 19 MEDIUM in Security Scan; Semgrep NOT_RUN. v0.0.45 main CI 45405654421 and annotated tag verified; v0.0.46 merged into main, its own acceptance separate.
+[CI 45405865725](https://github.com/TalonSQU/TESSERA/actions/runs/45405865725) PASS: 548+29=577 tests; real shim clean/detection/stdout-stderr redaction/fixture entries PASS. Overall policy FAIL, 1 HIGH and 19 MEDIUM in Security Scan; Semgrep NOT_RUN. v0.0.45 main CI 45405654421 and annotated tag verified; v0.0.46 merged into main, its own acceptance separate.
 
 ## T12.03.15 — aggregate HIGH finding attribution (candidate)
 
@@ -40,7 +40,7 @@ The real pinned binary is invoked through the same private shim with the exact u
 
 ## T12.03.15 — PR result
 
-[CI 45418208676](https://github.com/Sashido01/TESSERA/actions/runs/45418208676) PASS: 551+29 tests, aggregate_risk_gate=1, other_high=0, MEDIUM=19, policy FAIL. v0.0.46 main CI 45417975016 and annotated tag verified; v0.0.47 merged into main, its acceptance separate.
+[CI 45418208676](https://github.com/TalonSQU/TESSERA/actions/runs/45418208676) PASS: 551+29 tests, aggregate_risk_gate=1, other_high=0, MEDIUM=19, policy FAIL. v0.0.46 main CI 45417975016 and annotated tag verified; v0.0.47 merged into main, its acceptance separate.
 
 ## T12.03.16 — Semgrep in Tier 1 (candidate)
 
@@ -48,7 +48,7 @@ Use NVIDIA upstream lock 5625c2534bf266f810aea489ffbe69da0bb2645e, blob 11859086
 
 ## T12.03.16 — PR result
 
-[CI 45419767513](https://github.com/Sashido01/TESSERA/actions/runs/45419767513) PASS: 556+29=585 tests, Semgrep 1.182.0 EXECUTED, clean/detection/coverage/fixture PASS, Code Risk Analysis PASSED. 67 Python distributions, OSV 8 IDs in 3 packages (mcp 1.29.0:5, opentelemetry-api 1.37.0:2, wcmatch 8.5.2:1), 3 UNKNOWN license metadata, native binaries NOT_SCANNED. Separate open risks; policy FAIL 19 MEDIUM + aggregate HIGH unchanged. v0.0.47 main CI and annotated tag verified; v0.0.48 merged into main, its acceptance separate.
+[CI 45419767513](https://github.com/TalonSQU/TESSERA/actions/runs/45419767513) PASS: 556+29=585 tests, Semgrep 1.182.0 EXECUTED, clean/detection/coverage/fixture PASS, Code Risk Analysis PASSED. 67 Python distributions, OSV 8 IDs in 3 packages (mcp 1.29.0:5, opentelemetry-api 1.37.0:2, wcmatch 8.5.2:1), 3 UNKNOWN license metadata, native binaries NOT_SCANNED. Separate open risks; policy FAIL 19 MEDIUM + aggregate HIGH unchanged. v0.0.47 main CI and annotated tag verified; v0.0.48 merged into main, its acceptance separate.
 
 ## T12.03.17 — skill Git helper hardening (candidate)
 
@@ -56,7 +56,7 @@ Based on the 19 MEDIUM review (PR 48, comment 7135272307): production AST4 corre
 
 ## T12.03.17 — PR result
 
-[CI 45421559705](https://github.com/Sashido01/TESSERA/actions/runs/45421559705) PASS: 556+35=591 tests, all six new regressions. SkillSpector 53/100, 19 MEDIUM, 0 suppressions, coverage 100% of inspected files, Code Risk Analysis PASSED; policy FAIL unchanged. v0.0.48 main CI 45421312225 and annotated tag verified; v0.0.49 merged into main, its acceptance separate.
+[CI 45421559705](https://github.com/TalonSQU/TESSERA/actions/runs/45421559705) PASS: 556+35=591 tests, all six new regressions. SkillSpector 53/100, 19 MEDIUM, 0 suppressions, coverage 100% of inspected files, Code Risk Analysis PASSED; policy FAIL unchanged. v0.0.48 main CI 45421312225 and annotated tag verified; v0.0.49 merged into main, its acceptance separate.
 
 ## T12.03.18 — static test imports (candidate)
 
@@ -64,7 +64,7 @@ Three test modules replace fixed-file importlib loading with ordinary imports fr
 
 ## T12.03.18 — PR result
 
-[CI 45423325658](https://github.com/Sashido01/TESSERA/actions/runs/45423325658) PASS: 556+38=594 tests, AST3 6→0, SkillSpector 53→36/100, MEDIUM 19→13, aggregate HIGH 1→0, 0 suppressions, coverage 100% of inspected files. Integrated static policy PASS, not security certification. v0.0.49 main CI 45423143946 and annotated tag verified; v0.0.50 merged into main, its acceptance separate.
+[CI 45423325658](https://github.com/TalonSQU/TESSERA/actions/runs/45423325658) PASS: 556+38=594 tests, AST3 6→0, SkillSpector 53→36/100, MEDIUM 19→13, aggregate HIGH 1→0, 0 suppressions, coverage 100% of inspected files. Integrated static policy PASS, not security certification. v0.0.49 main CI 45423143946 and annotated tag verified; v0.0.50 merged into main, its acceptance separate.
 
 ## T12.03.19 — Russian terminology clarity (candidate)
 
@@ -72,7 +72,7 @@ Three test modules replace fixed-file importlib loading with ordinary imports fr
 
 ## T12.03.19 — PR result
 
-[CI 45425640926](https://github.com/Sashido01/TESSERA/actions/runs/45425640926) PASS, 556+38=594 tests, AE4 6→0, MEDIUM 13→7 (AST4 6, LP3 1), SkillSpector 36→22/100, 0 suppressions, integrated policy PASS. v0.0.50 main CI 45425408841 and annotated tag verified; v0.0.51 merged into main, its acceptance separate.
+[CI 45425640926](https://github.com/TalonSQU/TESSERA/actions/runs/45425640926) PASS, 556+38=594 tests, AE4 6→0, MEDIUM 13→7 (AST4 6, LP3 1), SkillSpector 36→22/100, 0 suppressions, integrated policy PASS. v0.0.50 main CI 45425408841 and annotated tag verified; v0.0.51 merged into main, its acceptance separate.
 
 ## T12.03.20 — Linux namespace preflight (candidate)
 
@@ -84,11 +84,11 @@ Second PR CI 45427736161: 562+38=600 tests PASS, NAMESPACE_UNSHARE_PERMISSION_DE
 
 ## T12.03.21 — containerized Gitleaks (candidate)
 
-T12.03.20: [CI 45428224320](https://github.com/Sashido01/TESSERA/actions/runs/45428224320) PASS, 566+38=604 tests, Docker synthetic preflight PASS. v0.0.52 merged into main, tag separate. New mandatory control compares host and container for tracked UTF-8 stdin scope: identical snapshot fingerprint, TSG1 digest, exact file/byte counts, findings by rule, clean/negative/redaction controls. One nonroot container with pinned image and SHA256 binary, minimal helper modules and binary in separate read-only bind, no repo/.git/socket mounts, network disabled, 2 CPU/512 MiB/64 PID, log-driver none, 300s timeout and rm --force. Nine offline regressions; actual new code and Docker workload require CI. Host scan retained, history/path checks not isolated, image not certified, retained report limit not hard disk quota, cleanup timeout/daemon failures unproven. T12 PARTIAL.
+T12.03.20: [CI 45428224320](https://github.com/TalonSQU/TESSERA/actions/runs/45428224320) PASS, 566+38=604 tests, Docker synthetic preflight PASS. v0.0.52 merged into main, tag separate. New mandatory control compares host and container for tracked UTF-8 stdin scope: identical snapshot fingerprint, TSG1 digest, exact file/byte counts, findings by rule, clean/negative/redaction controls. One nonroot container with pinned image and SHA256 binary, minimal helper modules and binary in separate read-only bind, no repo/.git/socket mounts, network disabled, 2 CPU/512 MiB/64 PID, log-driver none, 300s timeout and rm --force. Nine offline regressions; actual new code and Docker workload require CI. Host scan retained, history/path checks not isolated, image not certified, retained report limit not hard disk quota, cleanup timeout/daemon failures unproven. T12 PARTIAL.
 
 ## T12.03.21 — PR result
 
-[CI 45432568241](https://github.com/Sashido01/TESSERA/actions/runs/45432568241) PASS: 575+38=613 tests; Docker Gitleaks 177 files, 1,404,601 bytes, 0 findings, host parity/frame digest/redaction/source preservation PASS. Host history: 864 blobs, 10,663,788 bytes, 0 findings. Integrated Tier 1 policy PASS; v0.0.52 main CI 45432307038 and annotated tag verified. v0.0.53 merged into main, its acceptance separate.
+[CI 45432568241](https://github.com/TalonSQU/TESSERA/actions/runs/45432568241) PASS: 575+38=613 tests; Docker Gitleaks 177 files, 1,404,601 bytes, 0 findings, host parity/frame digest/redaction/source preservation PASS. Host history: 864 blobs, 10,663,788 bytes, 0 findings. Integrated Tier 1 policy PASS; v0.0.52 main CI 45432307038 and annotated tag verified. v0.0.53 merged into main, its acceptance separate.
 
 ## T12.03.22 — containerized history scanning (candidate)
 
@@ -96,7 +96,7 @@ Reusable Gitleaks transport, separate required reachable UTF-8 blob check: host 
 
 ## T12.03.22 — PR result
 
-[CI 45434506035](https://github.com/Sashido01/TESSERA/actions/runs/45434506035) PASS: 582+38=620 tests; Docker history 878 blobs, 10,952,864 bytes, 4 batches, 316.56s, 0 findings; identity, digest, host parity, previous-content PASS. CI 795s against 1200s limit. v0.0.53 main CI and tag verified; v0.0.54 merged into main, tag separate.
+[CI 45434506035](https://github.com/TalonSQU/TESSERA/actions/runs/45434506035) PASS: 582+38=620 tests; Docker history 878 blobs, 10,952,864 bytes, 4 batches, 316.56s, 0 findings; identity, digest, host parity, previous-content PASS. CI 795s against 1200s limit. v0.0.53 main CI and tag verified; v0.0.54 merged into main, tag separate.
 
 ## T12.03.23 — containerized path check (candidate)
 
@@ -104,7 +104,7 @@ Separate TSP1 transport mode: 10 fixed categories (2 scopes x 5 existing rules),
 
 ## T12.03.23 — PR result
 
-[CI 45439256012](https://github.com/Sashido01/TESSERA/actions/runs/45439256012) PASS: 591+38=629 tests, Docker current 181 files/1,437,066 bytes, history 893 blobs/11,251,084 bytes/416.82s, path 4 current+37 history targets/5 fixtures/21.52s; zero findings in all scopes, host parity PASS, Tier 1 policy PASS. v0.0.54 main CI and tag verified; v0.0.55 merged into main, its acceptance separate. History runtime increase from 316.56 to 416.82s requires measurement and CI optimization without reducing coverage.
+[CI 45439256012](https://github.com/TalonSQU/TESSERA/actions/runs/45439256012) PASS: 591+38=629 tests, Docker current 181 files/1,437,066 bytes, history 893 blobs/11,251,084 bytes/416.82s, path 4 current+37 history targets/5 fixtures/21.52s; zero findings in all scopes, host parity PASS, Tier 1 policy PASS. v0.0.54 main CI and tag verified; v0.0.55 merged into main, its acceptance separate. History runtime increase from 316.56 to 416.82s requires measurement and CI optimization without reducing coverage.
 
 ## T12.03.24 — Semgrep licenses (candidate)
 
@@ -112,7 +112,7 @@ Three exact upstream LICENSE texts fully read; Git blob SHA-1 recalculated and m
 
 ## T12.03.24 — PR result
 
-[CI 45442813029](https://github.com/Sashido01/TESSERA/actions/runs/45442813029) PASS: 593+38=631 tests. face 26.0.1, peewee 3.19.0, protobuf 6.33.6 — UPSTREAM_TEXT_MATCH and RECORD MATCH for all three. UNKNOWN metadata retained, legal compliance NOT_VERIFIED, eight OSV IDs open. History Docker: 902 blobs/11,504,044 bytes/425.15s/4 batches/0 findings. v0.0.55 main CI 45442651348 and tag verified; v0.0.56 merged into main, tag separate.
+[CI 45442813029](https://github.com/TalonSQU/TESSERA/actions/runs/45442813029) PASS: 593+38=631 tests. face 26.0.1, peewee 3.19.0, protobuf 6.33.6 — UPSTREAM_TEXT_MATCH and RECORD MATCH for all three. UNKNOWN metadata retained, legal compliance NOT_VERIFIED, eight OSV IDs open. History Docker: 902 blobs/11,504,044 bytes/425.15s/4 batches/0 findings. v0.0.55 main CI 45442651348 and tag verified; v0.0.56 merged into main, tag separate.
 
 ## T12.03.25 — bounded Gitleaks concurrency (candidate)
 
@@ -120,7 +120,7 @@ TSG1 worker uses two concurrent stdin processes, GOMAXPROCS=1 per process, windo
 
 ## T12.03.25 — PR result
 
-[CI 45448926511](https://github.com/Sashido01/TESSERA/actions/runs/45448926511) PASS: 596+38=634 tests; Docker history 911 blobs / 11,754,891 bytes / 243.73s / 0 findings. Previous PR 425.15s / 902 blobs, observed elapsed reduction 42.7%, not controlled benchmark. v0.0.56 main CI 45448734293 and tag verified; v0.0.57 merged into main, own acceptance separate.
+[CI 45448926511](https://github.com/TalonSQU/TESSERA/actions/runs/45448926511) PASS: 596+38=634 tests; Docker history 911 blobs / 11,754,891 bytes / 243.73s / 0 findings. Previous PR 425.15s / 902 blobs, observed elapsed reduction 42.7%, not controlled benchmark. v0.0.56 main CI 45448734293 and tag verified; v0.0.57 merged into main, own acceptance separate.
 
 ## T12.03.26 — integrated Gitleaks Docker (candidate)
 
@@ -128,7 +128,7 @@ Pinned NVIDIA SecretsValidator: exact 12-argument and version contract; copy onl
 
 ## T12.03.26 — PR result
 
-[CI 45453412802](https://github.com/Sashido01/TESSERA/actions/runs/45453412802) PASS: 604+38=642 tests, integrated Gitleaks DOCKER_RESTRICTED_SNAPSHOT, clean/detection/redaction/source controls PASS, Secrets Detection and Tier 1 policy PASS. History Docker 921 blobs/12,027,318 bytes/249.95s/0 findings. v0.0.57 main CI 45453163183 and tag verified; v0.0.58 merged into main, tag separate.
+[CI 45453412802](https://github.com/TalonSQU/TESSERA/actions/runs/45453412802) PASS: 604+38=642 tests, integrated Gitleaks DOCKER_RESTRICTED_SNAPSHOT, clean/detection/redaction/source controls PASS, Secrets Detection and Tier 1 policy PASS. History Docker 921 blobs/12,027,318 bytes/249.95s/0 findings. v0.0.57 main CI 45453163183 and tag verified; v0.0.58 merged into main, tag separate.
 
 ## T12.03.27 — standalone Bandit Docker (candidate)
 
@@ -140,7 +140,7 @@ Exact subset of seven hash-pinned wheels from existing NVIDIA lock, no extras, h
 
 ## T12.03.27 — PR result
 
-[CI 45460535618](https://github.com/Sashido01/TESSERA/actions/runs/45460535618) PASS: 611+38=649 tests, Bandit Docker 92 Python files/167 advisory findings, host parity, clean/B307 nosec controls PASS; seven exact wheels. History 943 blobs/12,477,834 bytes/244.15s/0 findings. Tier 1 policy PASS. v0.0.58 main CI 45455978368 and tag verified; v0.0.59 merged into main, tag separate.
+[CI 45460535618](https://github.com/TalonSQU/TESSERA/actions/runs/45460535618) PASS: 611+38=649 tests, Bandit Docker 92 Python files/167 advisory findings, host parity, clean/B307 nosec controls PASS; seven exact wheels. History 943 blobs/12,477,834 bytes/244.15s/0 findings. Tier 1 policy PASS. v0.0.58 main CI 45455978368 and tag verified; v0.0.59 merged into main, tag separate.
 
 ## T12.03.28 — integrated Bandit Docker (candidate)
 
@@ -148,7 +148,7 @@ Pinned NVIDIA contract: recursive root with exact exclusions or named batch, `-f
 
 ## T12.03.28 — PR result
 
-[CI 45465436002](https://github.com/Sashido01/TESSERA/actions/runs/45465436002) PASS: 617+38=655 tests; integrated Bandit Docker clean/B307/ignored skill INI and nosec/excluded test/source controls PASS, Tier 1 policy PASS. Standalone Bandit 94 Python files/175 advisory findings (2 HIGH B324, 20 MEDIUM B108, 153 LOW), exact host parity. History Docker 947 blobs/12,654,872 bytes/197.37s/0 findings. v0.0.59 main CI 45465154352 and annotated tag verified; v0.0.60 merged into main, tag separate.
+[CI 45465436002](https://github.com/TalonSQU/TESSERA/actions/runs/45465436002) PASS: 617+38=655 tests; integrated Bandit Docker clean/B307/ignored skill INI and nosec/excluded test/source controls PASS, Tier 1 policy PASS. Standalone Bandit 94 Python files/175 advisory findings (2 HIGH B324, 20 MEDIUM B108, 153 LOW), exact host parity. History Docker 947 blobs/12,654,872 bytes/197.37s/0 findings. v0.0.59 main CI 45465154352 and annotated tag verified; v0.0.60 merged into main, tag separate.
 
 ## T12.03.29 — Scanner configuration SHA-256 (candidate)
 
@@ -156,7 +156,7 @@ Two B324 findings: SHA-1 was used to compare Git blobs of Semgrep and Bandit con
 
 ## T12.03.29 — PR result
 
-[CI 45468107315](https://github.com/Sashido01/TESSERA/actions/runs/45468107315) PASS: 619+38=657 tests. Bandit 94 files/173 findings, HIGH B324 2→0, MEDIUM20 LOW153, exact host parity. Live SHA256 configuration controls and Tier 1 policy PASS. History Docker 958 blobs/12,955,181 bytes/215.04s/0 findings. v0.0.60 main CI 45467866557 and annotated tag verified; v0.0.61 merged into main, tag separate.
+[CI 45468107315](https://github.com/TalonSQU/TESSERA/actions/runs/45468107315) PASS: 619+38=657 tests. Bandit 94 files/173 findings, HIGH B324 2→0, MEDIUM20 LOW153, exact host parity. Live SHA256 configuration controls and Tier 1 policy PASS. History Docker 958 blobs/12,955,181 bytes/215.04s/0 findings. v0.0.60 main CI 45467866557 and annotated tag verified; v0.0.61 merged into main, tag separate.
 
 ## T12.03.30 — safe Bandit coordinates (candidate)
 
@@ -164,7 +164,7 @@ Standalone Bandit host and Docker reports include only snapshot-confirmed public
 
 ## T12.03.30 — PR result
 
-[CI 45470763020](https://github.com/Sashido01/TESSERA/actions/runs/45470763020) PASS: 625+38=663 tests, 94 Python files/173 findings, all 173 primary locations, unresolved/omitted 0, exact host parity, HIGH0 MEDIUM20 LOW153. History Docker 969 blobs/13,244,932 bytes/160.31s/0 findings. v0.0.61 main CI 45470561925 and tag verified; v0.0.62 merged into main, tag separate.
+[CI 45470763020](https://github.com/TalonSQU/TESSERA/actions/runs/45470763020) PASS: 625+38=663 tests, 94 Python files/173 findings, all 173 primary locations, unresolved/omitted 0, exact host parity, HIGH0 MEDIUM20 LOW153. History Docker 969 blobs/13,244,932 bytes/160.31s/0 findings. v0.0.61 main CI 45470561925 and tag verified; v0.0.62 merged into main, tag separate.
 
 ## T12.03.31 — standalone SkillSpector Docker (candidate)
 
@@ -172,7 +172,7 @@ Exact 74 distribution inventory (CI 45468107315, including bootstrap pip), exist
 
 ## T12.03.31 — PR result
 
-[CI 45475253034](https://github.com/Sashido01/TESSERA/actions/runs/45475253034) PASS: 633+38=671 tests; SkillSpector Docker 74 distributions/14109 files/2128 dirs/252237592 bytes, clean/P1, exact host parity, source/package preservation PASS. Risk22, coverage100%, seven MEDIUM, zero suppressed. Bandit 96 files/177 findings (HIGH0 MEDIUM20 LOW157), all coordinates. History 981 blobs/13566473 bytes/267.05s/0 findings. v0.0.62 main CI 45474929540 and tag verified; v0.0.63 merged into main, tag separate.
+[CI 45475253034](https://github.com/TalonSQU/TESSERA/actions/runs/45475253034) PASS: 633+38=671 tests; SkillSpector Docker 74 distributions/14109 files/2128 dirs/252237592 bytes, clean/P1, exact host parity, source/package preservation PASS. Risk22, coverage100%, seven MEDIUM, zero suppressed. Bandit 96 files/177 findings (HIGH0 MEDIUM20 LOW157), all coordinates. History 981 blobs/13566473 bytes/267.05s/0 findings. v0.0.62 main CI 45474929540 and tag verified; v0.0.63 merged into main, tag separate.
 
 ## T12.03.32 — integrated SkillSpector Docker (candidate)
 
@@ -186,7 +186,7 @@ The adapter uses the existing pinned Docker image: exact NVIDIA Code Risk argume
 
 ## 8 December 2026 — Semgrep advisory applicability in verified CI
 
-Exact main 92f8bb2412172e6f4c904259da6a34f604b36a48, [CI 48064800977](https://github.com/Sashido01/TESSERA/actions/runs/48064800977), catalog job 147471890273: DEPENDENCY_REVIEW_EXECUTION_PASS, 8 advisory IDs in three packages (not 8 demonstrated exploitable paths). Semgrep 1.182.0; mcp 1.29.0, opentelemetry-api 1.37.0, wcmatch 8.5.2. FULL_TIER1_EXECUTION_PASS: semgrep_isolation=DOCKER_RESTRICTED_SNAPSHOT; clean, detection, coverage, fixture_preserved PASS; raw policy FAIL all four skills.
+Exact main 92f8bb2412172e6f4c904259da6a34f604b36a48, [CI 48064800977](https://github.com/TalonSQU/TESSERA/actions/runs/48064800977), catalog job 147471890273: DEPENDENCY_REVIEW_EXECUTION_PASS, 8 advisory IDs in three packages (not 8 demonstrated exploitable paths). Semgrep 1.182.0; mcp 1.29.0, opentelemetry-api 1.37.0, wcmatch 8.5.2. FULL_TIER1_EXECUTION_PASS: semgrep_isolation=DOCKER_RESTRICTED_SNAPSHOT; clean, detection, coverage, fixture_preserved PASS; raw policy FAIL all four skills.
 
 | Advisory (GHSA) | Exposure condition | Reviewed boundary and residual limits |
 | --- | --- | --- |

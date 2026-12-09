@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core import release_publication, release_certificate, release_report, release_ci
 
-REPOSITORY = "Sashido01/TESSERA"
+REPOSITORY = "TalonSQU/TESSERA"
 TAG = "v0.0.11"
 
 
@@ -83,11 +83,11 @@ class MetadataTests(unittest.TestCase):
         self.assert_problem("PUBLICATION_DATE_INVALID")
 
     def test_alternate_domain_rejected(self):
-        self.data["html_url"] = "https://example.com/Sashido01/TESSERA/releases/tag/v0.0.11"
+        self.data["html_url"] = "https://example.com/TalonSQU/TESSERA/releases/tag/v0.0.11"
         self.assert_problem("PUBLICATION_URL_MISMATCH")
 
     def test_wrong_release_page_rejected(self):
-        self.data["html_url"] = "https://github.com/Sashido01/TESSERA/releases/tag/v0.0.10"
+        self.data["html_url"] = "https://github.com/TalonSQU/TESSERA/releases/tag/v0.0.10"
         self.assert_problem("PUBLICATION_URL_MISMATCH")
 
     def test_no_assets_array_rejected(self):
@@ -186,11 +186,11 @@ class RemoteIdentityTests(unittest.TestCase):
         return subprocess.run(["git", "-C", str(self.root), *args], text=True, capture_output=True, check=True)
 
     def test_matching_https_origin(self):
-        self.git("remote", "add", "origin", "https://github.com/Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "https://github.com/TalonSQU/TESSERA.git")
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "PASS")
 
     def test_matching_ssh_origin(self):
-        self.git("remote", "add", "origin", "git@github.com:Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "git@github.com:TalonSQU/TESSERA.git")
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "PASS")
 
     def test_mismatching_repository_rejected(self):
@@ -198,7 +198,7 @@ class RemoteIdentityTests(unittest.TestCase):
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "BLOCKED")
 
     def test_lookalike_host_rejected(self):
-        self.git("remote", "add", "origin", "https://github.com.evil.example/Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "https://github.com.evil.example/TalonSQU/TESSERA.git")
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "BLOCKED")
 
     def test_local_remote_rejected_for_github_publication(self):
@@ -206,11 +206,11 @@ class RemoteIdentityTests(unittest.TestCase):
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "BLOCKED")
 
     def test_malformed_port_rejected(self):
-        self.git("remote", "add", "origin", "https://github.com:invalid/Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "https://github.com:invalid/TalonSQU/TESSERA.git")
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "BLOCKED")
 
     def test_multiple_urls_rejected(self):
-        self.git("remote", "add", "origin", "https://github.com/Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "https://github.com/TalonSQU/TESSERA.git")
         self.git("config", "--add", "remote.origin.url", "https://github.com/other/repo.git")
         self.assertEqual(release_publication.verify_github_remote_identity(self.root, "origin", REPOSITORY), "BLOCKED")
 
@@ -284,7 +284,7 @@ class PublicationReportIntegrationTests(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.name", "Test User")
         self.git("config", "user.email", "test@example.invalid")
-        self.git("remote", "add", "origin", "https://github.com/Sashido01/TESSERA.git")
+        self.git("remote", "add", "origin", "https://github.com/TalonSQU/TESSERA.git")
         (self.root / "VERSION").write_text("0.0.11\n", encoding="utf-8")
         (self.root / "CHANGELOG.md").write_text("## 0.0.11 — Тест\n", encoding="utf-8")
         (self.root / "CHANGELOG.en.md").write_text("## 0.0.11 — Test\n", encoding="utf-8")

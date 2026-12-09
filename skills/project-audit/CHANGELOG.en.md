@@ -2,6 +2,10 @@
 
 [Русский — оригинал](CHANGELOG.md) | **English — translation**
 
+## 0.0.9 — Updated Windows audit evidence link
+
+- Canonical GitHub issue address updated after owner rename. Inventory code, historical SHAs and results are unchanged; new version requires CI and a new tag.
+
 ## 0.0.8 — Clarified first release boundaries
 
 - Updated source version and actual P04 evidence; clarified read-only selected-object scope. Helper code unchanged; CI pending.

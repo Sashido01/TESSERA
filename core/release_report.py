@@ -123,7 +123,7 @@ def build_report(
         # Do not select older policy from missing API jobs or skill VERSION.
         try:
             profile = "current"
-            if github_repo.casefold() == "sashido01/tessera":
+            if github_repo.casefold() == "talonsqu/tessera":
                 profile = catalog_job_profile(git(root, "show", target_sha + ":VERSION").stdout.strip())
             ci_info = verify_github_ci(github_repo, run_id, target_sha, job_profile=profile)
         except (InspectionError, CIEvidenceError):
