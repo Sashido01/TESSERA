@@ -347,13 +347,15 @@ def release_notes(source, t):
 
 
 def publish(cli, t, signing_run):
-    # Preflight before any write, even draft creation.
-    immutable_settings()
+    # Inspect the published state first. An existing immutable Release is
+    # verified read-only; administration access is necessary only before writes.
     existing = releases(t["tag"])
     if existing is not None:
         require(existing.get("draft") is False and existing.get("immutable") is True
                 and existing.get("prerelease") is False, "EXISTING_RELEASE_BLOCKED")
     else:
+        # Fail closed before any write, even draft creation.
+        immutable_settings()
         require(signing_run > 0, "SIGNING_EVIDENCE_MISSING")
     name = "TESSERA-catalog-" + t["tag"] + ".zip"
     with tempfile.TemporaryDirectory(prefix="tessera-release-") as directory:
@@ -419,6 +421,8 @@ def publish(cli, t, signing_run):
         row = releases(t["tag"])
         require(row is not None and row.get("tag_name") == t["tag"], "PUBLISHED_MISSING")
         asset_metadata(row, name, len(expected), digest, draft=False)
+        if existing is not None:
+            require(row.get("id") == existing.get("id"), "EXISTING_RELEASE_CHANGED")
         final = download_release(cli, root / "published", t, name)
         verify_asset(cli, final, t, expected)
         # Release attestation may appear after publication. Only read checks

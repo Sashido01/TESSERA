@@ -12,7 +12,7 @@
 
 [Установка](UPDATE.md) · [Каталог](CATALOG.json) · [Архитектура](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/ARCHITECTURE.md) · [Границы поддержки](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/RELEASE_0_1_0.md) · [Безопасность](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/SECURITY.md)
 
-**0.1.1 — первый публичный выпуск, подготовленный после миграции GitHub.** Версия исходников: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — публикацию подтверждают только immutable Release и проверенный аттестованный ZIP. Тег 0.1.0 сохранён как исторический непубликованный кандидат. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.1 — [первый подтверждённый публичный immutable Release](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.1).** Версия исходников: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — публикацию подтверждают только immutable Release и проверенный аттестованный ZIP. Тег 0.1.0 сохранён как исторический непубликованный кандидат. Проверенная база навыков: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Каталог навыков
 
@@ -23,7 +23,7 @@
 | [Repository Workflow](skills/repository-workflow/README.md) | Локальный Git и GitHub, независимые задачи, CI, интеграция и технический долг | 0.0.6 — проверенный pin; рекомендательное планирование и Git-процесс |
 | [Project Cleanup](skills/project-cleanup/README.md) | Инвентаризация, безопасная очистка локального проекта и GitHub, контроль роста | 0.0.5 — проверенный pin; read-only инвентаризация и REVIEW-план |
 
-Таблица соответствует CATALOG.json версии 0.1.1. Microversion Release и Project Audit изменены только документально; клиентские испытания относятся к исторической базе v0.0.133. Используйте новые pin только после проверки CI и аннотированных тегов. [Исторические pin и SHA](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.md).
+Таблица соответствует текущему CATALOG.json; pin навыков не изменены после 0.1.1. Microversion Release и Project Audit изменены только документально; клиентские испытания относятся к исторической базе v0.0.133. Используйте новые pin только после проверки CI и аннотированных тегов. [Исторические pin и SHA](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.md).
 
 ## 02 / Быстрый старт
 
