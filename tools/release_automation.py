@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit protected-main release intent. Never executes code from the target tag."""
+"""Protected-main release preparation and explicitly authorized local owner operator."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -23,6 +24,9 @@ from build_catalog_package import package_bytes
 from verify_catalog_package import verify
 
 REPO = "TalonSQU/TESSERA"
+REPO_ID = 1469133234
+OWNER_ID = 230237372
+OWNER_CLI = None
 CI = ".github/workflows/validate.yml"
 SIGNER = ".github/workflows/build-attested-catalog.yml"
 INTENT = ".github/release-intent.json"
@@ -70,11 +74,23 @@ def api(path, *, method="GET", body=None, token=None):
 
 
 def repo_api(suffix, **kwargs):
+    if OWNER_CLI is not None:
+        require(not kwargs, "OWNER_API_GET_ONLY")
+        return json.loads(gh(OWNER_CLI, "api", "--hostname", "github.com", "--method", "GET",
+                             "-H", "X-GitHub-Api-Version: 2026-03-10", "repos/" + REPO + "/" + suffix))
     return api("repos/" + REPO + "/" + suffix, **kwargs)
 
 
 def child_env():
-    return {k: v for k, v in os.environ.items() if k != "RELEASE_SETTINGS_READ_TOKEN"}
+    env = {k: v for k, v in os.environ.items()
+           if k.upper() not in {"RELEASE_SETTINGS_READ_TOKEN", "GH_DEBUG"}}
+    if OWNER_CLI is not None:
+        # Use the owner's already-authenticated gh credential store, not
+        # injected job/agent tokens. Never retrieve or print credentials.
+        env = {k: v for k, v in env.items()
+               if k.upper() not in {"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}}
+        env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
+    return env
 
 
 def git(*args):
@@ -267,32 +283,13 @@ def gh(cli, *args):
     return result.stdout
 
 
-def check_secret_environment():
-    env = repo_api("environments/release-publish")
-    policy = env.get("deployment_branch_policy") or {}
-    require(env.get("name") == "release-publish"
-            and policy.get("custom_branch_policies") is True
-            and policy.get("protected_branches") is False,
-            "RELEASE_ENVIRONMENT_POLICY")
-    rows = repo_api("environments/release-publish/deployment-branch-policies?per_page=100")
-    rules = rows.get("branch_policies", [])
-    require(rows.get("total_count") == len(rules) == 1
-            and rules[0].get("name") == "main" and rules[0].get("type") == "branch",
-            "RELEASE_ENVIRONMENT_BRANCH")
-
-
 def immutable_settings():
-    # The optional read-only credential is never used for publishing or sent
-    # to gh. Try the ordinary job token when no separate read token exists.
-    secret = os.environ.get("RELEASE_SETTINGS_READ_TOKEN")
-    if secret:
-        check_secret_environment()
-    token = secret or os.environ.get("GH_TOKEN")
+    # Called only by the explicit owner transaction, through existing gh auth.
     try:
-        settings = repo_api("immutable-releases", token=token)
+        settings = repo_api("immutable-releases")
     except Blocked:
         raise Blocked("IMMUTABILITY_SETTINGS_UNVERIFIED") from None
-    require(settings.get("enabled") is True, "IMMUTABILITY_NOT_ENABLED")
+    require(isinstance(settings, dict) and settings.get("enabled") is True, "IMMUTABILITY_NOT_ENABLED")
 
 
 def asset_metadata(row, name, size, digest, *, draft):
@@ -346,7 +343,97 @@ def release_notes(source, t):
     return "\n---\n\n".join(parts)
 
 
-def publish(cli, t, signing_run):
+def receipt_schema(raw):
+    keys = {"schema_version", "repository", "version", "tag", "commit", "tag_object",
+            "controller", "ci", "control_ci", "signing_run", "artifact_id",
+            "outer_sha256", "outer_bytes", "sha256", "bytes", "notes_sha256"}
+    require(isinstance(raw, dict) and set(raw) == keys
+            and type(raw["schema_version"]) is int and raw["schema_version"] == 1
+            and raw["repository"] == REPO
+            and isinstance(raw["version"], str) and VERSION.fullmatch(raw["version"])
+            and raw["tag"] == "v" + raw["version"]
+            and all(isinstance(raw[k], str) and SHA.fullmatch(raw[k])
+                    for k in ("commit", "tag_object", "controller"))
+            and all(type(raw[k]) is int and raw[k] > 0
+                    for k in ("ci", "control_ci", "signing_run", "artifact_id", "outer_bytes", "bytes"))
+            and all(isinstance(raw[k], str) and re.fullmatch(r"[a-f0-9]{64}", raw[k])
+                    for k in ("outer_sha256", "sha256", "notes_sha256"))
+            and raw["bytes"] <= MAX_ARCHIVE and raw["outer_bytes"] <= MAX_ARCHIVE,
+            "RECEIPT_SCHEMA")
+    return raw
+
+
+def verify_owner_context(receipt):
+    require(OWNER_CLI is not None and not os.environ.get("GITHUB_ACTIONS")
+            and not os.environ.get("CI"), "OWNER_LOCAL_ONLY")
+    row = json.loads(gh(OWNER_CLI, "api", "--hostname", "github.com", "--method", "GET", "user"))
+    require(row.get("id") == OWNER_ID and row.get("login") == REPO.split("/")[0], "OWNER_IDENTITY")
+    require(git_text("rev-parse", "HEAD") == receipt["controller"]
+            and git_text("symbolic-ref", "--short", "HEAD") == "main"
+            and not git_text("status", "--porcelain", "--untracked-files=all")
+            and git_text("remote", "get-url", "origin") in
+                ("https://github.com/" + REPO, "https://github.com/" + REPO + ".git",
+                 "git@github.com:" + REPO + ".git")
+            and repo_api("git/ref/heads/main")["object"]["sha"] == receipt["controller"],
+            "OWNER_CHECKOUT")
+    intent = parse_intent(json.loads(git_text("show", receipt["controller"] + ":" + INTENT)))
+    require(intent["version"] == receipt["version"]
+            and intent.get("commit", receipt["controller"]) == receipt["commit"]
+            and intent.get("tag_object", receipt["tag_object"]) == receipt["tag_object"]
+            and intent.get("ci_run_id", receipt["control_ci"]) == receipt["ci"]
+            and git_text("show", receipt["commit"] + ":VERSION") == receipt["version"],
+            "OWNER_INTENT")
+    require(find_current_ci(receipt["controller"], wait=False) == receipt["control_ci"],
+            "OWNER_CONTROL_CI")
+    successful_ci(receipt["ci"], receipt["commit"])
+    subprocess.run(["git", "merge-base", "--is-ancestor", receipt["commit"], receipt["controller"]],
+                   check=True, capture_output=True, timeout=30, env=child_env())
+    verify_tag(receipt["tag"], receipt["commit"], receipt["tag_object"])
+
+
+def signed_package(cli, root, t, signing_run, expected, name):
+    run = repo_api(f"actions/runs/{signing_run}")
+    check_signing(run, t)
+    require(run.get("id") == signing_run, "SIGNING_RUN_ID")
+    artifacts = repo_api(f"actions/runs/{signing_run}/artifacts?per_page=100")
+    rows = artifacts.get("artifacts", [])
+    require(artifacts.get("total_count") == len(rows) == 1, "SIGNING_ARTIFACT")
+    row = rows[0]
+    linked = row.get("workflow_run", {})
+    require(row.get("name") == "tessera-catalog-" + t["tag"]
+            and row.get("expired") is False
+            and type(row.get("id")) is int and row["id"] > 0
+            and type(row.get("size_in_bytes")) is int and 0 < row["size_in_bytes"] <= MAX_ARCHIVE
+            and isinstance(row.get("digest"), str)
+            and re.fullmatch(r"sha256:[a-f0-9]{64}", row["digest"])
+            and linked.get("id") == signing_run and linked.get("head_sha") == t["commit"]
+            and linked.get("head_branch") == t["tag"]
+            and linked.get("repository_id") == linked.get("head_repository_id") == REPO_ID,
+            "SIGNING_ARTIFACT")
+    raw = gh(cli, "api", "--hostname", "github.com", "--method", "GET",
+             "-H", "Accept: application/vnd.github+json",
+             f"repos/{REPO}/actions/artifacts/{row['id']}/zip")
+    require(len(raw) == row["size_in_bytes"]
+            and hashlib.sha256(raw).hexdigest() == row["digest"][7:], "ARTIFACT_WRAPPER")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        entries = z.infolist()
+        require(len(entries) == 1 and entries[0].filename == name
+                and not entries[0].is_dir() and entries[0].file_size == len(expected),
+                "ARTIFACT_CONTENTS")
+        inner = z.read(entries[0])
+    path = root / name
+    path.write_bytes(inner)
+    verify_asset(cli, path, t, expected)
+    return path, {"artifact_id": row["id"], "outer_bytes": len(raw), "outer_sha256": row["digest"][7:]}
+
+
+def publish(cli, t, signing_run, *, owner_publish=False, approved=None):
+    """Preparation is read-only by default; only the local owner may write."""
+    if owner_publish:
+        require(OWNER_CLI is not None and not os.environ.get("GITHUB_ACTIONS")
+                and not os.environ.get("CI") and approved is not None, "OWNER_LOCAL_ONLY")
+        receipt_schema(approved)
+        verify_owner_context(approved)
     # Inspect the published state first. An existing immutable Release is
     # verified read-only; administration access is necessary only before writes.
     existing = releases(t["tag"])
@@ -354,9 +441,10 @@ def publish(cli, t, signing_run):
         require(existing.get("draft") is False and existing.get("immutable") is True
                 and existing.get("prerelease") is False, "EXISTING_RELEASE_BLOCKED")
     else:
-        # Fail closed before any write, even draft creation.
-        immutable_settings()
         require(signing_run > 0, "SIGNING_EVIDENCE_MISSING")
+        if owner_publish:
+            # Fail closed before any write, even draft creation.
+            immutable_settings()
     name = "TESSERA-catalog-" + t["tag"] + ".zip"
     with tempfile.TemporaryDirectory(prefix="tessera-release-") as directory:
         root = Path(directory)
@@ -364,7 +452,8 @@ def publish(cli, t, signing_run):
         source.mkdir()
         # Read target tracked bytes only. Do not execute target scripts in a
         # publishing job. The builder/verifier are the reviewed controller.
-        raw = git("archive", "--format=tar", t["commit"])
+        raw = git("-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                  "archive", "--format=tar", t["commit"])
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
             require(all(member.isfile() or member.isdir() for member in archive.getmembers()),
                     "SOURCE_ARCHIVE_TYPE")
@@ -372,30 +461,23 @@ def publish(cli, t, signing_run):
         expected = package_bytes(source, t["version"], t["commit"])
         require(0 < len(expected) <= MAX_ARCHIVE, "ARCHIVE_SIZE")
         digest = hashlib.sha256(expected).hexdigest()
+        notes = root / "notes.md"
+        notes.write_bytes(release_notes(source, t).encode("utf-8"))
+        common = {"schema_version": 1, "repository": REPO, **t,
+                  "signing_run": signing_run, "sha256": digest, "bytes": len(expected),
+                  "notes_sha256": hashlib.sha256(notes.read_bytes()).hexdigest()}
+        if approved is not None:
+            require(all(approved.get(k) == v for k, v in common.items()), "RECEIPT_TARGET_MISMATCH")
         if existing is None:
-            run = repo_api(f"actions/runs/{signing_run}")
-            check_signing(run, t)
-            require(run.get("id") == signing_run, "SIGNING_RUN_ID")
-            artifacts = repo_api(f"actions/runs/{signing_run}/artifacts?per_page=100")
-            rows = artifacts.get("artifacts", [])
-            require(artifacts.get("total_count") == len(rows) == 1
-                    and rows[0].get("name") == "tessera-catalog-" + t["tag"]
-                    and rows[0].get("expired") is False
-                    and type(rows[0].get("id")) is int and rows[0]["id"] > 0,
-                    "SIGNING_ARTIFACT")
-            staged = root / "signed"
-            staged.mkdir()
-            gh(cli, "run", "download", str(signing_run), "--repo", REPO,
-               "--name", rows[0]["name"], "--dir", str(staged))
-            path = staged / name
-            require(list(staged.iterdir()) == [path] and path.is_file() and not path.is_symlink()
-                    and path.stat().st_size == len(expected), "SIGNED_ARCHIVE")
-            verify_asset(cli, path, t, expected)
-            notes = root / "notes.md"
-            notes.write_text(release_notes(source, t), encoding="utf-8")
+            path, artifact = signed_package(cli, root, t, signing_run, expected, name)
+            receipt = receipt_schema({**common, **artifact})
+            if approved is not None:
+                require(receipt == approved, "RECEIPT_ARTIFACT_MISMATCH")
+            if not owner_publish:
+                print("RELEASE_PREPARED:", json.dumps(receipt, sort_keys=True))
+                return
             require(releases(t["tag"]) is None, "RELEASE_COLLISION")
-            control_context()
-            verify_tag(t["tag"], t["commit"], t["tag_object"])
+            verify_owner_context(approved)
             immutable_settings()
             gh(cli, "release", "create", t["tag"], str(path), "--repo", REPO,
                "--verify-tag", "--draft", "--title", "TESSERA " + t["version"],
@@ -408,15 +490,17 @@ def publish(cli, t, signing_run):
                     "DRAFT_NOTES_MISMATCH")
             saved = download_release(cli, root / "draft", t, name)
             verify_asset(cli, saved, t, expected)
-            control_context()
-            verify_tag(t["tag"], t["commit"], t["tag_object"])
+            verify_owner_context(approved)
             immutable_settings()
             observed = releases(t["tag"])
             require(observed is not None and observed.get("id") == draft.get("id"), "DRAFT_CHANGED")
             asset_metadata(observed, name, len(expected), digest, draft=True)
             require(observed.get("name") == draft.get("name") and observed.get("body") == draft.get("body"),
                     "DRAFT_NOTES_CHANGED")
-            gh(cli, "release", "edit", t["tag"], "--repo", REPO, "--draft=false")
+            # Edit by exact draft ID rather than an ambiguous tag lookup.
+            require(type(draft.get("id")) is int and draft["id"] > 0, "DRAFT_ID")
+            gh(cli, "api", "--hostname", "github.com", "--method", "PATCH",
+               f"repos/{REPO}/releases/{draft['id']}", "-F", "draft=false")
         # No writes to an existing release. Verify public state and bytes.
         row = releases(t["tag"])
         require(row is not None and row.get("tag_name") == t["tag"], "PUBLISHED_MISSING")
@@ -445,26 +529,49 @@ def publish(cli, t, signing_run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("gate", "sign", "publish"))
+    parser.add_argument("phase", choices=("gate", "sign", "prepare", "owner"))
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--signing-run", type=int, default=-1)
+    parser.add_argument("--repo", type=Path)
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--publish", action="store_true", help="Owner only: create draft and publish after rechecking")
+    parser.add_argument("--confirm-tag", help="Exact tag approved by the owner")
     args = parser.parse_args()
     try:
+        if args.phase == "owner":
+            global OWNER_CLI
+            require(not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("CI")
+                    and args.cli is not None and args.cli.is_absolute() and args.cli.is_file()
+                    and args.repo is not None and args.receipt is not None, "OWNER_ARGS")
+            root = args.repo.resolve(strict=True)
+            require(Path(__file__).resolve().parents[1] == root
+                    and not args.cli.resolve(strict=True).is_relative_to(root), "OWNER_TRUSTED_PATH")
+            require(args.receipt.is_file() and args.receipt.stat().st_size <= 16384, "RECEIPT_FILE")
+            receipt = receipt_schema(json.loads(args.receipt.read_text(encoding="utf-8-sig")))
+            require(not args.publish or args.confirm_tag == receipt["tag"], "OWNER_CONFIRM_TAG")
+            OWNER_CLI = args.cli.resolve(strict=True)
+            os.chdir(root)
+            verify_owner_context(receipt)
+            t = {k: receipt[k] for k in ("controller", "control_ci", "version", "tag", "commit", "ci", "tag_object")}
+            publish(OWNER_CLI, t, receipt["signing_run"], owner_publish=args.publish, approved=receipt)
+            return 0
+        require(not args.publish and args.confirm_tag is None and args.repo is None
+                and args.receipt is None, "OWNER_FLAGS_FORBIDDEN")
         t = target(wait=args.phase == "gate")
         print("RELEASE_TARGET:", json.dumps(t, sort_keys=True), flush=True)
         if args.phase == "sign":
             run_id = sign(t)
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                 out.write(f"run_id={run_id}\n")
-        elif args.phase == "publish":
+        elif args.phase == "prepare":
             require(args.cli is not None and args.cli.is_absolute()
-                    and args.cli.is_file() and args.signing_run >= 0, "PUBLISH_ARGS")
+                    and args.cli.is_file() and args.signing_run >= 0, "PREPARE_ARGS")
             publish(args.cli, t, args.signing_run)
     except Blocked as exc:
         print("BLOCKED: " + str(exc), file=sys.stderr)
         return 1
     except (OSError, ValueError, KeyError, TypeError, RuntimeError,
-            subprocess.SubprocessError, tarfile.TarError):
+            subprocess.SubprocessError, tarfile.TarError, zipfile.BadZipFile):
         print("BLOCKED: RELEASE_RUNTIME_OR_EVIDENCE_INVALID", file=sys.stderr)
         return 1
     return 0

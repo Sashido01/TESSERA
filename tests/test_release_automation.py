@@ -9,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch, Mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,15 @@ INTENT = {"schema_version": 1, "mode": "existing-tag", "version": "0.1.0",
 ASSET = b"fixture signed bytes"
 NAME = "TESSERA-catalog-v0.1.0.zip"
 DIGEST = hashlib.sha256(ASSET).hexdigest()
+WRAPPER_BUFFER = io.BytesIO()
+with zipfile.ZipFile(WRAPPER_BUFFER, "w") as z:
+    z.writestr(NAME, ASSET)
+WRAPPER = WRAPPER_BUFFER.getvalue()
+OUTER = hashlib.sha256(WRAPPER).hexdigest()
+RECEIPT = {"schema_version": 1, "repository": release.REPO, **TARGET,
+           "signing_run": 1, "artifact_id": 2, "outer_bytes": len(WRAPPER),
+           "outer_sha256": OUTER, "sha256": DIGEST, "bytes": len(ASSET),
+           "notes_sha256": hashlib.sha256(b"Russian\n---\n\nEnglish").hexdigest()}
 
 
 def run(path=release.CI, branch="main", event="push"):
@@ -87,20 +97,34 @@ class ReleaseAutomationTests(unittest.TestCase):
                 release.verify_tag("v0.1.0", SHA, OBJ)
 
     def test_immutable_fail_closed_before_writes(self):
-        for result in ({"enabled": False}, {}):
-            with patch.object(release, "releases", return_value=None), \
-                    patch.object(release, "repo_api", return_value=result), \
-                    patch.dict(os.environ, {"GH_TOKEN": "fixture"}), \
+        for result in ({"enabled": False}, {}, release.Blocked("API_HTTP_403")):
+            api_args = {"side_effect": result} if isinstance(result, Exception) else {"return_value": result}
+            with patch.dict(os.environ, {}, clear=True), \
+                    patch.object(release, "OWNER_CLI", Path("fixture")), \
+                    patch.object(release, "verify_owner_context"), \
+                    patch.object(release, "releases", return_value=None), \
+                    patch.object(release, "repo_api", **api_args), \
                     patch.object(release, "gh") as gh:
                 with self.assertRaises(release.Blocked):
-                    release.publish(Path("unused"), TARGET, 1)
+                    release.publish(Path("unused"), TARGET, 1, owner_publish=True, approved=RECEIPT)
                 gh.assert_not_called()
-        with patch.object(release, "releases", return_value=None), \
-                patch.object(release, "repo_api", side_effect=release.Blocked("API_HTTP_403")), \
-                patch.object(release, "gh") as gh:
-            with self.assertRaisesRegex(release.Blocked, "IMMUTABILITY_SETTINGS_UNVERIFIED"):
-                release.publish(Path("unused"), TARGET, 1)
-            gh.assert_not_called()
+
+    def test_workflow_or_unapproved_owner_cannot_write(self):
+        for env, cli, approved in (({}, None, RECEIPT), ({"GITHUB_ACTIONS": "true"}, Path("fixture"), RECEIPT),
+                                   ({}, Path("fixture"), None)):
+            with patch.dict(os.environ, env, clear=True), patch.object(release, "OWNER_CLI", cli), \
+                    patch.object(release, "releases") as releases, patch.object(release, "gh") as gh:
+                with self.assertRaisesRegex(release.Blocked, "OWNER_LOCAL_ONLY"):
+                    release.publish(Path("unused"), TARGET, 1, owner_publish=True, approved=approved)
+                releases.assert_not_called()
+                gh.assert_not_called()
+
+    def test_receipt_rejects_bad_binding(self):
+        self.assertEqual(release.receipt_schema(RECEIPT), RECEIPT)
+        for change in ({"repository": "other/repo"}, {"artifact_id": True}, {"sha256": "bad"},
+                       {"tag": "main"}, {"bytes": release.MAX_ARCHIVE + 1}, {"command": "ignored"}):
+            with self.subTest(change=change), self.assertRaises(release.Blocked):
+                release.receipt_schema({**RECEIPT, **change})
 
     def test_draft_collision_never_written(self):
         for row in ({"draft": True}, {"draft": False, "prerelease": False, "immutable": False},
@@ -132,10 +156,15 @@ class ReleaseAutomationTests(unittest.TestCase):
                 return run(release.SIGNER, TARGET["tag"], "workflow_dispatch")
             if suffix == "actions/runs/1/artifacts?per_page=100":
                 return {"total_count": 1, "artifacts": [
-                    {"name": "tessera-catalog-v0.1.0", "id": 2, "expired": False}]}
+                    {"name": "tessera-catalog-v0.1.0", "id": 2, "expired": False,
+                     "size_in_bytes": len(WRAPPER), "digest": "sha256:" + OUTER,
+                     "workflow_run": {"id": 1, "head_sha": SHA, "head_branch": TARGET["tag"],
+                                      "repository_id": release.REPO_ID, "head_repository_id": release.REPO_ID}}]}
             raise AssertionError(suffix)
         def gh(cli, *args):
-            if args[:2] == ("run", "download") or args[:2] == ("release", "download"):
+            if args[0] == "api" and "GET" in args:
+                return WRAPPER
+            if args[:2] == ("release", "download"):
                 dest = Path(args[args.index("--dir") + 1])
                 (dest / NAME).write_bytes(ASSET)
             elif args[:2] == ("release", "create"):
@@ -145,21 +174,32 @@ class ReleaseAutomationTests(unittest.TestCase):
                     "prerelease": False, "immutable": False, "name": "TESSERA 0.1.0", "body": notes,
                     "assets": [{"id": 4, "name": NAME, "state": "uploaded",
                                 "size": len(ASSET), "digest": "sha256:" + DIGEST}]}
-            elif args[:2] == ("release", "edit"):
+            elif args[0] == "api" and "PATCH" in args:
+                self.assertIn("repos/" + release.REPO + "/releases/3", args)
                 writes.append("publish")
                 state["release"] = {**state["release"], "draft": False, "immutable": True}
             elif args[:2] not in (("attestation", "verify"), ("release", "verify"),
                                    ("release", "verify-asset")):
                 raise AssertionError(args)
             return b""
-        with patch.object(release, "immutable_settings"), \
+        with patch.dict(os.environ, {}, clear=True), patch.object(release, "OWNER_CLI", Path("fixture")), \
+                patch.object(release, "immutable_settings") as settings, \
                 patch.object(release, "releases", side_effect=lambda tag: state["release"]), \
                 patch.object(release, "repo_api", side_effect=api), \
                 patch.object(release, "git", return_value=archive()), \
                 patch.object(release, "package_bytes", return_value=ASSET), \
                 patch.object(release, "verify"), patch.object(release, "gh", side_effect=gh), \
-                patch.object(release, "verify_tag"), patch.object(release, "control_context"):
-            release.publish(Path("fixture"), TARGET, 1)
+                patch.object(release, "verify_tag"), patch.object(release, "verify_owner_context"):
+            with patch("builtins.print") as printed:
+                release.publish(Path("fixture"), TARGET, 1)
+                self.assertEqual(json.loads(printed.call_args.args[1]), RECEIPT)
+            self.assertEqual(writes, [])
+            settings.assert_not_called()
+            with self.assertRaisesRegex(release.Blocked, "RECEIPT_ARTIFACT_MISMATCH"):
+                release.publish(Path("fixture"), TARGET, 1, owner_publish=True,
+                                approved={**RECEIPT, "artifact_id": 3})
+            self.assertEqual(writes, [])
+            release.publish(Path("fixture"), TARGET, 1, owner_publish=True, approved=RECEIPT)
             self.assertEqual(writes, ["draft", "publish"])
             with patch.object(release, "immutable_settings", side_effect=AssertionError("admin API must not be used for existing immutable release")) as settings:
                 release.publish(Path("fixture"), TARGET, 0)
@@ -175,26 +215,15 @@ class ReleaseAutomationTests(unittest.TestCase):
             settings.assert_not_called()
             gh.assert_not_called()
 
-    def test_secret_requires_only_main_environment(self):
-        env = {"name": "release-publish", "deployment_branch_policy":
-               {"custom_branch_policies": True, "protected_branches": False}}
-        rows = {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]}
-        with patch.object(release, "repo_api", side_effect=[env, rows]):
-            release.check_secret_environment()
-        for rule in ({"name": "*", "type": "branch"}, {"name": "main", "type": "tag"},
-                     {"name": "main"}):
-            with patch.object(release, "repo_api", side_effect=[env,
-                    {"total_count": 1, "branch_policies": [rule]}]), \
-                    self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_BRANCH"):
-                release.check_secret_environment()
-        with patch.object(release, "repo_api", return_value={"name": "release-publish"}), \
-                self.assertRaisesRegex(release.Blocked, "RELEASE_ENVIRONMENT_POLICY"):
-            release.check_secret_environment()
-
-    def test_settings_secret_not_forwarded_to_subprocesses(self):
-        with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture", "GH_TOKEN": "job-fixture"}):
+    def test_owner_token_not_extracted_or_forwarded(self):
+        with patch.dict(os.environ, {"RELEASE_SETTINGS_READ_TOKEN": "fixture",
+                                     "GH_TOKEN": "job-fixture", "GITHUB_TOKEN": "job-fixture"}, clear=True):
             self.assertNotIn("RELEASE_SETTINGS_READ_TOKEN", release.child_env())
             self.assertEqual(release.child_env()["GH_TOKEN"], "job-fixture")
+            with patch.object(release, "OWNER_CLI", Path("fixture")):
+                self.assertNotIn("GH_TOKEN", release.child_env())
+                self.assertNotIn("GITHUB_TOKEN", release.child_env())
+                self.assertEqual(release.child_env()["GH_HOST"], "github.com")
 
     def test_workflow_scope_and_permissions(self):
         text = (ROOT / ".github/workflows/release-automation.yml").read_text(encoding="utf-8")
@@ -203,9 +232,13 @@ class ReleaseAutomationTests(unittest.TestCase):
         self.assertNotIn("workflow_run:", text)
         self.assertNotIn("continue-on-error:", text)
         self.assertNotIn("persist-credentials: true", text)
-        self.assertEqual(text.count("contents: write"), 1)
+        self.assertNotIn("contents: write", text)
         self.assertEqual(text.count("actions: write"), 1)
         self.assertIn("sign:\n    needs: gate", text)
-        self.assertIn("publish:\n    needs: sign\n    environment: release-publish", text)
-        self.assertEqual(text.count("RELEASE_SETTINGS_READ_TOKEN"), 2)
+        self.assertIn("prepare:\n    needs: sign", text)
+        self.assertNotIn("environment: release-publish", text)
+        self.assertNotIn("secrets.", text)
+        self.assertNotIn("release_automation.py publish", text)
+        self.assertNotIn("release_automation.py owner", text)
+        self.assertIn("release_automation.py prepare", text)
         self.assertEqual(text.count("ref: \u0024{{ github.sha }}"), 3)
