@@ -1,4 +1,4 @@
-name: Публикация подтверждённого релиза TESSERA
+name: Подготовка подтверждённого релиза TESSERA
 
 on:
   push:
@@ -57,13 +57,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -I -B tools/release_automation.py sign
 
-  publish:
+  prepare:
     needs: sign
-    environment: release-publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       actions: read
       attestations: read
     steps:
@@ -83,9 +82,8 @@ jobs:
           curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 120 --proto '=https' --proto-redir '=https' --output "$archive" https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz
           echo "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d  $archive" | sha256sum --check --
           tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
-      - name: Проверить и опубликовать только immutable release
+      - name: Проверить пакет и подготовить квитанцию владельца
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SETTINGS_READ_TOKEN: ${{ secrets.RELEASE_SETTINGS_READ_TOKEN }}
           SIGNING_RUN_ID: ${{ needs.sign.outputs.run_id }}
-        run: python -I -B tools/release_automation.py publish --cli "$RUNNER_TEMP/gh_2.106.1_linux_amd64/bin/gh" --signing-run "$SIGNING_RUN_ID"
+        run: python -I -B tools/release_automation.py prepare --cli "$RUNNER_TEMP/gh_2.106.1_linux_amd64/bin/gh" --signing-run "$SIGNING_RUN_ID"

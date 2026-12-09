@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.3 — Semi-automatic publication standard
+
+- Owner decision: automatic preparation and attestation, final publication only by local operator with explicit exact tag confirmation and existing gh auth. Release workflow without contents:write, secrets or deployments; exact artifact receipt and independent LF rebuild. RU/EN standard, negative and read-only regressions. PR #150 closed unmerged; no GitHub App/PAT. No new release intent; CI and next real release still require acceptance. #146.
+
 ## 0.1.2 — Verify an existing release without an administrative query
 
 - Separate read-only verification of an existing immutable Release from preflight for new publication; preserve mandatory pre-write checks. Record actual 0.1.1 publication and operator deployment reconciliation; regression coverage for API failure, collisions and idempotent verification. No new release intent; full CI pending. #146.
