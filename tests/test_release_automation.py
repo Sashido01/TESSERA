@@ -20,8 +20,8 @@ SHA = "a" * 40
 OBJ = "b" * 40
 TARGET = {"version": "0.1.0", "tag": "v0.1.0", "commit": SHA, "tag_object": OBJ,
           "controller": "c" * 40, "ci": 1, "control_ci": 2}
-INTENT = {"schema_version": 1, "mode": "existing-tag", "version": "0.1.0",
-          "publish": True, "commit": SHA, "tag_object": OBJ, "ci_run_id": 1}
+INTENT = {"schema_version": 2, "mode": "existing-tag", "version": "0.1.0",
+          "prepare": True, "commit": SHA, "tag_object": OBJ, "ci_run_id": 1}
 ASSET = b"fixture signed bytes"
 NAME = "TESSERA-catalog-v0.1.0.zip"
 DIGEST = hashlib.sha256(ASSET).hexdigest()
@@ -57,9 +57,12 @@ def archive():
 class ReleaseAutomationTests(unittest.TestCase):
     def test_explicit_intent_schema(self):
         self.assertEqual(release.parse_intent(INTENT), INTENT)
-        self.assertEqual(release.parse_intent({"schema_version": 1, "mode": "current",
-                                               "version": "1.0.0", "publish": True})["mode"], "current")
-        for change in ({"publish": False}, {"publish": 1}, {"version": "0.01.0"},
+        self.assertEqual(release.parse_intent({"schema_version": 2, "mode": "current",
+                                               "version": "1.0.0", "prepare": True})["mode"], "current")
+        with self.assertRaises(release.Blocked):
+            release.parse_intent({"schema_version": 1, "mode": "current",
+                                  "version": "1.0.0", "publish": True})
+        for change in ({"prepare": False}, {"prepare": 1}, {"publish": True}, {"version": "0.01.0"},
                        {"version": "0.1.0;echo bad"}, {"commit": "main"}, {"ci_run_id": True},
                        {"command": "ignored"}, {"tag_object": "b"}):
             with self.subTest(change=change), self.assertRaises(release.Blocked):

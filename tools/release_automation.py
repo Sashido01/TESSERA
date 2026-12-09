@@ -108,12 +108,12 @@ def git_text(*args):
 def parse_intent(raw):
     require(isinstance(raw, dict), "INTENT_TYPE")
     mode = raw.get("mode")
-    fields = {"schema_version", "mode", "version", "publish"}
+    fields = {"schema_version", "mode", "version", "prepare"}
     if mode == "existing-tag":
         fields |= {"commit", "tag_object", "ci_run_id"}
     require(mode in ("existing-tag", "current") and set(raw) == fields
-            and type(raw["schema_version"]) is int and raw["schema_version"] == 1
-            and raw["publish"] is True
+            and type(raw["schema_version"]) is int and raw["schema_version"] == 2
+            and raw["prepare"] is True
             and isinstance(raw["version"], str) and VERSION.fullmatch(raw["version"]),
             "INTENT_SCHEMA")
     if mode == "existing-tag":
