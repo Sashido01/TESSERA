@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_catalog_package import package_bytes
 from verify_catalog_package import verify
 
-REPO = "Sashido01/TESSERA"
+REPO = "TalonSQU/TESSERA"
 CI = ".github/workflows/validate.yml"
 SIGNER = ".github/workflows/build-attested-catalog.yml"
 INTENT = ".github/release-intent.json"

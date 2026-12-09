@@ -182,7 +182,7 @@ def validate_workflow(workflow: str) -> list[str]:
     skill_publish = "      - name: Опубликовать и проверить независимые аннотированные теги навыков\n        env:\n          CHECKED_SHA: ${{ github.sha }}\n        run: python -B tools/publish_skill_tags.py --repo . --expected-commit \"$CHECKED_SHA\" --publish --strategy sequential\n"
     if (skill_publish not in tagging or "tools/publish_skill_tags.py --repo . --expected-commit" in validate
             or not tagging.strip().endswith(skill_publish.strip())
-            or "github.repository == 'Sashido01/TESSERA'" not in tagging):
+            or "github.repository == 'TalonSQU/TESSERA'" not in tagging):
         errors.append("SKILL_TAG_PUBLICATION_GATE_INVALID")
     if "git ls-remote --exit-code --tags" in tagging:
         errors.append("Сетевая ошибка не должна интерпретироваться как отсутствие тега")

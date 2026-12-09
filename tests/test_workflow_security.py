@@ -82,7 +82,7 @@ class WorkflowSecurityTests(unittest.TestCase):
     def test_skill_tag_publication_requires_protected_job(self):
         changed = WORKFLOW.replace("python -B tools/publish_skill_tags.py", "echo omitted")
         self.assertIn("SKILL_TAG_PUBLICATION_GATE_INVALID", module.validate_workflow(changed))
-        changed = WORKFLOW.replace(" && github.repository == 'Sashido01/TESSERA'", "")
+        changed = WORKFLOW.replace(" && github.repository == 'TalonSQU/TESSERA'", "")
         self.assertIn("SKILL_TAG_PUBLICATION_GATE_INVALID", module.validate_workflow(changed))
 
     def test_skill_tag_publication_requires_explicit_recovery_strategy(self):

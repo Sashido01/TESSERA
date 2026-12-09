@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   gate:
-    if: github.repository == 'Sashido01/TESSERA' && github.ref == 'refs/heads/main'
+    if: github.repository == 'TalonSQU/TESSERA' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:

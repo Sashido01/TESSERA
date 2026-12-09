@@ -417,7 +417,7 @@ jobs:
   tag_microversion:
     name: Создать аннотированный тег проверенной версии
     needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Sashido01/TESSERA'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'TalonSQU/TESSERA'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
