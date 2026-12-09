@@ -12,7 +12,7 @@
 
 [Install](UPDATE.en.md) · [Catalog](CATALOG.json) · [Architecture](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/ARCHITECTURE.en.md) · [Support boundaries](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/RELEASE_0_1_0.en.md) · [Security](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/SECURITY.en.md)
 
-**0.1.1 — first public release prepared after the GitHub migration.** Source version: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — publication is established only by an immutable Release and verified attested ZIP. The 0.1.0 tag remains an unpublished historical candidate. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
+**0.1.1 — [first verified public immutable Release](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.1).** Source version: [VERSION](VERSION). [GitHub Releases](https://github.com/TalonSQU/TESSERA/releases) — publication is established only by an immutable Release and verified attested ZIP. The 0.1.0 tag remains an unpublished historical candidate. Verified skill baseline: v0.0.133, main CI 48159272514, attempt 2 SUCCESS.
 
 ## 01 / Skill catalog
 
@@ -23,7 +23,7 @@
 | [Repository Workflow](skills/repository-workflow/README.en.md) | Local Git and GitHub, independent tasks, CI, integration and technical debt | 0.0.6 — verified pin; advisory planning and Git workflow |
 | [Project Cleanup](skills/project-cleanup/README.en.md) | Inventory, safe local/GitHub cleanup, growth control | 0.0.5 — verified pin; read-only inventory and REVIEW plan |
 
-The table matches the 0.1.1 CATALOG.json. Microversion Release and Project Audit have documentation-only changes; client trials refer to the historical v0.0.133 baseline. Use new pins only after CI and annotated tags are verified. [Historical pins and SHAs](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.en.md).
+The table matches the current CATALOG.json; skill pins are unchanged since 0.1.1. Microversion Release and Project Audit have documentation-only changes; client trials refer to the historical v0.0.133 baseline. Use new pins only after CI and annotated tags are verified. [Historical pins and SHAs](https://github.com/TalonSQU/TESSERA/blob/v0.1.1/docs/AGENT_PILOT.en.md).
 
 ## 02 / Quick start
 

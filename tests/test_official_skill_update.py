@@ -1,5 +1,7 @@
 """Offline regression tests of the staged re-pin acceptance helper."""
+import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -7,6 +9,58 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_official_skill_update as update
+
+
+class LatestReleaseTests(unittest.TestCase):
+    def responses(self, *, change=None):
+        tag = "v0.1.1"
+        oid, commit = "b" * 40, "a" * 40
+        rows = {
+            "releases/latest": {"id": 5, "tag_name": tag, "draft": False,
+                                "prerelease": False, "immutable": True, "published_at": "2026-12-09T00:00:00Z"},
+            "git/ref/tags/" + tag: {"ref": "refs/tags/" + tag,
+                                  "object": {"type": "tag", "sha": oid}},
+            "git/tags/" + oid: {"sha": oid, "tag": tag, "object": {"type": "commit", "sha": commit}},
+        }
+        if change:
+            change(rows)
+        calls = []
+        def gh(*args):
+            calls.append(args)
+            key = args[1].removeprefix("repos/" + update.REPO + "/")
+            self.assertIn(key, rows)
+            return subprocess.CompletedProcess(args, 0, json.dumps(rows[key]), "")
+        return gh, calls
+
+    def test_latest_release_exact_annotated_tag(self):
+        gh, calls = self.responses()
+        self.assertEqual(update.latest_release(gh), (5, "refs/tags/v0.1.1", "a" * 40, "b" * 40))
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(any("heads/main" in call[1] for call in calls))
+
+    def test_invalid_release_never_falls_back_to_main(self):
+        for key, value in (("immutable", False), ("draft", True), ("prerelease", True),
+                           ("tag_name", "../main"), ("id", True), ("published_at", None)):
+            gh, calls = self.responses(change=lambda rows: rows["releases/latest"].update({key: value}))
+            with self.subTest(key=key), self.assertRaisesRegex(update.InstallCheckError, "UPDATE_LATEST_RELEASE_INVALID"):
+                update.latest_release(gh)
+            self.assertEqual(len(calls), 1)
+
+    def test_lightweight_and_wrong_tag_target_refused(self):
+        for key, row in (("git/ref/tags/v0.1.1", {"object": {"type": "commit"}}),
+                         ("git/tags/" + "b" * 40, {"tag": "v0.1.2"})):
+            gh, _ = self.responses(change=lambda rows: rows[key].update(row))
+            with self.subTest(key=key), self.assertRaisesRegex(update.InstallCheckError, "UPDATE_LATEST_TAG"):
+                update.latest_release(gh)
+
+    def test_api_failure_no_branch_fallback(self):
+        calls = []
+        def gh(*args):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 1, "", "HTTP 403")
+        with self.assertRaisesRegex(update.InstallCheckError, "UPDATE_RELEASE_API_FAILED"):
+            update.latest_release(gh)
+        self.assertEqual(len(calls), 1)
 
 
 class SwapTests(unittest.TestCase):

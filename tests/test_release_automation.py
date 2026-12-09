@@ -88,25 +88,30 @@ class ReleaseAutomationTests(unittest.TestCase):
 
     def test_immutable_fail_closed_before_writes(self):
         for result in ({"enabled": False}, {}):
-            with patch.object(release, "repo_api", return_value=result), \
+            with patch.object(release, "releases", return_value=None), \
+                    patch.object(release, "repo_api", return_value=result), \
                     patch.dict(os.environ, {"GH_TOKEN": "fixture"}), \
                     patch.object(release, "gh") as gh:
                 with self.assertRaises(release.Blocked):
                     release.publish(Path("unused"), TARGET, 1)
                 gh.assert_not_called()
-        with patch.object(release, "repo_api", side_effect=release.Blocked("API_HTTP_403")), \
+        with patch.object(release, "releases", return_value=None), \
+                patch.object(release, "repo_api", side_effect=release.Blocked("API_HTTP_403")), \
                 patch.object(release, "gh") as gh:
             with self.assertRaisesRegex(release.Blocked, "IMMUTABILITY_SETTINGS_UNVERIFIED"):
                 release.publish(Path("unused"), TARGET, 1)
             gh.assert_not_called()
 
     def test_draft_collision_never_written(self):
-        with patch.object(release, "immutable_settings"), \
-                patch.object(release, "releases", return_value={"draft": True}), \
-                patch.object(release, "gh") as gh:
-            with self.assertRaisesRegex(release.Blocked, "EXISTING_RELEASE_BLOCKED"):
-                release.publish(Path("unused"), TARGET, 1)
-            gh.assert_not_called()
+        for row in ({"draft": True}, {"draft": False, "prerelease": False, "immutable": False},
+                    {"draft": False, "prerelease": True, "immutable": True}):
+            with self.subTest(row=row), patch.object(release, "immutable_settings") as settings, \
+                    patch.object(release, "releases", return_value=row), \
+                    patch.object(release, "gh") as gh:
+                with self.assertRaisesRegex(release.Blocked, "EXISTING_RELEASE_BLOCKED"):
+                    release.publish(Path("unused"), TARGET, 1)
+                settings.assert_not_called()
+                gh.assert_not_called()
 
     def test_wrong_signer_and_artifact_metadata(self):
         with self.assertRaises(release.Blocked):
@@ -156,8 +161,19 @@ class ReleaseAutomationTests(unittest.TestCase):
                 patch.object(release, "verify_tag"), patch.object(release, "control_context"):
             release.publish(Path("fixture"), TARGET, 1)
             self.assertEqual(writes, ["draft", "publish"])
-            release.publish(Path("fixture"), TARGET, 0)
+            with patch.object(release, "immutable_settings", side_effect=AssertionError("admin API must not be used for existing immutable release")) as settings:
+                release.publish(Path("fixture"), TARGET, 0)
+                settings.assert_not_called()
             self.assertEqual(writes, ["draft", "publish"])
+
+    def test_release_list_unavailable_blocks_without_writes(self):
+        with patch.object(release, "releases", side_effect=release.Blocked("API_HTTP_403")), \
+                patch.object(release, "immutable_settings") as settings, \
+                patch.object(release, "gh") as gh:
+            with self.assertRaisesRegex(release.Blocked, "API_HTTP_403"):
+                release.publish(Path("unused"), TARGET, 1)
+            settings.assert_not_called()
+            gh.assert_not_called()
 
     def test_secret_requires_only_main_environment(self):
         env = {"name": "release-publish", "deployment_branch_policy":
