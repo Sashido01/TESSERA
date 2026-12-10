@@ -99,3 +99,7 @@ PR #114 прошёл CI 46138842130 и принят. Проверка main и т
 ## Совместимость с gh 2.106.1 — кандидат 0.0.127
 
 Новый [upstream frontmatter](https://github.com/cli/cli/blob/v2.106.1/internal/skills/frontmatter/frontmatter.go) добавляет `github-repo-id` как строку. [API TESSERA](https://api.github.com/repos/TalonSQU/TESSERA) подтверждает ID 1469133234. `gh_stage.py` принимает только прежние пять точных полей либо те же пять и точный ID; любой неверный ID блокируется, даже в legacy-режиме. Для новых установок gh 2.106.1 используйте `--require-repo-id`; CI требует ID, включая после rollback. Legacy-совместимость не доказывает неизменность repository identity, не авторизует apply и не заменяет проверку точного дерева/lockfile. Lockfile upstream не изменён между v2.105.0 и v2.106.1; реальный native CI необходим. Официальный [релиз](https://github.com/cli/cli/releases/tag/v2.106.1) содержит исправленную зависимость по [GO-2026-6278](https://pkg.go.dev/vuln/GO-2026-6278); подтверждение фактического бинарника и OSV ожидается. Профили владельца не меняются.
+
+## Production UP02 — 10.12.2026
+
+[Продолжение UP02 для Codex Desktop / Windows](PROFILE_UPDATE_PRODUCTION.md) по #159: сначала read-only инвентаризация, затем независимое доказательство старого дерева, thin CLI, эксклюзивность, восстановление и реальная приёмка. Существующее ядро сохраняется. До приёмки общий профиль BLOCKED.
