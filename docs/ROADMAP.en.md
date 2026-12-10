@@ -14,6 +14,9 @@
 - R02.2: reproducible comparisons of one skill enabled versus disabled with fixed model/harness/tasks/criteria; actual activation, execution, enforcement and performance are separate. Do not transfer historical PASS to changed contexts.
 - #140: composition and minimal contracts after agreement on the ADR and R01/R02 dependencies; #126 and #139 retain their own criteria. Do not begin a parallel architectural migration or mass component creation. Do not reserve releases in advance.
 
+- R02.1: minimal quality card accepted at v0.1.6 (Linux/Windows, integrity/installation PASS_RECORDED, remaining 13 NOT_VERIFIED); R02.2: Skill Lift arithmetic accepted at v0.1.7, exact main `e69040ba3cb68b644756722d0f5213b7354d40a3`, CI [48558964138](https://github.com/TalonSQU/TESSERA/actions/runs/48558964138) SUCCESS 6/6. Candidate 0.1.8 — [fixed pilot](SKILL_LIFT_PILOT.en.md), six read-only reasoning pairs; actual model trials NOT_RUN.
+- [#156 — TESSERA Cleanroom](https://github.com/TalonSQU/TESSERA/issues/156): approved separate logical cluster for independent development and provenance, CR01–CR09, linked to #140/#141. READY for planning, WAITING for implementation; start research and contract when integration slot is free, do not interrupt R02.2. No duplicated components, empty directories, claims of Strict Cleanroom without technical isolation or legal guarantees of authorship.
+
 The following sections preserve historical snapshots and plans; earlier pending publication of v0.1.0 is not the current state.
 
 **Purpose:** incremental development of a shared public Agent Skills catalog with one verifiable microversioning core and thin adapters for different agent systems.
