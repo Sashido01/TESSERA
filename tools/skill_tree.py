@@ -69,16 +69,16 @@ def snapshot_raw(root, budget, *, capture=None):
     return actual_version, hashes[""], digest, rows
 
 
-def verify(stage, raw_resolution):
-    resolution = read_resolution(raw_resolution)
+def _verify_rows(stage, rows):
+    """Internal byte proof; callers must establish the row contract separately."""
     stage = ordinary_root(stage)
     budget = Budget()
     root_id = identity(metadata(stage))
-    selected = {row["id"] for row in resolution["skills"]}
+    selected = {row["id"] for row in rows}
     require(not aliases(stage, selected, budget), "TREE_NAME_ALIAS")
     proofs = []
     observed = []
-    for row in resolution["skills"]:
+    for row in rows:
         root = stage / row["id"]
         actual_version, actual_tree, digest, entries = snapshot_raw(root, budget)
         require(actual_version == row["version"], "TREE_VERSION_MISMATCH")
@@ -96,8 +96,14 @@ def verify(stage, raw_resolution):
         for name, info in sorted(entries.items(), key=lambda row: (row[0].count("/"), row[0])):
             budget.check()
             require(identity(metadata(root / name)) == identity(info), "TREE_CHANGED")
+    return proofs, budget.read
+
+
+def verify(stage, raw_resolution):
+    resolution = read_resolution(raw_resolution)
+    proofs, bytes_read = _verify_rows(stage, resolution["skills"])
     return {"status": "RAW_TREE_MATCHES_SUPPLIED_OID", "operation": resolution["operation"],
-            "selection": resolution["selection"], "skills": proofs, "bytes_read": budget.read,
+            "selection": resolution["selection"], "skills": proofs, "bytes_read": bytes_read,
             "resolution_authenticity": "NOT_VERIFIED", "live_ref_freshness": "NOT_VERIFIED",
             "gh_metadata": "NOT_VERIFIED", "apply_authorized": False,
             "snapshot_atomic": False}

@@ -14,20 +14,20 @@ import os
 import pathlib
 import sys
 import time
+import subprocess
 
 from catalog_index import (CatalogError, MAX_CALLS, gh_transport, oid, require,
-                           resolve, select_tag)
+                           resolve, select_tag, observe_historical_pin)
 from profile_plan import (MAX_BYTES, MAX_DEPTH, MAX_ENTRIES, MAX_FILE,
                           MAX_TOTAL_READ, Budget, aliases, metadata,
                           ordinary_root, valid_name, read_resolution)
-from skill_tree import git_oid, verify
+from skill_tree import git_oid, _verify_rows
 
 MAX_STAGE_BYTES = min(MAX_TOTAL_READ, 32 * 1024 * 1024)
 
 
-def prepare(get, resolution, destination, *, latest=False):
-    """Fetch and verify all selected objects before creating any directories."""
-    checked = read_resolution(json.dumps(resolution, sort_keys=True).encode())
+def _prepare_objects(get, rows, refs, destination, *, latest_ref=None):
+    """Internal shared acquisition; wrappers validate the applicable contract."""
     destination = pathlib.Path(destination)
     parent = ordinary_root(destination.parent)
     require(valid_name(destination.name), "RAW_DESTINATION")
@@ -90,7 +90,7 @@ def prepare(get, resolution, destination, *, latest=False):
             trees[sha] = rows
         return trees[sha]
 
-    for row in checked["skills"]:
+    for row in rows:
         files, directories = {}, set()
         skill_bytes = 0
 
@@ -116,17 +116,15 @@ def prepare(get, resolution, destination, *, latest=False):
                 "RAW_METADATA")
         material[row["id"]] = (files, directories)
 
-    refs = [(checked["catalog_ref"], checked["catalog_tag_object"])]
-    refs.extend((row["ref"], row["tag_object"]) for row in checked["skills"])
     for ref, sha in refs:
         observed = request("git/ref/" + ref.removeprefix("refs/"))
         require(isinstance(observed, dict) and observed.get("ref") == ref
                 and isinstance(observed.get("object"), dict)
                 and observed["object"].get("type") == "tag"
                 and observed["object"].get("sha") == oid(sha), "RAW_REF_CHANGED")
-    if latest:
+    if latest_ref is not None:
         require("refs/tags/v" + select_tag(request("git/matching-refs/tags/v")) ==
-                checked["catalog_ref"], "RAW_LATEST_CHANGED")
+                latest_ref, "RAW_LATEST_CHANGED")
     require(time.monotonic() < deadline, "RAW_API_BUDGET")
     require((metadata(ordinary_root(parent)).st_dev, metadata(parent).st_ino) == parent_id
             and not aliases(parent, {destination.name.casefold()}, Budget()),
@@ -151,12 +149,39 @@ def prepare(get, resolution, destination, *, latest=False):
                 require(stream.write(data) == len(data), "RAW_WRITE")
             if os.name != "nt":
                 path.chmod(0o644)
-    result = verify(destination, json.dumps(checked, sort_keys=True).encode())
+    proofs, _ = _verify_rows(destination, rows)
+    return proofs, total, calls
+
+
+def prepare(get, resolution, destination, *, latest=False):
+    """Fetch and verify all selected objects before creating any directories."""
+    checked = read_resolution(json.dumps(resolution, sort_keys=True).encode())
+    refs = [(checked["catalog_ref"], checked["catalog_tag_object"])]
+    refs.extend((row["ref"], row["tag_object"]) for row in checked["skills"])
+    proofs, total, calls = _prepare_objects(
+        get, checked["skills"], refs, destination,
+        latest_ref=checked["catalog_ref"] if latest else None)
     return {"status": "RAW_STAGE_VERIFIED", "catalog_ref": checked["catalog_ref"],
-            "catalog_commit": checked["catalog_commit"], "skills": result["skills"],
+            "catalog_commit": checked["catalog_commit"], "skills": proofs,
             "bytes_written": total, "download_api_calls": calls,
             "install_authorized": False, "exclusive_access": "NOT_VERIFIED",
             "publication": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
+def prepare_history(get, destination, *, skill, skill_version, anchor_version, recorded_tree):
+    """Acquire one explicit historical tree, never a current install receipt."""
+    observed = observe_historical_pin(get, skill=skill, skill_version=skill_version,
+                                     anchor_version=anchor_version, recorded_tree=recorded_tree)
+    anchor, row = observed["historical_anchor"], observed["skill"]
+    refs = [(anchor["ref"], anchor["tag_object"]), (row["ref"], row["tag_object"])]
+    proofs, total, calls = _prepare_objects(get, [row], refs, destination)
+    return {"status": "HISTORICAL_RAW_STAGE_VERIFIED", "repository": observed["repository"],
+            "historical_anchor": anchor, "skills": proofs, "bytes_written": total,
+            "resolver_api_calls": observed["api_calls"], "download_api_calls": calls,
+            "install_authorized": False, "apply_authorized": False,
+            "repository_identity": "NOT_VERIFIED", "local_state": "NOT_VERIFIED",
+            "exclusive_access": "NOT_VERIFIED", "publication": "NOT_VERIFIED",
+            "snapshot_atomic": False}
 
 
 def main():
@@ -168,15 +193,29 @@ def main():
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--skill", action="append", default=[])
     scope.add_argument("--all", action="store_true")
+    parser.add_argument("--history", action="store_true", help="Acquire one explicit pre-index historical pin")
+    parser.add_argument("--skill-version")
+    parser.add_argument("--anchor-version")
+    parser.add_argument("--recorded-tree")
     args = parser.parse_args()
     try:
-        # Distinct bounded transport phases; the second rechecks live refs.
-        resolution = resolve(gh_transport(args.gh), args.version, skills=args.skill,
-                             all_skills=args.all, operation=args.operation)
-        result = prepare(gh_transport(args.gh), resolution, args.destination,
-                         latest=args.version is None)
-        result["resolver_api_calls"] = resolution["api_calls"]
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+        if args.history:
+            require(args.operation == "update" and args.version is None and not args.all
+                    and len(args.skill) == 1 and all((args.skill_version, args.anchor_version,
+                                                     args.recorded_tree)), "RAW_HISTORY_ARGUMENTS")
+            result = prepare_history(gh_transport(args.gh), args.destination, skill=args.skill[0],
+                                     skill_version=args.skill_version, anchor_version=args.anchor_version,
+                                     recorded_tree=args.recorded_tree)
+        else:
+            require(not any(x is not None for x in (args.skill_version, args.anchor_version,
+                                                     args.recorded_tree)), "RAW_HISTORY_ARGUMENTS")
+            # Distinct bounded transport phases; the second rechecks live refs.
+            resolution = resolve(gh_transport(args.gh), args.version, skills=args.skill,
+                                 all_skills=args.all, operation=args.operation)
+            result = prepare(gh_transport(args.gh), resolution, args.destination,
+                             latest=args.version is None)
+            result["resolver_api_calls"] = resolution["api_calls"]
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, CatalogError) else "RAW_RUNTIME"),
               file=sys.stderr)
         return 2
