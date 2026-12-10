@@ -85,3 +85,22 @@ class PilotPlanTests(unittest.TestCase):
         self.pack["cases"][-1]["rubric"]["activation_expected"] = "OBSERVED"
         with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_RUBRIC"):
             self.plan()
+
+    def test_trial_input_excludes_rubric_and_operator_metadata(self):
+        for case in self.pack["cases"]:
+            with self.subTest(case=case["id"]):
+                payload = pilot.trial_input(self.pack, self.context, case["id"])
+                self.assertEqual(set(payload), {"language", "fixture", "prompt"})
+                self.assertEqual(payload["prompt"], case["prompt"])
+                self.assertEqual(payload["fixture"], case["fixture"])
+                pair = next(row for row in self.plan()["plan"]["pairs"] if row["id"] == case["id"])
+                self.assertEqual(pilot.sha(payload), pair["fixture_sha256"])
+
+    def test_trial_input_rejects_unknown_case(self):
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_CASE_IDS"):
+            pilot.trial_input(self.pack, self.context, "unplanned")
+
+    def test_trial_input_requires_complete_context(self):
+        self.context["model_version"] = "NOT_VERIFIED"
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_CONTEXT_UNSPECIFIED"):
+            pilot.trial_input(self.pack, self.context, "unfinished-99")

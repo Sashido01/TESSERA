@@ -39,6 +39,18 @@ def sha(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
+def trial_input(pack, context, case_id):
+    """Return only the task material, excluding rubrics and operator metadata."""
+    report = prepare(pack, context)
+    require(isinstance(case_id, str) and case_id in EXPECTED_CASES, "LIFT_PACK_CASE_IDS")
+    case = next(row for row in pack["cases"] if row["id"] == case_id)
+    payload = {"language": pack["language"], "fixture": case["fixture"],
+               "prompt": case["prompt"]}
+    pair = next(row for row in report["plan"]["pairs"] if row["id"] == case_id)
+    require(sha(payload) == pair["fixture_sha256"], "LIFT_INPUT_MISMATCH")
+    return payload
+
+
 def prepare(pack, context):
     evidence.fields(context, CONTEXT_FIELDS)
     for value in context.values():
@@ -88,10 +100,12 @@ def prepare(pack, context):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context", required=True, type=Path)
+    parser.add_argument("--case", help="Emit only the specified case input; no rubric or arm metadata")
     args = parser.parse_args()
     try:
-        report = prepare(read_json(PACK, evidence.MAX_BYTES),
-                         read_json(args.context, evidence.MAX_BYTES))
+        pack = read_json(PACK, evidence.MAX_BYTES)
+        context = read_json(args.context, evidence.MAX_BYTES)
+        report = prepare(pack, context) if args.case is None else trial_input(pack, context, args.case)
     except (OSError, ValueError, TypeError, KeyError, RecursionError):
         print("BLOCKED: LIFT_PILOT_INPUT_INVALID", file=sys.stderr)
         return 2
