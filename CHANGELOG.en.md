@@ -8,6 +8,8 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 - Record actual first release v0.1.1, verified v0.1.3 baseline and next Assurance & Security steps under #141/#140. Preserve historical criteria, unfinished checks and independent pins; no new release intent.
 
+- Address insufficient Gitleaks total budget: bound Go runtime and check deadline without reducing coverage or disabling Docker parity. New CI required.
+
 ## 0.1.3 — Semi-automatic publication standard
 
 - Owner decision: automatic preparation and attestation, final publication only by local operator with explicit exact tag confirmation and existing gh auth. Release workflow without contents:write, secrets or deployments; exact artifact receipt and independent LF rebuild. RU/EN standard, negative and read-only regressions. PR #150 closed unmerged; no GitHub App/PAT. No new release intent; CI and next real release still require acceptance. #146.
