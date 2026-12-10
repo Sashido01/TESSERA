@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.9 — Prepared the isolated Skill Lift pilot
+
+- Added single-task emission without rubric or grading metadata. Bound emission to the previously recorded plan SHA-256; changed conditions, cases or criteria block emission. Seven new synthetic regressions and RU/EN protocols for local execution and independent scoring. Actual sessions, technical isolation and measured Skill Lift remain unverified. #141.
+- Recorded the approved writing style in AGENTS RU/EN: first-person past tense for Russian commits and PR titles, infinitives for future tasks. Preserved existing history. Pins, ZIP, workflows and release intent unchanged.
+
 ## 0.1.8 — Fixed Skill Lift pilot and Cleanroom direction
 
 - R02.2: six read-only reasoning pairs, 12 planned trials, exact Microversion Release pin, separate fixture/prompt/rubric and context, balanced order, 13 synthetic regressions. Actual model trials separate. #141.
