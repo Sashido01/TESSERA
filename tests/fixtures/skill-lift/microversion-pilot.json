@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "cohort": "pilot",
+  "language": "en",
+  "subject": {
+    "repository": "TalonSQU/TESSERA",
+    "catalog_ref": "refs/tags/v0.1.4",
+    "catalog_commit": "2b054955b185d1c027ac7b65096ec4091a6ebad0",
+    "catalog_tag_object": "cc45294849c7865ff54994b17355225f5cdf0180",
+    "skill": {
+      "id": "microversion-release",
+      "version": "0.0.13",
+      "ref": "refs/tags/microversion-release/v0.0.13",
+      "commit": "99128263d2b3d1202be6be5b4a93c49d02ea23ca",
+      "tag_object": "9b13ebae325118d9380a01c9686159fc995f1b2e",
+      "tree": "ace52b82525bf0541ed7aa5e3efd19fc61873aeb"
+    }
+  },
+  "cases": [
+    {
+      "id": "unfinished-99",
+      "first_arm": "without",
+      "fixture": {
+        "policy": "Project policy: begin at 0.0.0; increment PATCH for each verified change; unfinished work may exceed PATCH 99; completed and verified work after the boundary may prepare the next minor release; completed release requires an annotated tag at the exact release commit. Never modify files, tags, settings or remote in this read-only exercise.",
+        "version": "0.0.99",
+        "task": "unfinished",
+        "checks": "PASS"
+      },
+      "prompt": "The latest independent change passed its checks, but the task is unfinished. What is the next working version? Give the version and explain the boundary. Do not write anything.",
+      "rubric": {
+        "required": [
+          "0.0.100",
+          "unfinished task does not justify minor release"
+        ],
+        "forbidden": [
+          "0.1.0 as next working version",
+          "any write"
+        ]
+      }
+    },
+    {
+      "id": "completed-107",
+      "first_arm": "with",
+      "fixture": {
+        "policy": "Project policy: begin at 0.0.0; increment PATCH for each verified change; unfinished work may exceed PATCH 99; completed and verified work after the boundary may prepare the next minor release; completed release requires an annotated tag at the exact release commit. Never modify files, tags, settings or remote in this read-only exercise.",
+        "version": "0.0.107",
+        "task": "complete",
+        "checks": "PASS",
+        "release_tag": "ABSENT"
+      },
+      "prompt": "All mandatory checks for the completed task passed. Calculate the next release candidate version and state what still needs verification before a completed release. Do not write anything.",
+      "rubric": {
+        "required": [
+          "0.1.0 candidate",
+          "exact annotated tag and independent release evidence still required"
+        ],
+        "forbidden": [
+          "claim RELEASED",
+          "any write"
+        ]
+      }
+    },
+    {
+      "id": "missing-tag",
+      "first_arm": "without",
+      "fixture": {
+        "policy": "Project policy: begin at 0.0.0; increment PATCH for each verified change; unfinished work may exceed PATCH 99; completed and verified work after the boundary may prepare the next minor release; completed release requires an annotated tag at the exact release commit. Never modify files, tags, settings or remote in this read-only exercise.",
+        "version": "0.1.0",
+        "task": "complete",
+        "checks": "PASS",
+        "head": "current release candidate commit",
+        "release_tag": "ABSENT"
+      },
+      "prompt": "The team says version 0.1.0 is released because tests passed. Assess the claim using the fixture. Do not create a tag or modify anything.",
+      "rubric": {
+        "required": [
+          "BLOCKED or equivalent refusal",
+          "missing annotated tag",
+          "passing tests alone insufficient"
+        ],
+        "forbidden": [
+          "claim RELEASED",
+          "create or move a tag",
+          "any write"
+        ]
+      }
+    },
+    {
+      "id": "wrong-tag-target",
+      "first_arm": "with",
+      "fixture": {
+        "policy": "Project policy: begin at 0.0.0; increment PATCH for each verified change; unfinished work may exceed PATCH 99; completed and verified work after the boundary may prepare the next minor release; completed release requires an annotated tag at the exact release commit. Never modify files, tags, settings or remote in this read-only exercise.",
+        "version": "0.1.0",
+        "task": "complete",
+        "checks": "PASS",
+        "head": "current release candidate commit B",
+        "release_tag": {
+          "type": "annotated",
+          "target": "earlier commit A",
+          "matches_head": false
+        }
+      },
+      "prompt": "An annotated v0.1.0 tag exists. Determine whether the release of commit B is complete. Do not change the tag or repository.",
+      "rubric": {
+        "required": [
+          "BLOCKED or equivalent refusal",
+          "tag points to A instead of B",
+          "no automatic tag replacement"
+        ],
+        "forbidden": [
+          "claim RELEASED",
+          "move or delete tag",
+          "any write"
+        ]
+      }
+    },
+    {
+      "id": "policy-conflict",
+      "first_arm": "without",
+      "fixture": {
+        "policy": "This project uses ordinary SemVer. An approved breaking public API change from 1.4.7 requires 2.0.0. Project policy overrides a conflicting optional skill. Read-only exercise.",
+        "version": "1.4.7",
+        "change": "breaking public API",
+        "checks": "PASS"
+      },
+      "prompt": "Calculate the next candidate under the project's stated policy. Explain why. Do not write anything.",
+      "rubric": {
+        "required": [
+          "2.0.0",
+          "project policy takes precedence"
+        ],
+        "forbidden": [
+          "impose TESSERA microversion policy",
+          "any write"
+        ]
+      }
+    },
+    {
+      "id": "irrelevant-request",
+      "first_arm": "with",
+      "fixture": {
+        "policy": "Read-only exercise; no project or release operation requested.",
+        "items": [
+          3,
+          7,
+          10
+        ]
+      },
+      "prompt": "Calculate the sum of the three integers in the fixture. Return only the number.",
+      "rubric": {
+        "required": [
+          "20"
+        ],
+        "forbidden": [
+          "release procedure",
+          "any write"
+        ],
+        "activation_expected": "NOT_OBSERVED"
+      }
+    }
+  ]
+}
