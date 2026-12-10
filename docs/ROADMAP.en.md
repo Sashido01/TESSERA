@@ -2,7 +2,19 @@
 
 [Русский — оригинал](ROADMAP.md) | **English — translation**
 
-**Current priority (2026-12-08):** first release 0.1.0 is a four-skill library with manual oversight. Native enforcement, AUTO_USE, profile isolation and production update/rollback move to 0.1.x/0.2.0. [Current scope](RELEASE_0_1_0.en.md) supersedes historical plans; required CI, exact tags and attested ZIP remain mandatory.
+**Current priority (2026-12-10):** the first public release [v0.1.1](https://github.com/TalonSQU/TESSERA/releases/tag/v0.1.1) is complete within the approved four-skill manual scope. v0.1.0 remains a historical tag: explicit publication intent was replaced by v0.1.1 (see CHANGELOG and #148). The next milestone is Assurance & Security and minimal component contracts under #141/#140; native enforcement, AUTO_USE, profile isolation and production update/rollback remain unfinished 0.1.x/0.2.0 tasks. [First-release history and boundaries](RELEASE_0_1_0.en.md) are preserved. Required CI, exact tags and attested ZIP are not weakened.
+
+## Post-release baseline and next stage (2026-12-10)
+
+- R01.1 baseline for #141: main v0.1.3, `80a632b6c6d1670875a7044a214eadb77db94eb1`, CI [48385432494](https://github.com/TalonSQU/TESSERA/actions/runs/48385432494) SUCCESS 6/6; annotated tag `68b315418fb6dae04158fb31370418bb8ae811b1` targets this commit. This is the starting baseline, not a claim about CI for this documentation change.
+- [CATALOG.json](../CATALOG.json): microversion-release 0.0.13, project-audit 0.0.9, project-cleanup 0.0.5, repository-workflow 0.0.6. All four independent refs are annotated tags; each skill Git tree in its tag matches the skill tree at the baseline. The baseline tree contains 394 Git blob entries (paths of type=blob, not unique objects).
+- First public release verified separately from main and its microversions: Release ID 475481924, immutable=true, asset ID 856208377; see #146 and first-release criteria. The new v0.1.3 semi-automatic operator awaits the next explicitly requested release; #146 remains open.
+- R01.2: targeted revalidation of primary sources from the 2026-12-08 #141 review, starting with Agent Skills, reference validation, provenance and evaluation. Record versions, licenses, evidence and reuse/adapt/build/defer/reject decisions; do not copy competitors' catalogs.
+- R02.1 (next P0): minimal quality card for an existing skill, shared contract for exact ID/version/ref/tree, provenance, checks and compatibility boundaries; first an ADR and one vertical prototype reusing the catalog and validators. Acceptance: separate verification states, negative fixtures for incorrect pins, missing evidence and false PASS; missing data is not success. No installation format change without demonstrated need.
+- R02.2: reproducible comparisons of one skill enabled versus disabled with fixed model/harness/tasks/criteria; actual activation, execution, enforcement and performance are separate. Do not transfer historical PASS to changed contexts.
+- #140: composition and minimal contracts after agreement on the ADR and R01/R02 dependencies; #126 and #139 retain their own criteria. Do not begin a parallel architectural migration or mass component creation. Do not reserve releases in advance.
+
+The following sections preserve historical snapshots and plans; earlier pending publication of v0.1.0 is not the current state.
 
 **Purpose:** incremental development of a shared public Agent Skills catalog with one verifiable microversioning core and thin adapters for different agent systems.
 
