@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""UP02-P01: read-only metadata inventory, not migration or apply authorization."""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import stat
+import sys
+
+from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version
+from gh_stage import parse as parse_header
+from profile_plan import (Budget, MAX_FILE, aliases, metadata, identity, ordinary_root,
+                          read_file, read_resolution)
+import profile_lock as lock
+
+TRACKING = {"github-repo", "github-path", "github-ref", "github-tree-sha"}
+SOURCES = {"https://github.com/" + name: name for name in (REPO, LEGACY_REPO)}
+
+
+def regular(path, parent, limit, budget, watched):
+    info = metadata(path)
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            and info.st_dev == metadata(parent).st_dev and 0 < info.st_size <= limit,
+            "UPDATE_METADATA_FILE")
+    data = read_file(path, info, budget)
+    watched.append((path, identity(info)))
+    return data
+
+
+def inspect_one(profile, row, entries, budget, watched, absent):
+    name = row["id"]
+    result = {"id": name, "target_version": row["version"], "target_pin": row["ref"],
+              "target_tree": row["tree"], "decision": "BLOCKED",
+              "local_changes": "NOT_VERIFIED", "affected_files": "NOT_VERIFIED",
+              "historical_tree_proof": "NOT_VERIFIED"}
+    path = profile / name
+    try:
+        info = metadata(path)
+    except FileNotFoundError:
+        absent.append(path)
+        if name in entries:
+            return {**result, "reason": "LOCK_WITHOUT_DIRECTORY"}
+        return {**result, "decision": "INSTALL_CANDIDATE", "reason": "ABSENT_OBSERVED",
+                "installed": None, "lock": "ABSENT"}
+    try:
+        ordinary_root(path)
+        require(stat.S_ISDIR(info.st_mode) and info.st_dev == metadata(profile).st_dev,
+                "UPDATE_SKILL_DIRECTORY")
+        watched.append((path, identity(info)))
+        installed_version = regular(path / "VERSION", path, 64, budget, watched).decode("utf-8").strip()
+        version(installed_version)
+        values, tracking, _ = parse_header(regular(path / "SKILL.md", path, MAX_FILE, budget, watched))
+        require(values["name"] == name and isinstance(tracking, dict), "UPDATE_HEADER")
+        require(TRACKING <= set(tracking) <= TRACKING | {"github-pinned", "github-repo-id"},
+                "UPDATE_TRACKING_FIELDS")
+        source = SOURCES.get(tracking["github-repo"])
+        require(source is not None and tracking["github-path"] == row["path"], "UPDATE_SOURCE")
+        rid = tracking.get("github-repo-id")
+        require(rid is None or rid == REPO_ID, "UPDATE_REPOSITORY_ID")
+        tree = oid(tracking["github-tree-sha"])
+        ref, pin = tracking["github-ref"], tracking.get("github-pinned")
+        if pin is None:
+            require(ref in ("main", "refs/heads/main"), "UPDATE_FLOATING_REF")
+            kind = "FLOATING_MAIN_METADATA"
+        else:
+            require(pin == ref == "refs/tags/" + name + "/v" + installed_version,
+                    "UPDATE_PIN_METADATA")
+            kind = "PINNED_METADATA"
+        result["installed"] = {"version": installed_version, "source": source,
+                               "ref": ref, "pin": pin, "tree": tree,
+                               "repository_id": rid, "metadata_kind": kind}
+        entry = entries.get(name)
+        if name not in entries:
+            return {**result, "lock": "ABSENT", "reason": "LOCK_ENTRY_MISSING"}
+        keys = lock.KEYS if pin is not None else lock.KEYS - {"pinnedRef"}
+        expected = {"source": source, "sourceType": "github",
+                    "sourceUrl": "https://github.com/" + source + ".git",
+                    "skillPath": row["path"] + "/SKILL.md", "skillFolderHash": tree}
+        if pin is not None:
+            expected["pinnedRef"] = pin
+        require(isinstance(entry, dict) and set(entry) == keys
+                and all(entry.get(k) == v for k, v in expected.items())
+                and all(isinstance(entry.get(k), str) and 0 < len(entry[k]) <= 64
+                        for k in ("installedAt", "updatedAt")), "UPDATE_LOCK_MISMATCH")
+        reason = "HISTORICAL_BASELINE_REQUIRED"
+        if version(installed_version) > version(row["version"]):
+            reason = "DOWNGRADE_NOT_AUTHORIZED"
+        elif tree == row["tree"] and installed_version == row["version"]:
+            reason = "EXACT_TREE_BYTES_NOT_VERIFIED"
+        return {**result, "lock": "METADATA_AGREES", "reason": reason}
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return {**result, "reason": str(exc) if isinstance(exc, CatalogError)
+                else "UPDATE_METADATA_UNREADABLE"}
+
+
+def inspect(agents_root, resolution):
+    """Only selected VERSION/SKILL.md and shared lock metadata; no other skill bytes."""
+    desired = read_resolution(resolution)
+    require(desired["operation"] == "update", "UPDATE_OPERATION")
+    root = ordinary_root(agents_root)
+    require(root.name == ".agents", "UPDATE_SCOPE")
+    profile = ordinary_root(root / "skills")
+    ids = [identity(metadata(p)) for p in (root, profile)]
+    budget = Budget()
+    names = {row["id"] for row in desired["skills"]}
+    ambiguous = aliases(profile, names, budget)
+    before = lock.observed(root)
+    entries = lock.parse(before)["skills"]
+    lock.selected_aliases(entries, names)
+    watched, absent, results = [], [], []
+    for row in desired["skills"]:
+        budget.check()
+        if row["id"] in ambiguous:
+            results.append({"id": row["id"], "target_version": row["version"],
+                            "target_pin": row["ref"], "target_tree": row["tree"],
+                            "decision": "BLOCKED", "reason": "UPDATE_NAME_ALIAS",
+                            "local_changes": "NOT_VERIFIED", "affected_files": "NOT_VERIFIED",
+                            "historical_tree_proof": "NOT_VERIFIED"})
+            continue
+        try:
+            results.append(inspect_one(profile, row, entries, budget, watched, absent))
+        except (CatalogError, OSError) as exc:
+            results.append({"id": row["id"], "target_version": row["version"],
+                            "target_pin": row["ref"], "target_tree": row["tree"],
+                            "decision": "BLOCKED", "reason": str(exc) if isinstance(exc, CatalogError)
+                            else "UPDATE_METADATA_UNREADABLE",
+                            "local_changes": "NOT_VERIFIED", "affected_files": "NOT_VERIFIED",
+                            "historical_tree_proof": "NOT_VERIFIED"})
+    require([identity(metadata(ordinary_root(p))) for p in (root, profile)] == ids
+            and aliases(profile, names, budget) == ambiguous and lock.observed(root) == before,
+            "UPDATE_PROFILE_CHANGED")
+    for path, observed in watched:
+        budget.check()
+        require(identity(metadata(path)) == observed, "UPDATE_PROFILE_CHANGED")
+    for path in absent:
+        budget.check()
+        try:
+            metadata(path)
+        except FileNotFoundError:
+            continue
+        raise CatalogError("UPDATE_PROFILE_CHANGED")
+    return {"schema_version": 1, "status": "METADATA_INVENTORY_ONLY",
+            "selection": desired["selection"], "selected_count": len(results),
+            "decisions": results, "lock_sha256": lock.dig(before),
+            "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
+            "source_authenticity": "NOT_VERIFIED", "live_ref_freshness": "NOT_VERIFIED",
+            "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--agents-root", type=pathlib.Path, required=True)
+    parser.add_argument("--resolution", type=pathlib.Path, required=True)
+    args = parser.parse_args()
+    try:
+        parent = ordinary_root(args.resolution.parent)
+        root = ordinary_root(args.agents_root)
+        require(not args.resolution.is_relative_to(root), "UPDATE_RESOLUTION_SCOPE")
+        raw = regular(args.resolution, parent, 128 * 1024, Budget(), [])
+        result = inspect(root, raw)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        print("BLOCKED: UPDATE_INSPECT_INPUT_OR_PROFILE", file=sys.stderr)
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 1 if any(row["decision"] == "BLOCKED" for row in result["decisions"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
