@@ -15,7 +15,7 @@ TESSERA is a public library of portable Agent Skills, not a consuming applicatio
 6. Russian originals and English translations in the same change. `skills/<id>/SKILL.md` with matching name; portability, concise instructions, references on demand. Never publish secrets, personal data or local paths.
 7. Do not weaken protection, execute untrusted code, change other projects/profiles, or delete unique data, branches or worktrees. No force-push. No third-party skill managers, mandatory paid APIs or NVIDIA Tier 2/3.
 8. Quick size check after each stage, full inventory when warranted. After two repeated failures without new facts or 45–60 minutes without progress in a loop, diagnose locally, change approach or report BLOCKED. Do not stop productive work on a timer.
-9. Update only affected documentation, versions and evidence. Report PASS/PARTIAL/BLOCKED, actual SHA/checks, blockers, owner actions and the next step. Short clear Russian commit messages.
+9. Update only affected documentation, versions and evidence. Report PASS/PARTIAL/BLOCKED, actual SHA/checks, blockers, owner actions and the next step. Write short, natural Russian commit messages (including squash commits) and PR titles in the first-person past tense: «Добавил проверку», «Исправил ошибку», «Подготовил пилот». Describe actual completed work, not promises. Issues, tasks and future roadmap steps use infinitives: «Разработать», «Внедрить», «Исправить». CHANGELOG describes actual changes. Never rewrite existing history for style.
 
 ## Mandatory procedures by trigger
 - [Full contract and constraints](docs/AGENT_GATES.en.md): all former release, CI, security, install, update and storage gates are retained. Before an applicable operation read its section and links; the stricter gate prevails.

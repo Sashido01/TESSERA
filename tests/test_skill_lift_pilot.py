@@ -85,3 +85,54 @@ class PilotPlanTests(unittest.TestCase):
         self.pack["cases"][-1]["rubric"]["activation_expected"] = "OBSERVED"
         with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_RUBRIC"):
             self.plan()
+
+    def test_trial_input_excludes_rubric_and_operator_metadata(self):
+        for case in self.pack["cases"]:
+            with self.subTest(case=case["id"]):
+                payload = pilot.trial_input(self.pack, self.context, case["id"],
+                                            expected_plan_sha256=self.plan()["plan_sha256"])
+                self.assertEqual(set(payload), {"language", "fixture", "prompt"})
+                self.assertEqual(payload["prompt"], case["prompt"])
+                self.assertEqual(payload["fixture"], case["fixture"])
+                pair = next(row for row in self.plan()["plan"]["pairs"] if row["id"] == case["id"])
+                self.assertEqual(pilot.sha(payload), pair["fixture_sha256"])
+
+    def test_trial_input_rejects_unknown_case(self):
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_CASE_IDS"):
+            pilot.trial_input(self.pack, self.context, "unplanned",
+                              expected_plan_sha256=self.plan()["plan_sha256"])
+
+    def test_trial_input_requires_complete_context(self):
+        frozen = self.plan()["plan_sha256"]
+        self.context["model_version"] = "NOT_VERIFIED"
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_CONTEXT_UNSPECIFIED"):
+            pilot.trial_input(self.pack, self.context, "unfinished-99",
+                              expected_plan_sha256=frozen)
+
+    def test_trial_input_rejects_changed_prompt_after_freeze(self):
+        frozen = self.plan()["plan_sha256"]
+        self.pack["cases"][0]["prompt"] += " Changed after freeze."
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_FROZEN_PLAN_MISMATCH"):
+            pilot.trial_input(self.pack, self.context, "unfinished-99",
+                              expected_plan_sha256=frozen)
+
+    def test_trial_input_rejects_changed_rubric_after_freeze(self):
+        frozen = self.plan()["plan_sha256"]
+        self.pack["cases"][0]["rubric"]["required"].append("different scoring rule")
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_FROZEN_PLAN_MISMATCH"):
+            pilot.trial_input(self.pack, self.context, "unfinished-99",
+                              expected_plan_sha256=frozen)
+
+    def test_trial_input_rejects_changed_context_after_freeze(self):
+        frozen = self.plan()["plan_sha256"]
+        self.context["model_version"] = "different"
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_FROZEN_PLAN_MISMATCH"):
+            pilot.trial_input(self.pack, self.context, "unfinished-99",
+                              expected_plan_sha256=frozen)
+
+    def test_trial_input_rejects_invalid_frozen_digest(self):
+        for value in (None, "", "0" * 64):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(lift.LiftError, "LIFT_FROZEN_PLAN_MISMATCH"):
+                    pilot.trial_input(self.pack, self.context, "unfinished-99",
+                                      expected_plan_sha256=value)
