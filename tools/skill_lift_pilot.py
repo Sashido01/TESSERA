@@ -39,9 +39,12 @@ def sha(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def trial_input(pack, context, case_id):
+def trial_input(pack, context, case_id, *, expected_plan_sha256):
     """Return only the task material, excluding rubrics and operator metadata."""
     report = prepare(pack, context)
+    require(isinstance(expected_plan_sha256, str)
+            and evidence.SHA.fullmatch(expected_plan_sha256)
+            and expected_plan_sha256 == report["plan_sha256"], "LIFT_FROZEN_PLAN_MISMATCH")
     require(isinstance(case_id, str) and case_id in EXPECTED_CASES, "LIFT_PACK_CASE_IDS")
     case = next(row for row in pack["cases"] if row["id"] == case_id)
     payload = {"language": pack["language"], "fixture": case["fixture"],
@@ -101,11 +104,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context", required=True, type=Path)
     parser.add_argument("--case", help="Emit only the specified case input; no rubric or arm metadata")
+    parser.add_argument("--plan-sha256", help="Previously recorded plan digest; required with --case")
     args = parser.parse_args()
     try:
+        require((args.case is None) == (args.plan_sha256 is None),
+                "LIFT_FROZEN_PLAN_REQUIRED")
         pack = read_json(PACK, evidence.MAX_BYTES)
         context = read_json(args.context, evidence.MAX_BYTES)
-        report = prepare(pack, context) if args.case is None else trial_input(pack, context, args.case)
+        report = (prepare(pack, context) if args.case is None else
+                  trial_input(pack, context, args.case,
+                              expected_plan_sha256=args.plan_sha256))
     except (OSError, ValueError, TypeError, KeyError, RecursionError):
         print("BLOCKED: LIFT_PILOT_INPUT_INVALID", file=sys.stderr)
         return 2
