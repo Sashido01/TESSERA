@@ -260,3 +260,85 @@ class CatalogIndexTests(unittest.TestCase):
         self.assertEqual(c.resolve(api.__getitem__, skills=["alpha"], operation="update")["selected_count"], 1)
         with self.assertRaises(KeyError):
             c.resolve(api.__getitem__, all_skills=True, operation="update")
+
+    def historical_fixture(self):
+        api = self.fixture()
+        root = api["git/trees/" + "e" * 40]["tree"]
+        root[:] = [row for row in root if row["path"] != "CATALOG.json"]
+        api["git/tags/" + "c" * 40]["object"]["sha"] = "b" * 40
+        return api
+
+    def observe_history(self, api, **kwargs):
+        options = {"skill": "alpha", "skill_version": "0.0.1",
+                   "anchor_version": "0.0.99", "recorded_tree": "3" * 40}
+        options.update(kwargs)
+        return c.observe_historical_pin(api.__getitem__, **options)
+
+    def test_historical_pin_observation_has_no_catalog_or_apply_authority(self):
+        got = self.observe_history(self.historical_fixture())
+        self.assertEqual(got["status"], "HISTORICAL_PIN_OBSERVED")
+        self.assertEqual(got["historical_anchor"]["commit"], "b" * 40)
+        self.assertEqual(got["skill"]["tree"], "3" * 40)
+        self.assertFalse(got["install_authorized"])
+        self.assertFalse(got["apply_authorized"])
+        self.assertEqual(got["raw_tree_bytes"], "NOT_VERIFIED")
+        self.assertEqual(got["local_state"], "NOT_VERIFIED")
+        self.assertNotIn("catalog_ref", got)
+        import profile_plan
+        with self.assertRaises(c.CatalogError):
+            profile_plan.read_resolution(encoded(got))
+
+    def test_historical_pin_rejects_index_present(self):
+        api = self.fixture()
+        api["git/tags/" + "c" * 40]["object"]["sha"] = "b" * 40
+        with self.assertRaisesRegex(c.CatalogError, "HISTORY_USE_CATALOG_RESOLVER"):
+            self.observe_history(api)
+
+    def test_historical_pin_requires_same_anchored_commit(self):
+        api = self.historical_fixture()
+        api["git/tags/" + "c" * 40]["object"]["sha"] = "d" * 40
+        with self.assertRaisesRegex(c.CatalogError, "HISTORY_ANCHOR_COMMIT"):
+            self.observe_history(api)
+
+    def test_historical_pin_rejects_wrong_recorded_tree(self):
+        with self.assertRaisesRegex(c.CatalogError, "HISTORY_RECORDED_TREE_MISMATCH"):
+            self.observe_history(self.historical_fixture(), recorded_tree="4" * 40)
+
+    def test_historical_pin_rechecks_both_refs(self):
+        for target in ("git/ref/tags/v0.0.99", "git/ref/tags/alpha/v0.0.1"):
+            api = self.historical_fixture()
+            seen = 0
+            def get(path):
+                nonlocal seen
+                if path == target:
+                    seen += 1
+                    if seen == 2:
+                        return {**api[path], "object": {"type": "tag", "sha": "9" * 40}}
+                return api[path]
+            with self.subTest(target=target), self.assertRaisesRegex(c.CatalogError, "CATALOG_REF_CHANGED"):
+                c.observe_historical_pin(get, skill="alpha", skill_version="0.0.1",
+                                         anchor_version="0.0.99", recorded_tree="3" * 40)
+
+    def test_historical_pin_validates_inputs_before_api(self):
+        for change in ({"skill": "../alpha"}, {"skill_version": "main"},
+                       {"anchor_version": "bad"}, {"recorded_tree": "bad"}):
+            with self.subTest(change=change), self.assertRaises(c.CatalogError):
+                self.observe_history({}, **change)
+
+    def test_normal_resolver_never_falls_back_to_history(self):
+        with self.assertRaisesRegex(c.CatalogError, "CATALOG_TREE_ENTRY"):
+            c.resolve(self.historical_fixture().__getitem__, "0.0.99",
+                      skills=["alpha"], operation="update")
+
+    def test_historical_pin_checks_both_version_blobs(self):
+        for tree_sha, expected in (("e" * 40, "HISTORY_ROOT_VERSION"),
+                                   ("3" * 40, "HISTORY_SKILL_VERSION")):
+            api = self.historical_fixture()
+            rows = api["git/trees/" + tree_sha]["tree"]
+            raw = b"0.0.8\n"
+            sha = hashlib.sha1(("blob %d\0" % len(raw)).encode() + raw).hexdigest()
+            api["git/blobs/" + sha] = {"sha": sha, "encoding": "base64",
+                                       "size": len(raw), "content": base64.b64encode(raw).decode()}
+            next(row for row in rows if row["path"] == "VERSION")["sha"] = sha
+            with self.subTest(tree=tree_sha), self.assertRaisesRegex(c.CatalogError, expected):
+                self.observe_history(api)

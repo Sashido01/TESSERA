@@ -138,35 +138,33 @@ def selection(skills, all_skills):
     return set(skills)
 
 
-def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
-    """Resolve selected pins through a trusted read-only API. No fallback."""
-    names = selection(skills, all_skills)
-    require(operation in ("install", "update"), "CATALOG_OPERATION")
-    if requested is not None:
-        version(requested)
-    cache = {}
-    observed_refs = {}
-    calls = 0
+class GitObservation:
+    """Shared bounded, read-only Git object observation; no install authority."""
 
-    def fresh(path):
-        nonlocal calls
-        require(calls < MAX_CALLS, "CATALOG_CALL_LIMIT")
-        calls += 1
-        return get(path)
+    def __init__(self, get):
+        self.get = get
+        self.cache = {}
+        self.observed_refs = {}
+        self.calls = 0
 
-    def fetch(path):
-        if path not in cache:
-            cache[path] = fresh(path)
-        return cache[path]
+    def fresh(self, path):
+        require(self.calls < MAX_CALLS, "CATALOG_CALL_LIMIT")
+        self.calls += 1
+        return self.get(path)
 
-    def annotated(ref):
-        info = fetch("git/ref/" + ref.removeprefix("refs/"))
+    def fetch(self, path):
+        if path not in self.cache:
+            self.cache[path] = self.fresh(path)
+        return self.cache[path]
+
+    def annotated(self, ref):
+        info = self.fetch("git/ref/" + ref.removeprefix("refs/"))
         require(isinstance(info, dict) and info.get("ref") == ref, "CATALOG_REF_MISMATCH")
         obj = info.get("object")
         require(isinstance(obj, dict) and obj.get("type") == "tag", "CATALOG_ANNOTATED_REQUIRED")
         tag_sha = oid(obj.get("sha"))
-        observed_refs[ref] = tag_sha
-        tag = fetch("git/tags/" + tag_sha)
+        self.observed_refs[ref] = tag_sha
+        tag = self.fetch("git/tags/" + tag_sha)
         require(isinstance(tag, dict) and tag.get("sha") == tag_sha
                 and tag.get("tag") == ref.removeprefix("refs/tags/")
                 and isinstance(tag.get("message"), str) and tag["message"].strip(),
@@ -175,14 +173,14 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
         require(isinstance(target, dict) and target.get("type") == "commit", "CATALOG_DIRECT_COMMIT")
         return tag_sha, oid(target.get("sha"))
 
-    def tree(commit):
-        info = fetch("git/commits/" + commit)
+    def tree(self, commit):
+        info = self.fetch("git/commits/" + commit)
         require(isinstance(info, dict) and info.get("sha") == commit
                 and isinstance(info.get("tree"), dict), "CATALOG_COMMIT")
         return oid(info["tree"].get("sha"))
 
-    def entries(sha):
-        data = fetch("git/trees/" + sha)
+    def entries(self, sha):
+        data = self.fetch("git/trees/" + sha)
         require(isinstance(data, dict) and data.get("sha") == sha
                 and data.get("truncated") is False and isinstance(data.get("tree"), list)
                 and len(data["tree"]) <= 4096, "CATALOG_TREE")
@@ -193,15 +191,15 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
             result[row["path"]] = row
         return result
 
-    def entry(rows, name, kind, mode):
+    def entry(self, rows, name, kind, mode):
         row = rows.get(name)
         require(isinstance(row, dict) and row.get("type") == kind and row.get("mode") == mode,
                 "CATALOG_TREE_ENTRY")
         return oid(row.get("sha"))
 
-    def blob(rows, name):
-        sha = entry(rows, name, "blob", "100644")
-        data = fetch("git/blobs/" + sha)
+    def blob(self, rows, name):
+        sha = self.entry(rows, name, "blob", "100644")
+        data = self.fetch("git/blobs/" + sha)
         require(isinstance(data, dict) and data.get("sha") == sha and data.get("encoding") == "base64"
                 and type(data.get("size")) is int and 0 <= data["size"] <= MAX_INDEX
                 and isinstance(data.get("content"), str)
@@ -212,41 +210,53 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
                 "CATALOG_BLOB_HASH")
         return raw
 
-    selected = requested if requested is not None else select_tag(fetch("git/matching-refs/tags/v"))
+    def recheck(self):
+        # A second live observation catches persistent ref changes; not atomic.
+        for ref, tag_object in self.observed_refs.items():
+            info = self.fresh("git/ref/" + ref.removeprefix("refs/"))
+            require(isinstance(info, dict) and info.get("ref") == ref
+                    and isinstance(info.get("object"), dict)
+                    and info["object"].get("type") == "tag"
+                    and info["object"].get("sha") == tag_object, "CATALOG_REF_CHANGED")
+
+
+def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
+    """Resolve selected pins through a trusted read-only API. No fallback."""
+    names = selection(skills, all_skills)
+    require(operation in ("install", "update"), "CATALOG_OPERATION")
+    if requested is not None:
+        version(requested)
+    observer = GitObservation(get)
+
+    selected = requested if requested is not None else select_tag(observer.fetch("git/matching-refs/tags/v"))
     version(selected)
     catalog_ref = "refs/tags/v" + selected
-    tag_sha, commit = annotated(catalog_ref)
-    root = entries(tree(commit))
-    require(blob(root, "VERSION").decode("utf-8").strip() == selected, "CATALOG_ROOT_VERSION")
-    rows = parse_index(blob(root, "CATALOG.json"), catalog_version=selected)
-    catalog_skills = entries(entry(root, "skills", "tree", "040000"))
+    tag_sha, commit = observer.annotated(catalog_ref)
+    root = observer.entries(observer.tree(commit))
+    require(observer.blob(root, "VERSION").decode("utf-8").strip() == selected, "CATALOG_ROOT_VERSION")
+    rows = parse_index(observer.blob(root, "CATALOG.json"), catalog_version=selected)
+    catalog_skills = observer.entries(observer.entry(root, "skills", "tree", "040000"))
     require(set(catalog_skills) == {row["id"] for row in rows}, "CATALOG_SKILL_SET")
     for row in rows:
-        entry(catalog_skills, row["id"], "tree", "040000")
+        observer.entry(catalog_skills, row["id"], "tree", "040000")
     require(names.issubset(catalog_skills), "CATALOG_UNKNOWN_SKILL")
     selected_rows = rows if all_skills else [row for row in rows if row["id"] in names]
     resolved = []
     for row in selected_rows:
-        skill_tag, skill_commit = annotated(row["ref"])
-        skill_root = entries(tree(skill_commit))
-        skill_dirs = entries(entry(skill_root, "skills", "tree", "040000"))
-        skill_tree = entry(skill_dirs, row["id"], "tree", "040000")
-        require(skill_tree == entry(catalog_skills, row["id"], "tree", "040000"),
+        skill_tag, skill_commit = observer.annotated(row["ref"])
+        skill_root = observer.entries(observer.tree(skill_commit))
+        skill_dirs = observer.entries(observer.entry(skill_root, "skills", "tree", "040000"))
+        skill_tree = observer.entry(skill_dirs, row["id"], "tree", "040000")
+        require(skill_tree == observer.entry(catalog_skills, row["id"], "tree", "040000"),
                 "CATALOG_SKILL_TREE_MISMATCH")
-        skill_files = entries(skill_tree)
-        require(blob(skill_files, "VERSION").decode("utf-8").strip() == row["version"],
+        skill_files = observer.entries(skill_tree)
+        require(observer.blob(skill_files, "VERSION").decode("utf-8").strip() == row["version"],
                 "CATALOG_SOURCE_VERSION")
-        entry(skill_files, "SKILL.md", "blob", "100644")
+        observer.entry(skill_files, "SKILL.md", "blob", "100644")
         resolved.append({**row, "tag_object": skill_tag, "commit": skill_commit, "tree": skill_tree})
-    # A second live observation catches persistent ref changes; not atomic.
-    for ref, tag_object in observed_refs.items():
-        info = fresh("git/ref/" + ref.removeprefix("refs/"))
-        require(isinstance(info, dict) and info.get("ref") == ref
-                and isinstance(info.get("object"), dict)
-                and info["object"].get("type") == "tag"
-                and info["object"].get("sha") == tag_object, "CATALOG_REF_CHANGED")
+    observer.recheck()
     if requested is None:
-        require(select_tag(fresh("git/matching-refs/tags/v")) == selected,
+        require(select_tag(observer.fresh("git/matching-refs/tags/v")) == selected,
                 "CATALOG_LATEST_CHANGED")
     return {"status": "RESOLVED", "repository": REPO, "catalog_ref": catalog_ref,
             "catalog_tag_object": tag_sha, "catalog_commit": commit, "skills": resolved,
@@ -254,7 +264,48 @@ def resolve(get, requested=None, *, skills=(), all_skills=False, operation):
             "catalog_skill_count": len(rows), "selected_count": len(resolved),
             "unselected_count": len(rows) - len(resolved),
             "install_authorized": False, "local_state": "NOT_VERIFIED",
-            "publication": "NOT_VERIFIED", "snapshot_atomic": False, "api_calls": calls}
+            "publication": "NOT_VERIFIED", "snapshot_atomic": False, "api_calls": observer.calls}
+
+
+def observe_historical_pin(get, *, skill, skill_version, anchor_version, recorded_tree):
+    """Observe an explicit pre-index pin; never synthesize a catalog receipt.
+
+    The supplied historical root tag and the independent skill tag must
+    point to the same commit, with matching VERSION files and recorded tree.
+    No fallback from resolve(), no floating branch and no local byte proof.
+    """
+    selection([skill], False)
+    version(skill_version)
+    version(anchor_version)
+    oid(recorded_tree)
+    observer = GitObservation(get)
+    ref = "refs/tags/" + skill + "/v" + skill_version
+    anchor_ref = "refs/tags/v" + anchor_version
+    anchor_tag, anchor_commit = observer.annotated(anchor_ref)
+    skill_tag, commit = observer.annotated(ref)
+    require(commit == anchor_commit, "HISTORY_ANCHOR_COMMIT")
+    root = observer.entries(observer.tree(commit))
+    require("CATALOG.json" not in root, "HISTORY_USE_CATALOG_RESOLVER")
+    require(observer.blob(root, "VERSION").decode("utf-8").strip() == anchor_version,
+            "HISTORY_ROOT_VERSION")
+    dirs = observer.entries(observer.entry(root, "skills", "tree", "040000"))
+    actual_tree = observer.entry(dirs, skill, "tree", "040000")
+    require(actual_tree == recorded_tree, "HISTORY_RECORDED_TREE_MISMATCH")
+    files = observer.entries(actual_tree)
+    require(observer.blob(files, "VERSION").decode("utf-8").strip() == skill_version,
+            "HISTORY_SKILL_VERSION")
+    observer.entry(files, "SKILL.md", "blob", "100644")
+    observer.recheck()
+    return {"status": "HISTORICAL_PIN_OBSERVED", "repository": REPO,
+            "historical_anchor": {"ref": anchor_ref, "tag_object": anchor_tag,
+                                  "commit": anchor_commit},
+            "skill": {"id": skill, "path": "skills/" + skill, "version": skill_version,
+                      "ref": ref, "tag_object": skill_tag, "commit": commit,
+                      "tree": actual_tree},
+            "install_authorized": False, "apply_authorized": False,
+            "repository_identity": "NOT_VERIFIED", "raw_tree_bytes": "NOT_VERIFIED",
+            "local_state": "NOT_VERIFIED", "publication": "NOT_VERIFIED",
+            "snapshot_atomic": False, "api_calls": observer.calls}
 
 
 def gh_transport(executable, *, env=None, cwd=None):
@@ -287,11 +338,22 @@ def main():
     scope = remote.add_mutually_exclusive_group(required=True)
     scope.add_argument("--skill", action="append", default=[], help="Exact skill ID; repeat for a subset")
     scope.add_argument("--all", action="store_true", help="All skills in the selected catalog")
+    history = sub.add_parser("history", help="Observe an explicit pre-index historical skill pin")
+    history.add_argument("--gh", required=True, type=pathlib.Path)
+    history.add_argument("--skill", required=True)
+    history.add_argument("--skill-version", required=True)
+    history.add_argument("--anchor-version", required=True)
+    history.add_argument("--recorded-tree", required=True)
     args = parser.parse_args()
     try:
         if args.action == "check":
             result = {"status": "SOURCE_VERIFIED", "skills": check_source(args.root),
                       "publication": "NOT_VERIFIED", "install_authorized": False}
+        elif args.action == "history":
+            result = observe_historical_pin(gh_transport(args.gh), skill=args.skill,
+                                            skill_version=args.skill_version,
+                                            anchor_version=args.anchor_version,
+                                            recorded_tree=args.recorded_tree)
         else:
             result = resolve(gh_transport(args.gh), args.version, skills=args.skill,
                              all_skills=args.all, operation=args.operation)

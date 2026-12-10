@@ -13,3 +13,9 @@ Reads only VERSION and SKILL.md of selected folders plus shared lockfile; no oth
 ## Next step
 
 P02: establish trusted historical commit/tree per legacy copy, match raw bytes/modes to actual gh staging and lock; unknown tree/changes BLOCKED. Never resolve a floating historical copy using today's main. After provenance proof extend existing preflight and lock planner with a separate migration contract, including same-version metadata-only changes, without weakening normal downgrade refusal. P03–P07: thin command, exclusivity, recovery, hot swap or WAITING_RESTART and independent Windows Desktop acceptance under #159. Native profile unchanged. Candidate tests await CI.
+
+## P02 — explicit historical pin predating CATALOG.json (candidate)
+
+`python -B tools/catalog_index.py history --gh <absolute-gh> --skill microversion-release --skill-version 0.0.6 --anchor-version 0.0.88 --recorded-tree <observed-tree>`. Likewise project-audit 0.0.6 / anchor 0.0.86. Supply the actual claimed tree from read-only inventory; historical anchors confirmed in #159. History mode requires explicit independent skill tag and root tag pointing to the same commit without CATALOG.json. Rechecks both annotated refs, root and skill VERSION, tree and SKILL.md; shares the normal resolver's read-only Git observation core without fallback. Where an index exists use ordinary resolve (e.g. Project Audit 0.0.6 via 0.0.95).
+
+HISTORICAL_PIN_OBSERVED is not RESOLVED and is deliberately rejected by existing preflight. Matching supplied tree via trusted API does not establish repository identity, full raw bytes/modes, local provenance, lock, applicability or catalog freshness. Never transfer evidence to floating main or grant install/apply authority. Next: verified raw acquisition and safe gh metadata migration. Eight new synthetic regressions await CI; existing resolver and tests must remain compatible.
