@@ -81,3 +81,21 @@ class QualityPilotTests(unittest.TestCase):
         context["run_id"] = ""
         with self.assertRaisesRegex(CatalogError, "QUALITY_PILOT_CONTEXT"):
             quality_report(resolution, context, timestamp, proof)
+
+    def test_quality_pilot_platforms_are_separate(self):
+        resolution, context, timestamp, proof = self.fixture()
+        win = quality_report(resolution, context, timestamp, proof)
+        linux = quality_report(resolution, {**context, "platform": "linux"}, timestamp, proof)
+        self.assertNotEqual(win["card"]["snapshot_id"], linux["card"]["snapshot_id"])
+        self.assertEqual(win["card"]["counts"], linux["card"]["counts"])
+        record = next(row for row in linux["register"]["evidence"]
+                      if row["scope"] == "quality.installation")
+        self.assertIn("disposable linux CI only", record["limitations"][0])
+        record = next(row for row in win["register"]["evidence"]
+                      if row["scope"] == "quality.installation")
+        self.assertIn("disposable win32 CI only", record["limitations"][0])
+
+    def test_quality_pilot_rejects_unsupported_platform(self):
+        resolution, context, timestamp, proof = self.fixture()
+        with self.assertRaisesRegex(CatalogError, "QUALITY_PILOT_CONTEXT"):
+            quality_report(resolution, {**context, "platform": "darwin"}, timestamp, proof)

@@ -79,7 +79,7 @@ def quality_report(resolution, context, observed_at, proof):
             and all(isinstance(checked.get(key), str)
                     and re.fullmatch(r"[a-f0-9]{64}", checked[key])
                     for key in ("raw_sha256", "stage_sha256")), "QUALITY_PILOT_PROOF")
-    require(context.get("platform") == "win32"
+    require(context.get("platform") in ("win32", "linux")
             and context.get("scope") == "DISPOSABLE_GH_INSTALL"
             and context.get("gh_version") == VERSION
             and bool(re.fullmatch(r"[a-f0-9]{40}", context.get("check_commit", "")))
@@ -99,7 +99,8 @@ def quality_report(resolution, context, observed_at, proof):
     for name, limitations in (
         ("integrity", ["Exact Git tree, API raw bytes and gh stage parity; permitted gh frontmatter transformation.",
                        "Not signed provenance or proof of arbitrary future source authenticity."]),
-        ("installation", ["Fresh gh install, listing and lockfile on disposable Windows CI only.",
+        ("installation", ["Fresh gh install, listing and lockfile on disposable "
+                          + context["platform"] + " CI only.",
                           "Not owner profile, AI-client discovery, activation or execution."]),
     ):
         eid = "pilot-" + name
