@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.7 — Paired Skill Lift evaluation
+
+- R02.2: read-only arithmetic over a predeclared plan and paired records. Full denominator, separate outcomes/activation, no lift for incomplete pairs or observed/unverified control activation, exact pp fraction. 14 synthetic regressions, RU/EN ADR; actual model trials separate. Correct Linux context budget label without changing limits. No pin, ZIP, workflow or release intent changes. #141.
+
 ## 0.1.6 — Live skill quality-card verification
 
 - R02.1: isolated Microversion Release 0.0.13 pilot at exact catalog v0.1.4 in existing Windows hosted CI. Git/API raw parity, pinned gh install/list/lockfile and installed-tree verification; context, register, card and proof in the aggregate report. Two narrowly scoped PASS_RECORDED and the remaining 13 NOT_VERIFIED only after successful live verification. Four offline regressions. No pin, ZIP, workflow, permission or release intent changes. #141.

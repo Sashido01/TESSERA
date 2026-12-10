@@ -488,7 +488,7 @@ def accept(repo, cli, token, *, windows_ci=False):
                    "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
                    "scenario": "R02.1 exact Git/API/gh tree and lock",
                    "model": "NOT_USED", "client_activation": "NOT_RUN",
-                   "budget": "existing Windows CI limits"}
+                   "budget": "existing Windows CI limits" if windows_ci else "existing Linux CI limits"}
         pilot = quality_report(pinned, context,
                                datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), proof)
         require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
