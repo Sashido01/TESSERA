@@ -4,6 +4,7 @@ import pathlib
 import re
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -15,6 +16,14 @@ class GitleaksReviewTests(unittest.TestCase):
 
     def parse(self, rows, rc=0, log=None, size=15):
         return g.parse_scan(json.dumps(rows).encode(), self.log if log is None else log, rc, size)
+
+    def test_deadline_boundary(self):
+        for elapsed in (g.MAX_SECONDS, g.MAX_SECONDS + 1):
+            with self.subTest(elapsed=elapsed), patch.object(g.time, "monotonic", return_value=elapsed):
+                with self.assertRaisesRegex(g.InstallCheckError, "GITLEAKS_TOTAL_TIMEOUT"):
+                    g.check_deadline(0)
+        with patch.object(g.time, "monotonic", return_value=g.MAX_SECONDS - 0.01):
+            g.check_deadline(0)
 
     def test_fixed_scan_arguments(self):
         cli = pathlib.Path("gitleaks")

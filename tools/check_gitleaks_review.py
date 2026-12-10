@@ -23,6 +23,7 @@ FINDINGS_EXIT = 10
 MAX_FILE = 2 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_REPORT = 4 * 1024 * 1024
+MAX_SECONDS = 300  # Bounded host acceptance budget; job timeout remains 20 min.
 
 
 def inventory(repo):
@@ -113,6 +114,10 @@ def synthetic_marker():
     return b"AK" + b"IA" + b"Q7M4T6X2P3R5V7Z5"
 
 
+def check_deadline(started):
+    require(time.monotonic() - started < MAX_SECONDS, "GITLEAKS_TOTAL_TIMEOUT")
+
+
 def accept(repo, cli):
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
     require(cli.is_file() and os.access(cli, os.X_OK), "GITLEAKS_CLI_MISSING")
@@ -124,6 +129,8 @@ def accept(repo, cli):
         env = fixture_env(temp)
         env["PATH"] = str(cli.parent) + os.pathsep + env["PATH"]
         env["CI"] = "true"
+        # Avoid excess Go runtime threads; matches the isolated content scanner.
+        env["GOMAXPROCS"] = "1"
         # Run outside the source tree: no repository .gitleaksignore/config,
         # inherited GITLEAKS_* settings, or credentials.
         version = subprocess.run([str(cli), "version"], cwd=temp, env=env,
@@ -132,12 +139,15 @@ def accept(repo, cli):
         require(version.returncode == 0 and version.stdout.strip() == VERSION.encode(),
                 "GITLEAKS_VERSION_MISMATCH")
         fixture_entries = set(temp.iterdir())
+        check_deadline(started)
         clean, _, _ = scan(cli, temp, env, b"plain text fixture\n")
+        check_deadline(started)
         require(not clean, "GITLEAKS_CLEAN_FIXTURE_FAILED")
         # Fabricated, nonfunctional key-shaped marker, built in memory only.
         marker = synthetic_marker()
         negative, stdout, stderr = scan(
             cli, temp, env, b"fixture " + marker + b" # gitleaks:allow\n")
+        check_deadline(started)
         require(negative.get("aws-access-token", 0) > 0, "GITLEAKS_NEGATIVE_NOT_DETECTED")
         require(marker not in stdout and marker not in stderr, "GITLEAKS_REDACTION_FAILED")
         require(set(temp.iterdir()) == fixture_entries, "GITLEAKS_FIXTURE_UNEXPECTED_FILE")
@@ -149,8 +159,9 @@ def accept(repo, cli):
             if not content:
                 empty += 1
                 continue
-            require(time.monotonic() - started < 180, "GITLEAKS_TOTAL_TIMEOUT")
+            check_deadline(started)
             rules, _, _ = scan(cli, temp, env, content)
+            check_deadline(started)
             scanned += 1
             bytes_scanned += len(content)
             group = "tests" if "tests" in pathlib.PurePosixPath(name).parts else "other"
@@ -159,7 +170,10 @@ def accept(repo, cli):
         require(scanned > 0 and scanned + empty == len(original)
                 and bytes_scanned == sum(map(len, original.values())),
                 "GITLEAKS_TOTAL_COVERAGE_MISMATCH")
+        check_deadline(started)
         require(fingerprint(inventory(repo)) == before, "GITLEAKS_SOURCE_MUTATED")
+        check_deadline(started)
+    check_deadline(started)
     return {"execution": "PASS", "scanner": "gitleaks", "version": VERSION,
             "scope": "TRACKED_UTF8_CONTENT_STDIN", "policy": "ADVISORY_FINDINGS",
             "snapshot_sha256": hashlib.sha256(json.dumps(before, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
