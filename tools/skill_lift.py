@@ -89,6 +89,7 @@ def summarize(plan, results):
     paired = Counter({k: 0 for k in ("both_pass", "with_only", "without_only", "both_fail")})
     incomplete = []
     contaminated = []
+    unverified_control = []
     for name in sorted(pairs):
         observations = [trials.get((name, arm)) for arm in ARMS]
         for arm, row in zip(ARMS, observations):
@@ -97,6 +98,8 @@ def summarize(plan, results):
         control, intervention = observations
         if control and control["activation"] == "OBSERVED":
             contaminated.append(name)
+        elif control and control["activation"] == "NOT_VERIFIED":
+            unverified_control.append(name)
         if not all(row and row["result"] in ("PASS", "FAIL") for row in observations):
             incomplete.append(name)
             continue
@@ -108,10 +111,10 @@ def summarize(plan, results):
     # The complete predeclared denominator is required; no silent exclusion of
     # failed infrastructure, missing pairs, blocked trials or contaminated control.
     delta = counts["with"]["PASS"] - counts["without"]["PASS"]
-    eligible = not incomplete and not contaminated
+    eligible = not incomplete and not contaminated and not unverified_control
     return {
         "schema_version": 1,
-        "status": "PAIRED_RESULTS_RECORDED" if eligible else "INCOMPLETE_OR_CONTAMINATED",
+        "status": "PAIRED_RESULTS_RECORDED" if eligible else "INCOMPLETE_OR_UNVERIFIED_CONTROL",
         "plan_sha256": plan_sha,
         "results_sha256": hashlib.sha256(canonical(results)).hexdigest(),
         "cohort": plan["cohort"],
@@ -119,6 +122,7 @@ def summarize(plan, results):
         "pairs_complete": n - len(incomplete),
         "incomplete_pairs": incomplete,
         "contaminated_control_pairs": contaminated,
+        "unverified_control_pairs": unverified_control,
         "outcomes": counts,
         "activation": activations,
         "paired_outcomes": dict(paired),
@@ -134,11 +138,18 @@ def summarize(plan, results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
-    parser.add_argument("--results", required=True, type=Path)
+    parser.add_argument("--results", type=Path,
+                        help="Omit to describe and hash the predeclared plan")
     args = parser.parse_args()
     try:
-        report = summarize(read_json(args.plan, evidence.MAX_BYTES),
-                           read_json(args.results, evidence.MAX_BYTES))
+        plan = read_json(args.plan, evidence.MAX_BYTES)
+        if args.results is None:
+            plan_sha, pairs = plan_identity(plan)
+            report = {"schema_version": 1, "status": "PLAN_DESCRIBED",
+                      "plan_sha256": plan_sha, "pairs_planned": len(pairs),
+                      "cohort": plan["cohort"], "actual_execution": "NOT_VERIFIED"}
+        else:
+            report = summarize(plan, read_json(args.results, evidence.MAX_BYTES))
     except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
         known = (LiftError, evidence.EvidenceError)
         print(str(exc) if isinstance(exc, known) else "LIFT_INPUT_INVALID", file=sys.stderr)

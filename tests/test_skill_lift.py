@@ -24,7 +24,8 @@ class SkillLiftTests(unittest.TestCase):
                     "rubric_sha256": pair["rubric_sha256"],
                     "context_sha256": self.plan["context_sha256"],
                     "session_id": pair["id"] + "-" + arm, "result": "FAIL",
-                    "activation": "NOT_VERIFIED", "evidence_ref": "synthetic fixture",
+                    "activation": "NOT_OBSERVED" if arm == "without" else "NOT_VERIFIED",
+                    "evidence_ref": "synthetic fixture",
                 })
 
     def report(self):
@@ -63,6 +64,19 @@ class SkillLiftTests(unittest.TestCase):
         report = self.report()
         self.assertEqual(report["contaminated_control_pairs"], ["p1"])
         self.assertIsNone(report["lift_pp"])
+
+    def test_unknown_control_blocks_lift(self):
+        self.results["trials"][0]["activation"] = "NOT_VERIFIED"
+        report = self.report()
+        self.assertEqual(report["unverified_control_pairs"], ["p1"])
+        self.assertIsNone(report["lift_pp"])
+
+    def test_unobserved_intervention_is_not_use_proof(self):
+        self.results["trials"][1]["result"] = "PASS"
+        report = self.report()
+        self.assertEqual(report["lift_pp"], {"numerator": 100, "denominator": 2})
+        self.assertEqual(report["activation"]["with"]["NOT_VERIFIED"], 2)
+        self.assertEqual(report["actual_execution"], "NOT_VERIFIED")
 
     def test_mismatched_context_fixture_and_rubric(self):
         for key in ("context_sha256", "fixture_sha256", "rubric_sha256"):
