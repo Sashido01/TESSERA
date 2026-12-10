@@ -21,7 +21,8 @@ def resolution():
     }
 
 
-ARGS = dict(skill="microversion-release", catalog_version="0.1.3", context_sha256="f" * 64)
+ARGS = dict(skill="microversion-release", skill_version="0.0.13",
+            catalog_version="0.1.3", context_sha256="f" * 64)
 
 
 def register(subject):
@@ -93,6 +94,15 @@ class QualityCardTests(unittest.TestCase):
         for change in ({"catalog_version": "0.1.2"}, {"skill": "project-audit"}):
             with self.subTest(change=change), self.assertRaises(q.QualityCardError):
                 q.describe(self.resolution, **{**ARGS, **change})
+
+    def test_wrong_expected_skill_version_rejected(self):
+        with self.assertRaisesRegex(q.QualityCardError, "QUALITY_SKILL_VERSION"):
+            q.describe(self.resolution, **{**ARGS, "skill_version": "0.0.12"})
+
+    def test_invalid_selection_or_permission(self):
+        for change in ({"selected_count": True}, {"selection": "ALL"}, {"install_authorized": True}):
+            with self.subTest(change=change), self.assertRaisesRegex(q.QualityCardError, "QUALITY_RESOLUTION"):
+                q.describe({**self.resolution, **change}, **ARGS)
 
     def test_changed_context_and_tree_change_identity(self):
         self.resolution["skills"][0]["tree"] = "0" * 40

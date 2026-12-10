@@ -6,14 +6,14 @@ Status: candidate. Microversion Release is the first prototype; the contract app
 
 ## Decision
 
-Reuse [CATALOG.json](../CATALOG.json), the read-only resolver `tools/catalog_index.py` and [Evidence Core](../skills/project-audit/references/EVIDENCE_CORE.en.md). Keep the card outside the skill tree, do not change strict CATALOG v1 or duplicate release provenance. Input: saved exact-resolution receipt for one explicitly selected skill, independently specified expected catalog version and ID, SHA-256 of a separately retained context manifest. The manifest records actual client/model/harness versions, OS, settings, scenarios, criteria, tools and budget applicable to observations. Do not mix incomparable contexts. The manifest and raw log are not copied into the card.
+Reuse [CATALOG.json](../CATALOG.json), the read-only resolver `tools/catalog_index.py` and [Evidence Core](../skills/project-audit/references/EVIDENCE_CORE.en.md). Keep the card outside the skill tree, do not change strict CATALOG v1 or duplicate release provenance. Input: saved exact-resolution receipt for one explicitly selected skill, independently specified expected catalog version, skill ID and skill version, SHA-256 of a separately retained context manifest. The manifest records actual client/model/harness versions, OS, settings, scenarios, criteria, tools and budget applicable to observations. Do not mix incomparable contexts. The manifest and raw log are not copied into the card.
 
 `tools/skill_quality_card.py` checks pin shape consistency, binding complete catalog ref/tag object/commit and skill id/path/version/ref/tag object/commit/tree to the context digest. SHA-256 of canonical JSON of that structure and schema_version is the snapshot fingerprint. Any field change creates a different identity. This is not cryptographic proof of authenticity: the saved resolution and digest are caller-provided, API/source authenticity, content and actual environment are not verified. Obtain live exact resolution through the existing resolver; no loaded JSON authorizes installation or execution.
 
 ## Procedure
 
 1. Obtain exact resolution with existing `catalog_index.py resolve`, explicitly specifying catalog version, one `--skill` and trusted gh. Store the result outside the public repository.
-2. Pass this JSON to `python tools/skill_quality_card.py --resolution <resolution.json> --skill microversion-release --catalog-version 0.1.3 --context-sha256 <64-hex>`. Output contains subject, snapshot_id, snapshot_fingerprint and criteria_template, not a PASS claim.
+2. Pass this JSON to `python tools/skill_quality_card.py --resolution <resolution.json> --skill microversion-release --skill-version 0.0.13 --catalog-version 0.1.4 --context-sha256 <64-hex>`. Output contains subject, snapshot_id, snapshot_fingerprint and criteria_template, not a PASS claim.
 3. Prepare an Evidence Core v1 register with that ID/fingerprint and actual UTC as_of. For each scope in the template, include all associated records (or an empty list). Do not convert a historical/external report into a CHECK of the current context. Keep exact CI SHA/run ID and limitations in register source/limitations; do not include secrets.
 4. Repeat the command with `--register <register.json>`. The program does not write files, access the network or run checks. Exit 0 means a valid report, exit 2 invalid input. All records must be attached to their own scope, including negative records; unknown scopes, missing criteria, incorrect pins and mismatched snapshot block the report.
 
@@ -23,4 +23,6 @@ structure, integrity, provenance, security, deterministic_tests, installation, d
 
 ## Acceptance and boundaries
 
-Synthetic regressions: mismatched pin, expected version/ID, changed tree/context, incomplete criteria, omitted negative result, conflict, stale/indirect/missing evidence. Actual acceptance requires exact candidate CI, a separate live resolver and a register of verified observations for the first skill. Do not treat an example or exit 0 as evidence of actual execution. Changes to CATALOG, independent pins, release intent and permissions are outside this stage. No new dependencies.
+Synthetic regressions: mismatched pin, expected catalog or skill version/ID, canonical resolver output using a synthetic API, changed tree/context, incomplete criteria, omitted negative result, conflict, stale/indirect/missing evidence. Actual acceptance requires exact candidate CI, a separate live resolver and a register of verified observations for the first skill. Do not treat an example or exit 0 as evidence of actual execution. Changes to CATALOG, independent pins, release intent and permissions are outside this stage. No new dependencies.
+
+The experimental tool is available from the source tree, not included in the distributable catalog ZIP. The current prototype introduces neither a mandatory quality-card gate nor authentication of supplied evidence.

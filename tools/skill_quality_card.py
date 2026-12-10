@@ -35,9 +35,10 @@ def canonical(data):
                       separators=(",", ":"), allow_nan=False).encode("ascii")
 
 
-def describe(resolution, *, skill, catalog_version, context_sha256):
+def describe(resolution, *, skill, skill_version, catalog_version, context_sha256):
     """Bind the subject and supplied context; never authenticate an input receipt."""
     catalog.version(catalog_version)
+    catalog.version(skill_version)
     require(isinstance(skill, str) and len(skill) <= 64
             and catalog.NAME.fullmatch(skill), "QUALITY_SKILL")
     require(isinstance(context_sha256, str) and evidence.SHA.fullmatch(context_sha256),
@@ -60,6 +61,7 @@ def describe(resolution, *, skill, catalog_version, context_sha256):
     pin = {key: row[key] for key in ("id", "path", "version", "ref")}
     catalog.parse_index(canonical({"schema_version": 1, "repository": catalog.REPO,
                                    "skills": [pin]}))
+    require(row["version"] == skill_version, "QUALITY_SKILL_VERSION")
     for key in ("tag_object", "commit", "tree"):
         catalog.oid(row[key])
     subject = {
@@ -89,8 +91,8 @@ def describe(resolution, *, skill, catalog_version, context_sha256):
     }
 
 
-def card(resolution, register, *, skill, catalog_version, context_sha256):
-    result = describe(resolution, skill=skill, catalog_version=catalog_version,
+def card(resolution, register, *, skill, skill_version, catalog_version, context_sha256):
+    result = describe(resolution, skill=skill, skill_version=skill_version, catalog_version=catalog_version,
                       context_sha256=context_sha256)
     require(isinstance(register, dict) and isinstance(register.get("snapshot"), dict),
             "QUALITY_REGISTER")
@@ -134,13 +136,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resolution", required=True, type=Path)
     parser.add_argument("--skill", required=True)
+    parser.add_argument("--skill-version", required=True)
     parser.add_argument("--catalog-version", required=True)
     parser.add_argument("--context-sha256", required=True)
     parser.add_argument("--register", type=Path)
     args = parser.parse_args()
     try:
         resolution = read_json(args.resolution, RESOLUTION_LIMIT)
-        kwargs = dict(skill=args.skill, catalog_version=args.catalog_version,
+        kwargs = dict(skill=args.skill, skill_version=args.skill_version, catalog_version=args.catalog_version,
                       context_sha256=args.context_sha256)
         if args.register is None:
             result = describe(resolution, **kwargs)

@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.5 — Skill quality card
+
+- Experimental read-only adapter for exact resolver and Evidence Core: independent skill version, catalog/context identity, 15 distinct criteria, refusal on missing or inconsistent evidence references. RU/EN ADR and synthetic regressions; live acceptance separate. No pin, ZIP or release intent changes. #141.
+
 ## 0.1.4 — Post-release roadmap
 
 - Record actual first release v0.1.1, verified v0.1.3 baseline and next Assurance & Security steps under #141/#140. Preserve historical criteria, unfinished checks and independent pins; no new release intent.
