@@ -26,3 +26,9 @@ structure, integrity, provenance, security, deterministic_tests, installation, d
 Synthetic regressions: mismatched pin, expected catalog or skill version/ID, canonical resolver output using a synthetic API, changed tree/context, incomplete criteria, omitted negative result, conflict, stale/indirect/missing evidence. Actual acceptance requires exact candidate CI, a separate live resolver and a register of verified observations for the first skill. Do not treat an example or exit 0 as evidence of actual execution. Changes to CATALOG, independent pins, release intent and permissions are outside this stage. No new dependencies.
 
 The experimental tool is available from the source tree, not included in the distributable catalog ZIP. The current prototype introduces neither a mandatory quality-card gate nor authentication of supplied evidence.
+
+## Live Windows CI pilot (candidate)
+
+The existing `check_official_catalog_pins.py` adds an isolated R02.1 pilot. Fixed catalog v0.1.4, Microversion Release v0.0.13: exact tag objects, commits and tree are independently checked against GitHub API and local hosted-runner Git objects. Compare Git export, raw API download, fresh pinned gh installation, listing, lockfile and permitted frontmatter transformation. No new workflow, token, external dependency or owner profile required. Skill code is not executed.
+
+Context includes platform, Python/gh versions, run ID/attempt and exact checkout. Existing GH_CATALOG_PINS_PASS aggregate JSON retains context, resolution, register, stage proof and card, without raw CLI logs or token. Only integrity and installation become PASS_RECORDED after live checks; the remaining 13 are NOT_VERIFIED. Source authenticity, readiness and client activation are not certified by the card. Four offline regressions; actual live CI required. Never substitute floating main for the historical catalog.
