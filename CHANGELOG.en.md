@@ -4,6 +4,12 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.6 — Live skill quality-card verification
+
+- R02.1: isolated Microversion Release 0.0.13 pilot at exact catalog v0.1.4 in existing Windows hosted CI. Git/API raw parity, pinned gh install/list/lockfile and installed-tree verification; context, register, card and proof in the aggregate report. Two narrowly scoped PASS_RECORDED and the remaining 13 NOT_VERIFIED only after successful live verification. Four offline regressions. No pin, ZIP, workflow, permission or release intent changes. #141.
+
+- Correct live pilot scope in shared Linux/Windows driver; separate contexts, two new tests and full retest. First Windows pilot PASS, Linux CI FAIL before correction.
+
 ## 0.1.5 — Skill quality card
 
 - Experimental read-only adapter for exact resolver and Evidence Core: independent skill version, catalog/context identity, 15 distinct criteria, refusal on missing or inconsistent evidence references. RU/EN ADR and synthetic regressions; live acceptance separate. No pin, ZIP or release intent changes. #141.

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import sys
@@ -18,6 +20,7 @@ from check_official_local_install import (VERSION, InstallCheckError, fixture_en
 from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
 from check_official_skill_update import snapshot
 from gh_stage import verify
+import skill_quality_card as quality
 from catalog_raw import prepare as prepare_raw
 from profile_batch import preflight
 from profile_plan import ordinary_root
@@ -33,10 +36,89 @@ PREVIOUS = "0.0.113"
 UPDATED = "microversion-release"
 MISSING = "project-cleanup"
 NAMES = {"microversion-release", "project-audit", "project-cleanup", "repository-workflow"}
+QUALITY_CATALOG = "0.1.4"
+QUALITY_CATALOG_COMMIT = "2b054955b185d1c027ac7b65096ec4091a6ebad0"
+QUALITY_CATALOG_TAG = "cc45294849c7865ff54994b17355225f5cdf0180"
+QUALITY_SKILL_VERSION = "0.0.13"
+QUALITY_SKILL_COMMIT = "99128263d2b3d1202be6be5b4a93c49d02ea23ca"
+QUALITY_SKILL_TAG = "9b13ebae325118d9380a01c9686159fc995f1b2e"
+QUALITY_SKILL_TREE = "ace52b82525bf0541ed7aa5e3efd19fc61873aeb"
 
 
 def encoded(resolution):
     return json.dumps(resolution, sort_keys=True).encode("utf-8")
+
+
+def quality_pin(resolution):
+    require(resolution["catalog_ref"] == "refs/tags/v" + QUALITY_CATALOG
+            and resolution["catalog_commit"] == QUALITY_CATALOG_COMMIT
+            and resolution["catalog_tag_object"] == QUALITY_CATALOG_TAG
+            and resolution["selection"] == "EXPLICIT"
+            and len(resolution["skills"]) == 1, "QUALITY_PILOT_CATALOG")
+    row = resolution["skills"][0]
+    require(row == {"id": UPDATED, "path": "skills/" + UPDATED,
+                    "version": QUALITY_SKILL_VERSION,
+                    "ref": "refs/tags/" + UPDATED + "/v" + QUALITY_SKILL_VERSION,
+                    "commit": QUALITY_SKILL_COMMIT, "tag_object": QUALITY_SKILL_TAG,
+                    "tree": QUALITY_SKILL_TREE}, "QUALITY_PILOT_PIN")
+    return row
+
+
+def quality_report(resolution, context, observed_at, proof):
+    """Record narrowly scoped checks after successful live verification.
+
+    The output is a reproducible register, not authenticated evidence or a
+    general skill-quality verdict. Only this caller's two check scopes exist.
+    """
+    row = quality_pin(resolution)
+    require(proof.get("status") == "GH_STAGE_MATCHES_SUPPLIED_RAW_TREE"
+            and len(proof.get("skills", [])) == 1, "QUALITY_PILOT_PROOF")
+    checked = proof["skills"][0]
+    require(all(checked.get(key) == row[key] for key in
+                ("id", "version", "ref", "tree", "commit", "tag_object"))
+            and all(isinstance(checked.get(key), str)
+                    and re.fullmatch(r"[a-f0-9]{64}", checked[key])
+                    for key in ("raw_sha256", "stage_sha256")), "QUALITY_PILOT_PROOF")
+    require(context.get("platform") in ("win32", "linux")
+            and context.get("scope") == "DISPOSABLE_GH_INSTALL"
+            and context.get("gh_version") == VERSION
+            and bool(re.fullmatch(r"[a-f0-9]{40}", context.get("check_commit", "")))
+            and bool(re.fullmatch(r"[0-9]+", context.get("run_id", "")))
+            and bool(re.fullmatch(r"[0-9]+", context.get("run_attempt", ""))),
+            "QUALITY_PILOT_CONTEXT")
+    digest = hashlib.sha256(quality.canonical(context)).hexdigest()
+    kwargs = dict(skill=UPDATED, skill_version=QUALITY_SKILL_VERSION,
+                  catalog_version=QUALITY_CATALOG, context_sha256=digest)
+    description = quality.describe(resolution, **kwargs)
+    snapshot = {"id": description["snapshot_id"],
+                "fingerprint": description["snapshot_fingerprint"], "as_of": observed_at}
+    source = ("GitHub Actions run " + context["run_id"] + " attempt " +
+              context["run_attempt"] + " checkout " + context["check_commit"])
+    criteria = description["criteria_template"]
+    records = []
+    for name, limitations in (
+        ("integrity", ["Exact Git tree, API raw bytes and gh stage parity; permitted gh frontmatter transformation.",
+                       "Not signed provenance or proof of arbitrary future source authenticity."]),
+        ("installation", ["Fresh gh install, listing and lockfile on disposable "
+                          + context["platform"] + " CI only.",
+                          "Not owner profile, AI-client discovery, activation or execution."]),
+    ):
+        eid = "pilot-" + name
+        scope = "quality." + name
+        records.append({"id": eid, "snapshot_id": snapshot["id"],
+                        "fingerprint": snapshot["fingerprint"], "scope": scope,
+                        "kind": "CHECK", "result": "PASS", "source": source,
+                        "observed_at": observed_at, "limitations": limitations})
+        next(item for item in criteria if item["id"] == name)["evidence_ids"].append(eid)
+    register = {"schema_version": 1, "snapshot": snapshot, "criteria": criteria,
+                "evidence": records}
+    card = quality.card(resolution, register, **kwargs)
+    require(card["counts"] == {"NOT_VERIFIED": len(quality.DIMENSIONS) - 2,
+                               "PASS_RECORDED": 2}
+            and card["readiness"] == "NOT_VERIFIED" and not card["install_authorized"],
+            "QUALITY_PILOT_CARD")
+    return {"context": context, "resolution": resolution, "register": register,
+            "stage_proof": checked, "card": card}
 
 
 def export_raw(repo, env, root, resolution):
@@ -369,6 +451,46 @@ def accept(repo, cli, token, *, windows_ci=False):
                     and release_lock.read_bytes() == release_lock_before,
                     "CATALOG_RELEASE_DUPLICATE")
         verify_lock(release_lock, release)
+
+        # R02.1: live quality-card pilot at independently recorded 0.1.4.
+        # No downloaded skill execution, no model invocation, no owner profile.
+        quality_home, quality_env = isolated("quality-gh")
+        pinned = resolve(gh_transport(cli, env=quality_env, cwd=quality_home),
+                         QUALITY_CATALOG, skills=(UPDATED,), operation="install")
+        row = quality_pin(pinned)
+        for ref, expected_tag, expected_commit in (
+            (pinned["catalog_ref"], QUALITY_CATALOG_TAG, QUALITY_CATALOG_COMMIT),
+            (row["ref"], QUALITY_SKILL_TAG, QUALITY_SKILL_COMMIT),
+        ):
+            require(git_bytes(repo, quality_env, "rev-parse", ref).decode().strip() == expected_tag
+                    and git_bytes(repo, quality_env, "cat-file", "-t", ref).strip() == b"tag"
+                    and git_bytes(repo, quality_env, "rev-parse", ref + "^{commit}").decode().strip()
+                    == expected_commit, "QUALITY_PILOT_GIT_TAG")
+        require(git_bytes(repo, quality_env, "rev-parse",
+                          QUALITY_CATALOG_COMMIT + ":" + row["path"]).decode().strip()
+                == row["tree"], "QUALITY_PILOT_GIT_TREE")
+        quality_raw, quality_api, quality_stage = (temp / n for n in
+                                                   ("quality-raw", "quality-api", "quality-stage"))
+        export_raw(repo, quality_env, quality_raw, pinned)
+        prepare_raw(gh_transport(cli, env=quality_env, cwd=quality_home), pinned, quality_api)
+        require(tree_fingerprint(quality_api / UPDATED) == tree_fingerprint(quality_raw / UPDATED),
+                "QUALITY_PILOT_API_GIT_PARITY")
+        quality_lock = install(quality_home, quality_env, quality_stage, pinned)
+        proof = verify(quality_raw, quality_stage, encoded(pinned), require_repo_id=True)
+        require(verify(quality_api, quality_stage, encoded(pinned),
+                       require_repo_id=True)["skills"] == proof["skills"],
+                "QUALITY_PILOT_API_STAGE_PARITY")
+        verify_lock(quality_lock, pinned)
+        context = {"platform": sys.platform, "scope": "DISPOSABLE_GH_INSTALL",
+                   "gh_version": VERSION, "python_version": sys.version.split()[0],
+                   "check_commit": git_bytes(repo, quality_env, "rev-parse", "HEAD").decode().strip(),
+                   "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+                   "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+                   "scenario": "R02.1 exact Git/API/gh tree and lock",
+                   "model": "NOT_USED", "client_activation": "NOT_RUN",
+                   "budget": "existing Windows CI limits"}
+        pilot = quality_report(pinned, context,
+                               datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), proof)
         require(tree_fingerprint(repo / "skills") == before, "CATALOG_LIVE_SOURCE_MUTATED")
 
     return {"status": "PASS", "platform": sys.platform, "catalog": CURRENT, "previous_catalog": PREVIOUS,
@@ -386,6 +508,7 @@ def accept(repo, cli, token, *, windows_ci=False):
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
             "file_rollback": "PASS", "unselected_preservation": "PASS",
             "profile_lockfile_apply": "DISPOSABLE_PASS", "profile_lockfile_rollback": "DISPOSABLE_PASS",
+            "quality_card_pilot": pilot,
             "owner_profile": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
             "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
 
