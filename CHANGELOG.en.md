@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.11 — Restored history scan time allowance
+
+- Prepared narrow recovery after HISTORY_CONTAINER_BATCH_TIMEOUT on main 0.1.10 (run 48631632079). Increased isolated history total deadline from 660 to 840 s and job limit from 25 to 28 min; host 660 s, per-container 300 s, coverage, object/byte limits, isolation, scanner, parity and required gates preserved. Regression checks actual job timeout and 180 s reserve. New acceptance required; v0.1.10 unverified and untagged. Pins and release intent unchanged. Historical resolver preserved in separate draft. #159.
+
 ## 0.1.10 — Added legacy Codex installation diagnostics
 
 - Started production UP02 #159: prepared read-only metadata inventory for selected skills, legacy source, pin or floating main, tree and lockfile agreement. Matching metadata never authorizes replacement; unknown provenance and conflicts block. Ten synthetic regressions, RU/EN documentation. Shared profile, transactions, pins and ZIP unchanged; actual migration and Desktop acceptance separate.
