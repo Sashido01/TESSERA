@@ -2,6 +2,7 @@ import hashlib
 import io
 import threading
 import pathlib
+import re
 import sys
 import subprocess
 import tempfile
@@ -173,8 +174,12 @@ class HistoryContainerTests(unittest.TestCase):
 
     def test_history_budget_retains_hard_job_reserve(self):
         self.assertEqual(h.MAX_SECONDS, 660)
-        self.assertEqual(c.DEADLINE, 660)
-        self.assertGreaterEqual(1500 - h.MAX_SECONDS - c.DEADLINE, 180)
+        self.assertEqual(c.DEADLINE, 840)
+        workflow = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/validate.yml").read_text(encoding="utf-8")
+        section = workflow.split("\n  history_checks:\n", 1)[1].split("\n  source_secret_checks:\n", 1)[0]
+        job_minutes = int(re.search(r"(?m)^    timeout-minutes: ([0-9]+)$", section)[1])
+        self.assertEqual(job_minutes, 28)
+        self.assertGreaterEqual(60 * job_minutes - h.MAX_SECONDS - c.DEADLINE, 180)
 
     def test_snapshot_order_independent(self):
         self.assertEqual(h.history_snapshot({"a": 1, "b": 2}), h.history_snapshot({"b": 2, "a": 1}))

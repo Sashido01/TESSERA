@@ -248,7 +248,7 @@ jobs:
 
   history_checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 28
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
