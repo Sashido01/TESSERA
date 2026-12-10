@@ -118,6 +118,17 @@ class CatalogIndexTests(unittest.TestCase):
         self.assertEqual(result["local_state"], "NOT_VERIFIED")
         self.assertEqual(c.resolve(api.__getitem__, "0.0.99", all_skills=True, operation="update")["api_calls"], result["api_calls"]-2)
 
+    def test_quality_card_accepts_resolver_contract(self):
+        import skill_quality_card as q
+        api = self.fixture()
+        result = c.resolve(api.__getitem__, "0.0.99", skills=["alpha"], operation="install")
+        described = q.describe(result, skill="alpha", skill_version="0.0.1",
+                               catalog_version="0.0.99", context_sha256="0" * 64)
+        self.assertEqual(described["subject"]["skill"]["tree"], result["skills"][0]["tree"])
+        self.assertEqual(described["subject"]["catalog_commit"], result["catalog_commit"])
+        self.assertEqual(described["pin_verification"], "NOT_VERIFIED")
+        self.assertFalse(described["install_authorized"])
+
     def test_ref_annotation_and_direct_target_required(self):
         for path, replacement in (
             ("git/ref/tags/v0.0.99", {"ref": "refs/tags/v0.0.99", "object": {"type": "commit", "sha": "b"*40}}),
