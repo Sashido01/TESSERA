@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.10 — Added legacy Codex installation diagnostics
+
+- Started production UP02 #159: prepared read-only metadata inventory for selected skills, legacy source, pin or floating main, tree and lockfile agreement. Matching metadata never authorizes replacement; unknown provenance and conflicts block. Ten synthetic regressions, RU/EN documentation. Shared profile, transactions, pins and ZIP unchanged; actual migration and Desktop acceptance separate.
+- Recorded UP02 priority and evolution of Project Audit into the deep audit cluster #160 without duplicating the skill; R02.2 awaits native trials. Release intent unchanged.
+
 ## 0.1.9 — Prepared the isolated Skill Lift pilot
 
 - Added single-task emission without rubric or grading metadata. Bound emission to the previously recorded plan SHA-256; changed conditions, cases or criteria block emission. Seven new synthetic regressions and RU/EN protocols for local execution and independent scoring. Actual sessions, technical isolation and measured Skill Lift remain unverified. #141.

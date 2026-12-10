@@ -99,3 +99,7 @@ Required native Windows acceptance adds a step on a disposable GitHub-hosted run
 ## gh 2.106.1 compatibility — candidate 0.0.127
 
 New [upstream frontmatter](https://github.com/cli/cli/blob/v2.106.1/internal/skills/frontmatter/frontmatter.go) adds `github-repo-id` as a string. The [TESSERA API](https://api.github.com/repos/TalonSQU/TESSERA) confirms ID 1469133234. `gh_stage.py` accepts only the previous five exact fields or those five plus the exact ID; any wrong ID is blocked even in legacy mode. For fresh gh 2.106.1 installs use `--require-repo-id`; CI requires it including after rollback. Legacy compatibility does not prove immutable repository identity, authorize apply or replace exact tree/lockfile verification. Upstream lockfile is unchanged from v2.105.0 to v2.106.1; live native CI is required. The official [release](https://github.com/cli/cli/releases/tag/v2.106.1) uses the dependency fix for [GO-2026-6278](https://pkg.go.dev/vuln/GO-2026-6278); actual binary and OSV verification pending. Owner profiles unchanged.
+
+## Production UP02 — 2026-12-10
+
+[UP02 continuation for Codex Desktop / Windows](https://github.com/TalonSQU/TESSERA/issues/159): read-only inventory first, then independent historical-tree proof, thin CLI, exclusivity, recovery and real acceptance. Preserve existing core. Shared profile remains BLOCKED until acceptance.
