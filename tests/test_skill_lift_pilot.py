@@ -1,5 +1,4 @@
 """Fixed scenario-pack regressions; no model or Git operations."""
-from copy import deepcopy
 import pathlib
 import sys
 import unittest
@@ -65,4 +64,24 @@ class PilotPlanTests(unittest.TestCase):
     def test_duplicate_pair_rejected(self):
         self.pack["cases"][1]["id"] = self.pack["cases"][0]["id"]
         with self.assertRaisesRegex(lift.LiftError, "LIFT_PAIR"):
+            self.plan()
+
+    def test_wrong_subject_rejected(self):
+        self.pack["subject"]["skill"]["tree"] = "0" * 40
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_SUBJECT"):
+            self.plan()
+
+    def test_missing_rubric_requirements_rejected(self):
+        self.pack["cases"][0]["rubric"]["required"] = []
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_RUBRIC"):
+            self.plan()
+
+    def test_unknown_case_rejected(self):
+        self.pack["cases"][0]["id"] = "other"
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_CASE_IDS"):
+            self.plan()
+
+    def test_irrelevant_activation_control_rejected(self):
+        self.pack["cases"][-1]["rubric"]["activation_expected"] = "OBSERVED"
+        with self.assertRaisesRegex(lift.LiftError, "LIFT_PACK_RUBRIC"):
             self.plan()

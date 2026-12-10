@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.8 — Fixed Skill Lift pilot and Cleanroom direction
+
+- R02.2: six read-only reasoning pairs, 12 planned trials, exact Microversion Release pin, separate fixture/prompt/rubric and context, balanced order, 13 synthetic regressions. Actual model trials separate. #141.
+- Register approved Cleanroom cluster #156, CR01–CR09; link #140/#141 and RU/EN roadmap. Implementation awaits contract agreement and a free slot. Pins, ZIP, workflow and release intent unchanged.
+
 ## 0.1.7 — Paired Skill Lift evaluation
 
 - R02.2: read-only arithmetic over a predeclared plan and paired records. Full denominator, separate outcomes/activation, no lift for incomplete pairs or observed/unverified control activation, exact pp fraction. 14 synthetic regressions, RU/EN ADR; actual model trials separate. Correct Linux context budget label without changing limits. No pin, ZIP, workflow or release intent changes. #141.
