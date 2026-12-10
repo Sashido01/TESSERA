@@ -102,4 +102,4 @@ New [upstream frontmatter](https://github.com/cli/cli/blob/v2.106.1/internal/ski
 
 ## Production UP02 — 2026-12-10
 
-[UP02 continuation for Codex Desktop / Windows](PROFILE_UPDATE_PRODUCTION.en.md) under #159: read-only inventory first, then independent historical-tree proof, thin CLI, exclusivity, recovery and real acceptance. Preserve existing core. Shared profile remains BLOCKED until acceptance.
+[UP02 continuation for Codex Desktop / Windows](https://github.com/TalonSQU/TESSERA/issues/159): read-only inventory first, then independent historical-tree proof, thin CLI, exclusivity, recovery and real acceptance. Preserve existing core. Shared profile remains BLOCKED until acceptance.
