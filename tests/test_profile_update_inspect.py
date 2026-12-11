@@ -87,7 +87,74 @@ class UpdateInspectTests(unittest.TestCase):
         self.add("alpha")
         self.entries["alpha"]["skillFolderHash"] = "e" * 40
         self.write_lock()
-        self.assertEqual(self.inspect()["decisions"][0]["reason"], "UPDATE_LOCK_MISMATCH")
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["reason"], "UPDATE_LOCK_MISMATCH")
+        self.assertEqual(row["lock_diagnostics"]["fields"]["skillFolderHash"], "DIFFERS")
+
+    def test_lock_diagnostics_known_alternative_source_still_blocks(self):
+        self.add("alpha", source=u.LEGACY_REPO)
+        self.entries["alpha"].update(source=u.REPO, sourceUrl="https://github.com/" + u.REPO + ".git")
+        self.write_lock()
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["decision"], "BLOCKED")
+        self.assertEqual(row["reason"], "UPDATE_LOCK_MISMATCH")
+        self.assertEqual(row["lock"], "MISMATCH")
+        fields = row["lock_diagnostics"]["fields"]
+        self.assertEqual(fields["source"], "KNOWN_ALTERNATIVE_SOURCE")
+        self.assertEqual(fields["sourceUrl"], "KNOWN_ALTERNATIVE_SOURCE")
+        self.assertEqual(fields["skillFolderHash"], "MATCH")
+
+    def test_lock_diagnostics_never_disclose_unknown_keys_or_values(self):
+        self.add("alpha")
+        self.entries["alpha"]["private_fixture_key"] = "private_fixture_value"
+        self.entries["alpha"]["sourceUrl"] = "unrelated-private-fixture"
+        self.entries["alpha"]["installedAt"] = ""
+        self.entries["alpha"]["updatedAt"] = ["private_fixture_value"]
+        del self.entries["alpha"]["skillPath"]
+        self.write_lock()
+        report = self.inspect()
+        row = report["decisions"][0]
+        fields = row["lock_diagnostics"]["fields"]
+        self.assertEqual(row["reason"], "UPDATE_LOCK_MISMATCH")
+        self.assertEqual(fields["sourceUrl"], "DIFFERS")
+        self.assertEqual(fields["installedAt"], "INVALID_LENGTH")
+        self.assertEqual(fields["updatedAt"], "INVALID_TYPE")
+        self.assertEqual(fields["skillPath"], "MISSING")
+        self.assertEqual(row["lock_diagnostics"]["unknown_field_count"], 1)
+        for marker in ("private_fixture_key", "private_fixture_value", "unrelated-private-fixture"):
+            self.assertNotIn(marker, json.dumps(report))
+
+    def test_lock_diagnostics_floating_unexpected_pin_blocks(self):
+        self.add("alpha", floating=True)
+        self.entries["alpha"]["pinnedRef"] = "private-fixture-pin"
+        self.write_lock()
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["reason"], "UPDATE_LOCK_MISMATCH")
+        self.assertEqual(row["lock_diagnostics"]["fields"]["pinnedRef"], "UNEXPECTED")
+        self.assertNotIn("private-fixture-pin", json.dumps(row))
+
+    def test_lock_diagnostics_missing_pin_blocks(self):
+        self.add("alpha")
+        del self.entries["alpha"]["pinnedRef"]
+        self.write_lock()
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["lock_diagnostics"]["fields"]["pinnedRef"], "MISSING")
+        self.assertEqual(row["decision"], "BLOCKED")
+
+    def test_lock_diagnostics_non_object_blocks(self):
+        self.add("alpha")
+        self.entries["alpha"] = "private-fixture-entry"
+        self.write_lock()
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["lock_diagnostics"], {"entry": "INVALID_TYPE"})
+        self.assertNotIn("private-fixture-entry", json.dumps(row))
+
+    def test_lock_diagnostics_not_needed_for_matching_entry(self):
+        self.add("alpha")
+        row = self.inspect()["decisions"][0]
+        self.assertEqual(row["lock"], "METADATA_AGREES")
+        self.assertNotIn("lock_diagnostics", row)
+        self.assertEqual(row["decision"], "BLOCKED")
 
     def test_unknown_source_not_disclosed(self):
         self.add("alpha", source="other/private")
