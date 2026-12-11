@@ -17,7 +17,8 @@ import time
 import subprocess
 
 from catalog_index import (CatalogError, MAX_CALLS, gh_transport, oid, require,
-                           resolve, select_tag, observe_historical_pin)
+                           resolve, select_tag, observe_historical_pin, observe_floating_main,
+                           main_commit, verify_repository)
 from profile_plan import (MAX_BYTES, MAX_DEPTH, MAX_ENTRIES, MAX_FILE,
                           MAX_TOTAL_READ, Budget, aliases, metadata,
                           ordinary_root, valid_name, read_resolution)
@@ -26,7 +27,7 @@ from skill_tree import git_oid, _verify_rows
 MAX_STAGE_BYTES = min(MAX_TOTAL_READ, 32 * 1024 * 1024)
 
 
-def _prepare_objects(get, rows, refs, destination, *, latest_ref=None):
+def _prepare_objects(get, rows, refs, destination, *, latest_ref=None, expected_main=None):
     """Internal shared acquisition; wrappers validate the applicable contract."""
     destination = pathlib.Path(destination)
     parent = ordinary_root(destination.parent)
@@ -125,6 +126,9 @@ def _prepare_objects(get, rows, refs, destination, *, latest_ref=None):
     if latest_ref is not None:
         require("refs/tags/v" + select_tag(request("git/matching-refs/tags/v")) ==
                 latest_ref, "RAW_LATEST_CHANGED")
+    if expected_main is not None:
+        require(main_commit(request) == expected_main, "RAW_FLOATING_MAIN_CHANGED")
+        verify_repository(request)
     require(time.monotonic() < deadline, "RAW_API_BUDGET")
     require((metadata(ordinary_root(parent)).st_dev, metadata(parent).st_ino) == parent_id
             and not aliases(parent, {destination.name.casefold()}, Budget()),
@@ -184,6 +188,25 @@ def prepare_history(get, destination, *, skill, skill_version, anchor_version, r
             "snapshot_atomic": False}
 
 
+def prepare_floating(get, destination, *, skill, skill_version, anchor_version,
+                     recorded_tree, observed_ref):
+    """Acquire one exact historical witness, not a current or pinned resolution."""
+    observed = observe_floating_main(get, skill=skill, skill_version=skill_version,
+                                     anchor_version=anchor_version, recorded_tree=recorded_tree,
+                                     observed_ref=observed_ref)
+    anchor, row = observed["historical_anchor"], observed["skill"]
+    refs = [(anchor["ref"], anchor["tag_object"])]
+    proofs, total, calls = _prepare_objects(get, [row], refs, destination,
+                                            expected_main=observed["observed_main_commit"])
+    return {"status": "HISTORICAL_FLOATING_RAW_STAGE_VERIFIED",
+            "repository": observed["repository"], "repository_id": observed["repository_id"],
+            "historical_anchor": anchor, "observed_main_commit": observed["observed_main_commit"],
+            "skills": proofs, "bytes_written": total, "download_api_calls": calls,
+            "resolver_api_calls": observed["api_calls"], "install_commit": "NOT_VERIFIED",
+            "install_authorized": False, "apply_authorized": False, "local_state": "NOT_VERIFIED",
+            "exclusive_access": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gh", type=pathlib.Path, required=True)
@@ -197,15 +220,23 @@ def main():
     parser.add_argument("--skill-version")
     parser.add_argument("--anchor-version")
     parser.add_argument("--recorded-tree")
+    parser.add_argument("--floating", action="store_true", help="Use an older main-ancestor witness")
+    parser.add_argument("--observed-ref", choices=("main", "refs/heads/main"))
     args = parser.parse_args()
     try:
+        require(args.floating == (args.observed_ref is not None)
+                and (not args.floating or args.history), "RAW_FLOATING_ARGUMENTS")
         if args.history:
             require(args.operation == "update" and args.version is None and not args.all
                     and len(args.skill) == 1 and all((args.skill_version, args.anchor_version,
                                                      args.recorded_tree)), "RAW_HISTORY_ARGUMENTS")
-            result = prepare_history(gh_transport(args.gh), args.destination, skill=args.skill[0],
-                                     skill_version=args.skill_version, anchor_version=args.anchor_version,
-                                     recorded_tree=args.recorded_tree)
+            common = dict(skill=args.skill[0], skill_version=args.skill_version,
+                          anchor_version=args.anchor_version, recorded_tree=args.recorded_tree)
+            if args.floating:
+                result = prepare_floating(gh_transport(args.gh), args.destination,
+                                          observed_ref=args.observed_ref, **common)
+            else:
+                result = prepare_history(gh_transport(args.gh), args.destination, **common)
         else:
             require(not any(x is not None for x in (args.skill_version, args.anchor_version,
                                                      args.recorded_tree)), "RAW_HISTORY_ARGUMENTS")

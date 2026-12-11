@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from catalog_index import CatalogError, REPO
-from catalog_raw import prepare, prepare_history
+from catalog_index import CatalogError, REPO, REPO_ID
+from catalog_raw import prepare, prepare_history, prepare_floating
 from skill_tree import git_oid
 
 
@@ -211,4 +211,56 @@ class RawStageTests(unittest.TestCase):
                                         anchor_version="0.0.123", recorded_tree=self.tree)
         with self.assertRaisesRegex(CatalogError, "PROFILE_RESOLUTION"):
             prepare(self.get, result, self.dest)
+        self.assertFalse(self.dest.exists())
+
+
+    def floating_fixture(self):
+        self.history_fixture()
+        anchor, head = self.resolution["catalog_commit"], "9" * 40
+        self.api[""] = {"id": int(REPO_ID), "full_name": REPO}
+        self.api["git/ref/heads/main"] = {"ref": "refs/heads/main",
+                                         "object": {"type": "commit", "sha": head}}
+        self.api["compare/" + anchor + "..." + head + "?per_page=1"] = {
+            "status": "ahead", "ahead_by": 4, "behind_by": 0,
+            "base_commit": {"sha": anchor}, "merge_base_commit": {"sha": anchor}}
+
+    def floating(self, get=None):
+        return prepare_floating(get or self.get, self.dest, skill="alpha",
+                                skill_version="0.0.1", anchor_version="0.0.123",
+                                recorded_tree=self.tree, observed_ref="main")
+
+    def test_floating_acquires_exact_old_tree(self):
+        self.floating_fixture()
+        result = self.floating()
+        self.assertEqual(result["status"], "HISTORICAL_FLOATING_RAW_STAGE_VERIFIED")
+        self.assertEqual(result["skills"][0]["tree"], self.tree)
+        self.assertEqual(result["skills"][0]["ref"], "main")
+        self.assertEqual((self.dest / "alpha/references/example.md").read_bytes(), b"fixture\n")
+        self.assertFalse(result["apply_authorized"])
+        self.assertEqual(result["resolver_api_calls"] + result["download_api_calls"], len(self.calls))
+        self.assertNotIn("catalog_ref", result)
+
+    def test_floating_main_change_after_download_refused(self):
+        self.floating_fixture()
+        seen = 0
+
+        def get(path):
+            nonlocal seen
+            got = self.get(path)
+            if path == "git/ref/heads/main":
+                seen += 1
+                if seen == 3:
+                    got["object"]["sha"] = "8" * 40
+            return got
+
+        with self.assertRaisesRegex(CatalogError, "RAW_FLOATING_MAIN_CHANGED"):
+            self.floating(get)
+        self.assertFalse(self.dest.exists())
+
+    def test_floating_corrupt_blob_refused_before_write(self):
+        self.floating_fixture()
+        row = next(r for r in self.api["git/trees/" + self.tree]["tree"] if r["path"] == "SKILL.md")
+        self.api["git/blobs/" + row["sha"]]["content"] = base64.b64encode(b"tampered").decode()
+        with self.assertRaisesRegex(CatalogError, "RAW_BLOB_HASH"):
+            self.floating()
         self.assertFalse(self.dest.exists())
