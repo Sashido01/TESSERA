@@ -16,7 +16,7 @@ import sys
 
 from catalog_index import (CatalogError, GitObservation, REPO, gh_transport,
                            require, resolve, selection, verify_repository, version)
-from profile_plan import (Budget, disjoint, identity, metadata, ordinary_root,
+from profile_plan import (Budget, aliases, disjoint, identity, metadata, ordinary_root,
                           read_resolution, recheck_tree)
 from profile_update_inspect import inspect
 from profile_batch import preflight
@@ -154,6 +154,7 @@ def expected_operations(observation):
 def public_inventory(raw, rows, budget, watched):
     """Report only paths from independently matched raw trees."""
     result = {}
+    require(not aliases(raw, {row["id"] for row in rows}, budget), "CLI_STAGED_RAW_ALIAS")
     for row in rows:
         path = raw / row["id"]
         v, tree, digest, entries = snapshot_raw(path, budget)
@@ -175,7 +176,10 @@ def staged_preview(get, agents_root, stage_agents_root, stage_raw, *,
     No installation, repair, filesystem writes, or proof of stage isolation.
     A valid review digest never conveys apply permission.
     """
+    require(scope == "codex-user" and operation in ("install", "update"), "CLI_SCOPE")
     selection(skills, all_skills)
+    if catalog_version is not None:
+        version(catalog_version)
     prior_inputs = (baseline_version, baseline_agents_root, baseline_raw)
     require(all(x is None for x in prior_inputs) or
             (operation == "update" and all(x is not None for x in prior_inputs)),
@@ -235,12 +239,14 @@ def staged_preview(get, agents_root, stage_agents_root, stage_raw, *,
     if previous is not None:
         require(preview(bounded, current, **previous_options) == previous,
                 "CLI_STAGED_BASELINE_CHANGED")
-    second, after_lock = check()
-    require(second == first and after_lock == desired_lock, "CLI_STAGED_PLAN_CHANGED")
+    # Capture path scope before the final full verification so the raw trees
+    # (including old modes) also have to survive that last comparison.
     budget, watched = Budget(), []
-    incoming_files = public_inventory(raw, second["pins"], budget, watched)
+    incoming_files = public_inventory(raw, first["pins"], budget, watched)
     old_files = {} if previous is None else public_inventory(
         old_raw, previous["pins"], budget, watched)
+    second, after_lock = check()
+    require(second == first and after_lock == desired_lock, "CLI_STAGED_PLAN_CHANGED")
     actions = []
     for pin in second["pins"]:
         name = pin["id"]
@@ -252,7 +258,9 @@ def staged_preview(get, agents_root, stage_agents_root, stage_raw, *,
                         "old_raw_sha256": old_files.get(name, {}).get("raw_sha256")})
     require(lock.observed(current) == original and lock.observed(incoming) == fresh
             and (old_root is None or lock.observed(old_root) == old_lock)
-            and [identity(metadata(ordinary_root(p))) for p in watched_roots] == ids,
+            and [identity(metadata(ordinary_root(p))) for p in watched_roots] == ids
+            and not aliases(raw, set(incoming_files), budget)
+            and (old_raw is None or not aliases(old_raw, set(old_files), budget)),
             "CLI_STAGED_LOCK_OR_ROOT_CHANGED")
     for path, rows in watched:
         recheck_tree(path, rows, budget)

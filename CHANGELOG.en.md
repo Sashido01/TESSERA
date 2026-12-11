@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.18 — Added a plan with verified external staging
+
+- Connected normal pinned install/update/skip to CLI through existing preflight and lock planner. Exact immutable Release and previous published baseline, repeated refs/full snapshots, public relative paths and detached lock digest. 16 synthetic regressions and bilingual docs. Historical alias/floating and unknown lock remain separately blocked; external isolation, apply and Desktop are unverified. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.17 — Added read-only skill management CLI
 
 - Prepared thin install/update CLI: explicit scope, exact published immutable Release rather than development tag, skills/all selection, dry-run default, repeated pin and lock observations. Apply blocks before I/O. 14 synthetic regressions, bilingual docs; complete plan, staging, transactions and Desktop not accepted. #159. Pins, ZIP and release intent retained.

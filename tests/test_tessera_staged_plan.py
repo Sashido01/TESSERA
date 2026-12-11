@@ -227,6 +227,55 @@ class StagedTests(unittest.TestCase):
                              scope="codex-user", operation="update", all_skills=True)
         self.assertEqual(self.calls, [])
 
+    def test_late_old_raw_change_blocks_after_path_inventory(self):
+        options = self.mixed()
+        original = t.public_inventory
+
+        def changed(raw, *args):
+            result = original(raw, *args)
+            if raw == self.old_raw:
+                (raw / "alpha" / "old.txt").write_bytes(b"changed")
+            return result
+
+        with mock.patch.object(t, "public_inventory", side_effect=changed):
+            with self.assertRaisesRegex(ci.CatalogError, "GH_RAW_TREE_MISMATCH"):
+                self.plan(**options)
+
+    def test_late_lock_change_blocks_after_last_preflight(self):
+        original = t.preflight
+        calls = 0
+
+        def changed(*args, **kwargs):
+            nonlocal calls
+            result = original(*args, **kwargs)
+            calls += 1
+            if calls == 2:
+                self.fresh["alpha"]["updatedAt"] = "changed"
+                (self.stage / lock.NAME).write_bytes(lock.encoded(
+                    {"version": 3, "skills": self.fresh, "dismissed": {"fixture": True}}))
+            return result
+
+        with mock.patch.object(t, "preflight", side_effect=changed):
+            with self.assertRaisesRegex(ci.CatalogError, "CLI_STAGED_LOCK_OR_ROOT_CHANGED"):
+                self.plan()
+
+    def test_unselected_raw_and_installed_bytes_not_read(self):
+        import gh_stage
+        self.fresh = {"alpha": self.fresh["alpha"]}
+        self.write_locks()
+        for folder in (self.raw / "beta", self.stage / "skills" / "beta",
+                       self.current / "skills" / "beta"):
+            folder.mkdir(exist_ok=True)
+            (folder / "private.txt").write_bytes(b"private-fixture")
+        with mock.patch.object(gh_stage, "snapshot_raw", wraps=gh_stage.snapshot_raw) as compare, \
+                mock.patch.object(t, "snapshot_raw", wraps=t.snapshot_raw) as paths:
+            result = self.plan(all_skills=False, skills=("alpha",))
+        self.assertEqual([r["id"] for r in result["actions"]], ["alpha"])
+        for spy in (compare, paths):
+            self.assertTrue(spy.call_args_list)
+            self.assertEqual({call.args[0].name for call in spy.call_args_list}, {"alpha"})
+        self.assertNotIn("private.txt", json.dumps(result))
+
     def test_cli_partial_stage_arguments_block_before_transport(self):
         stderr = io.StringIO()
         with mock.patch.object(t, "gh_transport") as transport, contextlib.redirect_stderr(stderr):
