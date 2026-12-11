@@ -48,3 +48,8 @@ HISTORICAL_PIN_PROFILE_MATCH связывает сравнение bytes/modes �
 ## P02 — получение raw дерева floating main (кандидат)
 
 `python -B tools/catalog_raw.py --operation update --history --floating --observed-ref <main-or-refs/heads/main> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --gh <absolute-gh> --destination <new-private-stage>`. Перед созданием staging повторно сверяет tag, main и repository ID; те же проверки raw bytes, modes, путей и лимитов, без overwrite. HISTORICAL_FLOATING_RAW_STAGE_VERIFIED не разрешает apply и не устанавливает первоначальный commit установки. Три дополнительных fixture-регрессии NOT_RUN. Далее — сравнение floating metadata и lock.
+
+
+## P02 — сравнение floating main (кандидат)
+
+`gh_stage.py --history --floating --observed-ref <main-or-refs/heads/main> --raw <verified-raw-stage> --stage <observed-skills-root> --gh <absolute-gh> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --source <observed-known-repo>`. Сравнивает все bytes/modes с независимо подтверждённым историческим witness, требует отсутствие github-pinned, сверяет разрешённые source и ID, повторно наблюдает witness и main. Обычная pinned проверка не ослаблена. Четыре fixture-регрессии NOT_RUN. HISTORICAL_FLOATING_GH_BYTES_MATCH не доказывает lockfile или исходный commit установки и не разрешает apply.

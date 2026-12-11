@@ -48,3 +48,8 @@ HISTORICAL_PIN_PROFILE_MATCH binds byte/mode comparison to the observed lock dig
 ## P02 — floating main raw tree acquisition (candidate)
 
 `python -B tools/catalog_raw.py --operation update --history --floating --observed-ref <main-or-refs/heads/main> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --gh <absolute-gh> --destination <new-private-stage>`. Reobserves tag, main and repository ID before creating staging; the same raw byte/mode, path and limit checks, no overwrite. HISTORICAL_FLOATING_RAW_STAGE_VERIFIED neither authorizes apply nor establishes the original installation commit. Three additional fixture regressions NOT_RUN. Next: compare floating metadata and lock.
+
+
+## P02 — floating main comparison (candidate)
+
+`gh_stage.py --history --floating --observed-ref <main-or-refs/heads/main> --raw <verified-raw-stage> --stage <observed-skills-root> --gh <absolute-gh> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --source <observed-known-repo>`. Compares all bytes/modes against the independently witnessed old tree, requires absence of github-pinned, verifies supported source and ID, reobserves witness and main. Normal pinned comparison remains strict. Four fixture regressions NOT_RUN. HISTORICAL_FLOATING_GH_BYTES_MATCH is not lockfile or original install-commit evidence and does not authorize apply.
