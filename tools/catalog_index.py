@@ -373,14 +373,17 @@ def observe_floating_main(get, *, skill, skill_version, anchor_version, recorded
             "snapshot_atomic": False, "api_calls": observer.calls}
 
 
-def gh_transport(executable, *, env=None, cwd=None):
+def gh_transport(executable, *, env=None, cwd=None, releases=False):
     require(executable.is_absolute() and executable.is_file(), "CATALOG_GH_PATH")
     deadline = time.monotonic() + MAX_SECONDS
 
     def get(path):
         require(path in ("", "git/ref/heads/main") or
                 re.fullmatch(r"git/(?:matching-refs/tags/v|ref/tags/[a-z0-9./-]+|(?:tags|commits|trees|blobs)/[a-f0-9]{40})", path)
-                or re.fullmatch(r"compare/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1", path),
+                or re.fullmatch(r"compare/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1", path)
+                or (releases is True and (path == "releases/latest" or
+                    (path.startswith("releases/tags/v") and
+                     VERSION.fullmatch(path.removeprefix("releases/tags/v"))))),
                 "CATALOG_ENDPOINT")
         remaining = deadline - time.monotonic()
         require(remaining > 0, "CATALOG_TIMEOUT")
