@@ -132,7 +132,7 @@ def _observer(profile, stage, backup, log_root, preflight):
         budget = Budget()
         selected = names | {r["id"] for r in skipped}
         require(not any(aliases(p, selected, budget) for p in roots[:3]), "BATCH_ALIAS")
-        statuses = []
+        statuses, observations = [], []
         pending = False
         for record in records:
             forward, rollback, cancel = logs[record["id"]]
@@ -148,6 +148,8 @@ def _observer(profile, stage, backup, log_root, preflight):
             done = bool(history) and history[-1]["phase"] == "VERIFIED"
             pending = pending or not done
             statuses.append(done)
+            observations.append({"id": record["id"], "journal_phase": history[-1]["phase"] if history else "ABSENT",
+                                 "state": result["state"], "layout": result["layout"]})
         for row in skipped:
             for root in (profile, stage):
                 target = root / row["id"]
@@ -156,7 +158,7 @@ def _observer(profile, stage, backup, log_root, preflight):
             absent(backup / row["id"])
         stable()
         require(receipt_bytes(path) == expected_receipt, "BATCH_RECEIPT_CHANGED")
-        return statuses
+        return statuses, observations
 
     return contract, raw, path, existing, logs, stable, observe
 
@@ -165,11 +167,11 @@ def observe_batch(profile, stage, backup, log_root, preflight):
     """Observe forward-only batch state; no write, resume or authority."""
     contract, raw, path, existing, logs, stable, observe = _observer(
         profile, stage, backup, log_root, preflight)
-    completed = observe(existing)
+    completed, observations = observe(existing)
     return {"receipt": "ABSENT" if existing is None else "MATCH",
             "completed": [r["id"] for r, done in zip(contract["records"], completed) if done],
             "pending": [r["id"] for r, done in zip(contract["records"], completed) if not done],
-            "skipped": [r["id"] for r in contract["skipped"]]}
+            "skipped": [r["id"] for r in contract["skipped"]], "observations": observations}
 
 
 def execute(profile, stage, backup, log_root, preflight):
@@ -182,7 +184,7 @@ def execute(profile, stage, backup, log_root, preflight):
     contract, raw, path, existing, logs, stable, observe = _observer(
         profile, stage, backup, log_root, preflight)
     records, skipped = contract["records"], contract["skipped"]
-    completed = observe(existing)  # No writes if any selected item fails preliminary checks.
+    completed, _ = observe(existing)  # No writes if any selected item fails preliminary checks.
     if existing is None:
         write_receipt(path, raw)
         existing = raw
@@ -191,7 +193,7 @@ def execute(profile, stage, backup, log_root, preflight):
         require(receipt_bytes(path) == raw, "BATCH_RECEIPT_CHANGED")
         if not done:
             advance(profile, stage, backup, *logs[record["id"]], record)
-    require(all(observe(existing)), "BATCH_POSTCHECK")
+    require(all(observe(existing)[0]), "BATCH_POSTCHECK")
     return {"status": "BATCH_COMPLETED_OBSERVED",
             "completed": [r["id"] for r in records],
             "skipped": [r["id"] for r in skipped],

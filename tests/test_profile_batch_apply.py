@@ -172,6 +172,7 @@ class BatchApplyTests(unittest.TestCase):
         self.assertEqual(result["lock_phase"], "PREPARE")
         self.assertEqual(result["pending"], ["alpha", "beta"])
         self.assertEqual(result["receipt"], "ABSENT")
+        self.assertEqual([r["state"] for r in result["observations"]], ["NOT_STARTED", "NOT_STARTED"])
         self.assertEqual(result["decision"], "BLOCKED")
         self.assertFalse(result["apply_authorized"])
         self.check_initial()
@@ -208,7 +209,8 @@ class BatchApplyTests(unittest.TestCase):
             result = real(*args)
             changed.calls += 1
             if changed.calls == 2:
-                return {**result, "pending": []}
+                return {**result, "observations": [{**result["observations"][0],
+                        "journal_phase": "PREPARED"}, *result["observations"][1:]]}
             return result
         changed.calls = 0
         with mock.patch.object(transaction, "observe_batch", side_effect=changed):

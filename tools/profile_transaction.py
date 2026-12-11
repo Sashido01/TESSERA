@@ -98,10 +98,11 @@ def observe_forward_recovery(file_roots, lock_roots, contract, before, after):
     """
     require(len(file_roots) == len(lock_roots) == 4, "TRANSACTION_ROOT_COUNT")
     stable = roots_guard(file_roots, lock_roots)
-    original, raw = manifest(contract)
+    _, raw = manifest(contract)
 
     def observe():
         stable()
+        lock_receipt_before = receipt_bytes(lock_roots[3] / "lock-change.json")
         lock_state = phase(lock_roots, before, after)
         files = observe_batch(*file_roots, contract)
         if lock_state == "PREPARE":
@@ -110,17 +111,18 @@ def observe_forward_recovery(file_roots, lock_roots, contract, before, after):
             require(not files["pending"] and files["receipt"] == "MATCH",
                     "TRANSACTION_FILES_INCOMPLETE")
             complete(file_roots, contract)
-        require(phase(lock_roots, before, after) == lock_state,
+        require(phase(lock_roots, before, after) == lock_state
+                and receipt_bytes(lock_roots[3] / "lock-change.json") == lock_receipt_before,
                 "TRANSACTION_LOCK_CHANGED")
         stable()
-        return lock_state, files
+        return lock_state, files, lock.dig(lock_receipt_before)
 
     first = observe()
     require(observe() == first and manifest(contract)[1] == raw,
             "TRANSACTION_RECOVERY_CHANGED")
-    lock_state, files = first
+    lock_state, files, receipt_sha = first
     return {"status": "FORWARD_RECOVERY_OBSERVATION_ONLY", "lock_phase": lock_state,
-            **files, "before_lock_sha256": lock.dig(before),
+            **files, "lock_receipt_sha256": receipt_sha, "before_lock_sha256": lock.dig(before),
             "after_lock_sha256": lock.dig(after),
             "decision": "BLOCKED", "reason": "RECOVERY_AUTHORITY_NOT_VERIFIED",
             "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
