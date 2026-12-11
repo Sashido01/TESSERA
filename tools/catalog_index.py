@@ -38,6 +38,28 @@ def require(condition, code):
         raise CatalogError(code)
 
 
+def gh_failure_code(base, result):
+    """Fixed diagnostic suffix only. CLI text is an observation, not HTTP proof.
+
+    Never return stderr, stdout, command arguments, paths or unknown values.
+    Recognize only one unambiguous reported HTTP status in bounded stderr.
+    Success with missing expected output is distinct from a nonzero exit.
+    """
+    require(isinstance(base, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,60}", base),
+            "CATALOG_DIAGNOSTIC_CODE")
+    if result.returncode == 0:
+        return base + "_EXPECTED_OUTPUT"
+    stderr = result.stderr
+    if isinstance(stderr, bytes) and len(stderr) <= 65536:
+        stderr = stderr.decode("ascii", errors="replace")
+    if isinstance(stderr, str) and len(stderr) <= 65536:
+        matches = re.findall(r"\(HTTP ([45][0-9]{2})\)|(?m:^\s*(?:gh: )?HTTP ([45][0-9]{2}):)", stderr)
+        codes = {first or second for first, second in matches}
+        if len(codes) == 1:
+            return base + "_HTTP_REPORTED_" + codes.pop()
+    return base + "_UNCLASSIFIED"
+
+
 def unique_pairs(items):
     result = {}
     for key, value in items:
@@ -406,11 +428,17 @@ def gh_transport(executable, *, env=None, cwd=None, releases=False):
                 "CATALOG_ENDPOINT")
         remaining = deadline - time.monotonic()
         require(remaining > 0, "CATALOG_TIMEOUT")
-        run = subprocess.run([str(executable), "api", "--hostname", "github.com",
-                              "--method", "GET", "repos/" + REPO + ("/" + path if path else "")],
-                             stdin=subprocess.DEVNULL, capture_output=True,
-                             timeout=min(20, remaining), check=False, env=env, cwd=cwd)
-        require(run.returncode == 0 and time.monotonic() < deadline, "CATALOG_API_FAILED")
+        try:
+            run = subprocess.run([str(executable), "api", "--hostname", "github.com",
+                                  "--method", "GET", "repos/" + REPO + ("/" + path if path else "")],
+                                 stdin=subprocess.DEVNULL, capture_output=True,
+                                 timeout=min(20, remaining), check=False, env=env, cwd=cwd)
+        except subprocess.TimeoutExpired as exc:
+            raise CatalogError("CATALOG_API_FAILED_TIMEOUT") from exc
+        except OSError as exc:
+            raise CatalogError("CATALOG_API_FAILED_PROCESS_UNAVAILABLE") from exc
+        require(run.returncode == 0, gh_failure_code("CATALOG_API_FAILED", run))
+        require(time.monotonic() < deadline, "CATALOG_TIMEOUT")
         return decode(run.stdout, MAX_REPLY)
     return get
 

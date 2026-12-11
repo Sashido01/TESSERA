@@ -21,7 +21,7 @@ from check_official_local_install import (
     tree_fingerprint, InstallCheckError,
 )
 
-from catalog_index import REPO, REPO_ID
+from catalog_index import REPO, REPO_ID, gh_failure_code
 URL = "https://github.com/" + REPO
 REF = "refs/tags/v0.0.22"
 COMMIT = "34923e27e669da0092440a0bbfb00b2dfdd98a37"
@@ -174,7 +174,8 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *,
             target = safe_destination(dest, SKILL)
             args = ("skill", "install", REPO, SKILL, "--pin", pin, "--dir", str(dest))
             result = gh(*args)
-            require(result.returncode == 0, "REMOTE_INSTALL_" + kind.upper() + "_FAILED")
+            require(result.returncode == 0,
+                    gh_failure_code("REMOTE_INSTALL_" + kind.upper() + "_FAILED", result))
             verify_install(target, files, tree, pin)
             listing = gh("skill", "list", "--dir", str(dest),
                          "--json", "skillName,sourceURL,version,pinned,path")

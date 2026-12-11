@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 
 from catalog_index import (CatalogError, REPO, decode, gh_transport, resolve,
-                           require, oid)
+                           require, oid, gh_failure_code)
 from check_official_local_install import (VERSION, InstallCheckError, fixture_env, run_command,
                                           safe_destination, tree_fingerprint)
 from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
@@ -252,7 +252,7 @@ def accept(repo, cli, token, *, windows_ci=False):
                 safe_destination(dest, row["id"])
                 result = gh(home, env, "skill", "install", REPO, row["path"],
                             "--pin", row["ref"], "--dir", str(dest))
-                require(result.returncode == 0, "CATALOG_LIVE_INSTALL")
+                require(result.returncode == 0, gh_failure_code("CATALOG_LIVE_INSTALL", result))
             result = gh(home, env, "skill", "list", "--dir", str(dest),
                         "--json", "skillName,sourceURL,version,pinned,path")
             require(result.returncode == 0, "CATALOG_LIVE_LIST")
