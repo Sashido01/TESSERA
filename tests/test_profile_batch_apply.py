@@ -218,5 +218,50 @@ class BatchApplyTests(unittest.TestCase):
                 self.observe_recovery(roots, before, after)
 
 
+    def test_forward_recovery_observes_completed_lock_without_writes(self):
+        roots, before, after = self.recovery_fixture()
+        lock.swap(*roots, before, after, prepare=True)
+        self.execute()
+        lock.swap(*roots, before, after)
+        with mock.patch.object(a, "advance") as advance, mock.patch.object(lock, "swap") as swap:
+            result = self.observe_recovery(roots, before, after)
+            advance.assert_not_called()
+            swap.assert_not_called()
+        self.assertEqual(result["lock_phase"], "APPLIED")
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(lock.observed(roots[0]), after)
+        self.assertEqual(lock.observed(roots[2]), before)
+        self.assertFalse(result["apply_authorized"])
+
+    def test_forward_recovery_refuses_noop_lock_for_actionable_batch(self):
+        roots, before, after = self.recovery_fixture()
+        with self.assertRaisesRegex(CatalogError, "TRANSACTION_LOCK_PLAN_ACTION_MISMATCH"):
+            self.observe_recovery(roots, before, before)
+        self.check_initial()
+
+    def test_forward_recovery_observes_all_skipped_noop(self):
+        roots, before, after = self.recovery_fixture()
+        # Narrow the supplied manifest to the one already identical skill.
+        for record in self.records:
+            shutil.rmtree(self.log / record["id"])
+        self.plan.update(records=[], pins=[self.pins[-1]], selected_count=1,
+                         selection="EXPLICIT")
+        result = self.observe_recovery(roots, before, before)
+        self.assertEqual(result["lock_phase"], "NOOP")
+        self.assertEqual(result["skipped"], ["gamma"])
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(result["receipt"], "ABSENT")
+        self.assertFalse(result["apply_authorized"])
+        with self.assertRaisesRegex(CatalogError, "TRANSACTION_LOCK_PLAN_ACTION_MISMATCH"):
+            self.observe_recovery(roots, before, after)
+
+    def test_forward_recovery_rejects_historical_plan_status(self):
+        roots, before, after = self.recovery_fixture()
+        self.plan["status"] = "HISTORICAL_MIGRATION_PLAN_ONLY"
+        with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
+            self.observe_recovery(roots, before, after)
+        self.check_initial()
+
+
 if __name__ == "__main__":
     unittest.main()

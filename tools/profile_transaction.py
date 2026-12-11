@@ -98,7 +98,11 @@ def observe_forward_recovery(file_roots, lock_roots, contract, before, after):
     """
     require(len(file_roots) == len(lock_roots) == 4, "TRANSACTION_ROOT_COUNT")
     stable = roots_guard(file_roots, lock_roots)
-    _, raw = manifest(contract)
+    normalized, raw = manifest(contract)
+    # A normal lock plan changes its selected pin rows for every actionable
+    # install/update; only an all-skipped batch may have identical lock bytes.
+    require((before == after) == (not normalized["records"]),
+            "TRANSACTION_LOCK_PLAN_ACTION_MISMATCH")
 
     def observe():
         stable()
