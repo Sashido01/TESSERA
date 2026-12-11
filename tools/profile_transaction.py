@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from catalog_index import CatalogError, require
 from profile_plan import Budget, aliases, disjoint, metadata, ordinary_root, inventory, snapshot
-from profile_batch_apply import RECEIPT, execute, manifest, receipt_bytes
+from profile_batch_apply import RECEIPT, execute, manifest, observe_batch, receipt_bytes
 from profile_journal import scan, encode
 from profile_recovery import inspect
 from profile_move import absent
@@ -88,6 +88,44 @@ def complete(file_roots, contract, *, reverse=None):
             require(snapshot(target, inventory(target, budget), budget) ==
                     (row["version"], row["sha256"]), "TRANSACTION_SKIP_CHANGED")
         absent(backup / row["id"])
+
+
+def observe_forward_recovery(file_roots, lock_roots, contract, before, after):
+    """Read-only forward recovery diagnosis of independently supplied evidence.
+
+    Not an approval or a resume command; reverse or historical transactions
+    cannot be represented here. The caller must establish root ownership.
+    """
+    require(len(file_roots) == len(lock_roots) == 4, "TRANSACTION_ROOT_COUNT")
+    stable = roots_guard(file_roots, lock_roots)
+    original, raw = manifest(contract)
+
+    def observe():
+        stable()
+        lock_state = phase(lock_roots, before, after)
+        files = observe_batch(*file_roots, contract)
+        if lock_state == "PREPARE":
+            require(files["receipt"] == "ABSENT", "TRANSACTION_FILES_BEFORE_LOCK")
+        if lock_state in ("MOVED", "APPLIED"):
+            require(not files["pending"] and files["receipt"] == "MATCH",
+                    "TRANSACTION_FILES_INCOMPLETE")
+            complete(file_roots, contract)
+        require(phase(lock_roots, before, after) == lock_state,
+                "TRANSACTION_LOCK_CHANGED")
+        stable()
+        return lock_state, files
+
+    first = observe()
+    require(observe() == first and manifest(contract)[1] == raw,
+            "TRANSACTION_RECOVERY_CHANGED")
+    lock_state, files = first
+    return {"status": "FORWARD_RECOVERY_OBSERVATION_ONLY", "lock_phase": lock_state,
+            **files, "before_lock_sha256": lock.dig(before),
+            "after_lock_sha256": lock.dig(after),
+            "decision": "BLOCKED", "reason": "RECOVERY_AUTHORITY_NOT_VERIFIED",
+            "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
+            "journal_authenticity": "NOT_VERIFIED", "durability": "NOT_VERIFIED",
+            "snapshot_atomic": False}
 
 
 def apply(file_roots, lock_roots, contract, before, after):

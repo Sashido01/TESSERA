@@ -9,6 +9,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import profile_batch_apply as a
+import profile_transaction as transaction
+import profile_lock as lock
 from profile_journal import append, scan
 from profile_move import move_verified
 from profile_transaction_fixture import fingerprint
@@ -144,6 +146,74 @@ class BatchApplyTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogError, "BATCH_PIN"):
             self.execute()
         self.check_initial()
+
+
+    def recovery_fixture(self):
+        roots = tuple(self.log.parent / n for n in ("lock-current", "lock-stage", "lock-backup", "lock-journal"))
+        for path in roots:
+            path.mkdir()
+        before = lock.encoded({"version": 3, "skills": {}, "dismissed": {"old": True}})
+        after = lock.encoded({"version": 3, "skills": {}, "dismissed": {"new": True}})
+        (roots[0] / lock.NAME).write_bytes(before)
+        return roots, before, after
+
+    def observe_recovery(self, roots, before, after):
+        return transaction.observe_forward_recovery(
+            (self.profile, self.stage, self.backup, self.log),
+            roots, self.plan, before, after)
+
+    def test_forward_recovery_initial_is_read_only(self):
+        roots, before, after = self.recovery_fixture()
+        with mock.patch.object(a, "advance") as advance, mock.patch.object(a, "write_receipt") as write, mock.patch.object(lock, "swap") as swap:
+            result = self.observe_recovery(roots, before, after)
+            advance.assert_not_called()
+            write.assert_not_called()
+            swap.assert_not_called()
+        self.assertEqual(result["lock_phase"], "PREPARE")
+        self.assertEqual(result["pending"], ["alpha", "beta"])
+        self.assertEqual(result["receipt"], "ABSENT")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertFalse(result["apply_authorized"])
+        self.check_initial()
+
+    def test_forward_recovery_completed_files_before_lock_move(self):
+        roots, before, after = self.recovery_fixture()
+        lock.swap(*roots, before, after, prepare=True)
+        self.execute()
+        result = self.observe_recovery(roots, before, after)
+        self.assertEqual(result["lock_phase"], "PREPARED")
+        self.assertEqual(result["completed"], ["alpha", "beta"])
+        self.assertEqual(result["pending"], [])
+        self.assertEqual(lock.observed(roots[0]), before)
+        self.assertEqual(lock.observed(roots[1]), after)
+
+    def test_forward_recovery_rejects_files_before_lock_preparation(self):
+        roots, before, after = self.recovery_fixture()
+        self.execute()
+        with self.assertRaisesRegex(CatalogError, "TRANSACTION_FILES_BEFORE_LOCK"):
+            self.observe_recovery(roots, before, after)
+
+    def test_forward_recovery_rejects_moved_lock_with_pending_files(self):
+        roots, before, after = self.recovery_fixture()
+        lock.swap(*roots, before, after, prepare=True)
+        lock.move(roots[0], roots[2], before)
+        with self.assertRaisesRegex(CatalogError, "TRANSACTION_FILES_INCOMPLETE"):
+            self.observe_recovery(roots, before, after)
+
+    def test_forward_recovery_rejects_changed_second_observation(self):
+        roots, before, after = self.recovery_fixture()
+        real = transaction.observe_batch
+
+        def changed(*args):
+            result = real(*args)
+            changed.calls += 1
+            if changed.calls == 2:
+                return {**result, "pending": []}
+            return result
+        changed.calls = 0
+        with mock.patch.object(transaction, "observe_batch", side_effect=changed):
+            with self.assertRaisesRegex(CatalogError, "TRANSACTION_RECOVERY_CHANGED"):
+                self.observe_recovery(roots, before, after)
 
 
 if __name__ == "__main__":
