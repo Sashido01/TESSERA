@@ -16,8 +16,13 @@ import sys
 
 from catalog_index import (CatalogError, GitObservation, REPO, gh_transport,
                            require, resolve, selection, verify_repository, version)
-from profile_plan import identity, metadata, ordinary_root, read_resolution
+from profile_plan import (Budget, aliases, disjoint, identity, metadata, ordinary_root,
+                          read_resolution, recheck_tree)
 from profile_update_inspect import inspect
+from profile_batch import preflight
+from skill_tree import snapshot_raw
+import profile_lock as lock
+import stat
 
 
 def encoded(obj):
@@ -106,6 +111,186 @@ def preview(get, agents_root, *, scope, operation, skills=(), all_skills=False,
     return {**report, "observation_sha256": hashlib.sha256(encoded(report)).hexdigest()}
 
 
+def resolution_from_observation(observation):
+    """Internal use only, from this invocation's fresh preview, not a saved receipt."""
+    return encoded({"status": "RESOLVED", "repository": observation["repository"],
+                    "catalog_ref": observation["catalog_ref"],
+                    "catalog_tag_object": observation["catalog_tag_object"],
+                    "catalog_commit": observation["catalog_commit"],
+                    "skills": observation["pins"], "operation": observation["operation"],
+                    "selection": observation["selection"],
+                    "catalog_skill_count": observation["selected_count"] + observation["unselected_count"],
+                    "selected_count": observation["selected_count"],
+                    "unselected_count": observation["unselected_count"],
+                    "install_authorized": False})
+
+
+def expected_operations(observation):
+    """Only normal canonical pinned copies; historical migration is separate."""
+    pins = {row["id"]: row for row in observation["pins"]}
+    expected = {}
+    for row in observation["decisions"]:
+        name = row["id"]
+        target = pins[name]
+        if row["decision"] == "INSTALL_CANDIDATE" and row["reason"] == "ABSENT_OBSERVED":
+            expected[name] = "install"
+            continue
+        old = row.get("installed")
+        require(isinstance(old, dict) and row.get("lock") == "METADATA_AGREES"
+                and old["source"] == REPO and old["metadata_kind"] == "PINNED_METADATA",
+                "CLI_STAGED_METADATA_BLOCKED")
+        require(version(old["version"]) <= version(target["version"]), "CLI_STAGED_DOWNGRADE")
+        if old["version"] == target["version"]:
+            require(old["tree"] == target["tree"] and old["pin"] == target["ref"],
+                    "CLI_STAGED_SAME_VERSION_CONFLICT")
+            expected[name] = "skip"
+        else:
+            require(observation["operation"] == "update", "CLI_STAGED_INSTALL_EXISTING")
+            expected[name] = "update"
+    require(set(expected) == set(pins), "CLI_STAGED_SELECTION")
+    return expected
+
+
+def public_inventory(raw, rows, budget, watched):
+    """Report only paths from independently matched raw trees."""
+    result = {}
+    require(not aliases(raw, {row["id"] for row in rows}, budget), "CLI_STAGED_RAW_ALIAS")
+    for row in rows:
+        path = raw / row["id"]
+        v, tree, digest, entries = snapshot_raw(path, budget)
+        require((v, tree) == (row["version"], row["tree"]), "CLI_STAGED_RAW_CHANGED")
+        if "raw_sha256" in row:
+            require(digest == row["raw_sha256"], "CLI_STAGED_RAW_CHANGED")
+        result[row["id"]] = {"raw_sha256": digest,
+                             "files": sorted(n for n, info in entries.items()
+                                             if stat.S_ISREG(info.st_mode))}
+        watched.append((path, entries))
+    return result
+
+
+def staged_preview(get, agents_root, stage_agents_root, stage_raw, *,
+                   scope, operation, skills=(), all_skills=False, catalog_version=None,
+                   baseline_version=None, baseline_agents_root=None, baseline_raw=None):
+    """Plan a normal pinned update with independently supplied external stages.
+
+    No installation, repair, filesystem writes, or proof of stage isolation.
+    A valid review digest never conveys apply permission.
+    """
+    require(scope == "codex-user" and operation in ("install", "update"), "CLI_SCOPE")
+    selection(skills, all_skills)
+    if catalog_version is not None:
+        version(catalog_version)
+    prior_inputs = (baseline_version, baseline_agents_root, baseline_raw)
+    require(all(x is None for x in prior_inputs) or
+            (operation == "update" and all(x is not None for x in prior_inputs)),
+            "CLI_STAGED_BASELINE_INPUT")
+    if baseline_version is not None:
+        version(baseline_version)
+    current, incoming, raw = map(ordinary_root, (agents_root, stage_agents_root, stage_raw))
+    require(current.name == incoming.name == ".agents", "CLI_SCOPE")
+    profile, stage = map(ordinary_root, (current / "skills", incoming / "skills"))
+    roots = [current, incoming, raw]
+    old_root = old_stage = old_raw = None
+    if baseline_version is not None:
+        old_root, old_raw = map(ordinary_root, (baseline_agents_root, baseline_raw))
+        require(old_root.name == ".agents", "CLI_SCOPE")
+        old_stage = ordinary_root(old_root / "skills")
+        roots.extend((old_root, old_raw))
+    disjoint(roots)
+    watched_roots = roots + [profile, stage] + ([old_stage] if old_stage is not None else [])
+    ids = [identity(metadata(p)) for p in watched_roots]
+    bounded = GitObservation(get).fresh
+    options = dict(scope=scope, operation=operation, skills=skills, all_skills=all_skills,
+                   catalog_version=catalog_version)
+    observed = preview(bounded, current, **options)
+    expected = expected_operations(observed)
+    updates = sorted(n for n, action in expected.items() if action == "update")
+    require(bool(updates) == (old_root is not None), "CLI_STAGED_BASELINE_REQUIRED")
+    resolution = resolution_from_observation(observed)
+    previous = None
+    if updates:
+        require(version(baseline_version) < version(observed["release"]["tag"][1:]),
+                "CLI_STAGED_BASELINE_RELEASE")
+        previous_options = dict(scope=scope, operation="update", skills=updates,
+                                catalog_version=baseline_version)
+        previous = preview(bounded, current, **previous_options)
+        require(previous["lock_sha256"] == observed["lock_sha256"]
+                and expected_operations(previous) == {n: "skip" for n in updates},
+                "CLI_STAGED_BASELINE_MISMATCH")
+    previous_resolution = None if previous is None else resolution_from_observation(previous)
+    original, fresh = lock.observed(current), lock.observed(incoming)
+    old_lock = None if old_root is None else lock.observed(old_root)
+    require(lock.dig(original) == observed["lock_sha256"] and fresh is not None
+            and (old_root is None or old_lock is not None), "CLI_STAGED_LOCK_REQUIRED")
+
+    def check():
+        contract = preflight(profile, stage, raw, resolution, baseline=old_stage,
+                             baseline_raw=old_raw, baseline_resolution=previous_resolution)
+        actual = {r["id"]: r["operation"] for r in contract["records"]}
+        actual.update({r["id"]: "skip" for r in contract["skipped"]})
+        require(actual == expected, "CLI_STAGED_ACTION_CHANGED")
+        desired = lock.plan(original, fresh, old_lock, contract, previous_resolution)
+        return contract, lock.dig(desired)
+
+    first, desired_lock = check()
+    # Repeat live resolution and metadata after filesystem comparison, then
+    # repeat the bounded full preflight. No assertion of atomicity.
+    require(preview(bounded, current, **options) == observed, "CLI_STAGED_TARGET_CHANGED")
+    if previous is not None:
+        require(preview(bounded, current, **previous_options) == previous,
+                "CLI_STAGED_BASELINE_CHANGED")
+    # Capture path scope before the final full verification so the raw trees
+    # (including old modes) also have to survive that last comparison.
+    budget, watched = Budget(), []
+    incoming_files = public_inventory(raw, first["pins"], budget, watched)
+    old_files = {} if previous is None else public_inventory(
+        old_raw, previous["pins"], budget, watched)
+    second, after_lock = check()
+    require(second == first and after_lock == desired_lock, "CLI_STAGED_PLAN_CHANGED")
+    actions = []
+    for pin in second["pins"]:
+        name = pin["id"]
+        action = expected[name]
+        files = set(incoming_files[name]["files"]) | set(old_files.get(name, {}).get("files", []))
+        actions.append({"id": name, "action": action.upper(),
+                        "replacement_file_paths": [] if action == "skip" else sorted(files),
+                        "path_scope": "SKILL_RELATIVE", "new_raw_sha256": incoming_files[name]["raw_sha256"],
+                        "old_raw_sha256": old_files.get(name, {}).get("raw_sha256")})
+    require(lock.observed(current) == original and lock.observed(incoming) == fresh
+            and (old_root is None or lock.observed(old_root) == old_lock)
+            and [identity(metadata(ordinary_root(p))) for p in watched_roots] == ids
+            and not aliases(raw, set(incoming_files), budget)
+            and (old_raw is None or not aliases(old_raw, set(old_files), budget)),
+            "CLI_STAGED_LOCK_OR_ROOT_CHANGED")
+    for path, rows in watched:
+        recheck_tree(path, rows, budget)
+    report = {"schema_version": 1, "status": "DRY_RUN_STAGED_PLAN_ONLY",
+              "scope": scope, "operation": operation, "repository": REPO,
+              "repository_id": observed["repository_id"], "release": observed["release"],
+              "catalog_ref": observed["catalog_ref"], "catalog_commit": observed["catalog_commit"],
+              "catalog_tag_object": observed["catalog_tag_object"],
+              "selection": observed["selection"], "selected_count": observed["selected_count"],
+              "unselected_count": observed["unselected_count"], "actions": actions,
+              "target_proofs": second["pins"], "replacement_records": second["records"],
+              "skipped": second["skipped"],
+              "baseline_release": None if previous is None else previous["release"],
+              "baseline_pins": [] if previous is None else previous["pins"],
+              "baseline_catalog_commit": None if previous is None else previous["catalog_commit"],
+              "baseline_catalog_tag_object": None if previous is None else previous["catalog_tag_object"],
+              "current_lock_sha256": lock.dig(original), "incoming_lock_sha256": lock.dig(fresh),
+              "baseline_lock_sha256": lock.dig(old_lock), "desired_lock_sha256": desired_lock,
+              "scope_sha256": hashlib.sha256(encoded([[str(p) for p in watched_roots], ids])).hexdigest(),
+              "decision": "BLOCKED", "reason": "STAGING_ISOLATION_AND_APPLY_NOT_ACCEPTED",
+              "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
+              "stage_isolation": "NOT_VERIFIED", "stage_install_event": "NOT_VERIFIED",
+              "release_asset_attestation": "NOT_VERIFIED", "desktop_discovery": "NOT_VERIFIED",
+              "snapshot_atomic": False}
+    digest = hashlib.sha256(encoded(report)).hexdigest()
+    result = {**report, "review_sha256": digest}
+    require(len(encoded(result)) <= 512 * 1024, "CLI_STAGED_REPORT_LIMIT")
+    return result
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         # Do not echo arbitrary arguments or local paths in diagnostics.
@@ -119,6 +304,11 @@ def main(argv=None):
     parser.add_argument("--agents-root", type=pathlib.Path, required=True)
     parser.add_argument("--gh", type=pathlib.Path, required=True)
     parser.add_argument("--version", help="Exact published immutable catalog version; default latest Release")
+    parser.add_argument("--stage-agents-root", type=pathlib.Path)
+    parser.add_argument("--stage-raw", type=pathlib.Path)
+    parser.add_argument("--baseline-version")
+    parser.add_argument("--baseline-agents-root", type=pathlib.Path)
+    parser.add_argument("--baseline-raw", type=pathlib.Path)
     select = parser.add_mutually_exclusive_group(required=True)
     select.add_argument("--all", action="store_true")
     select.add_argument("--skill", action="append", default=[])
@@ -131,10 +321,24 @@ def main(argv=None):
         selection(args.skill, args.all)
         if args.version is not None:
             version(args.version)
-        result = preview(gh_transport(args.gh, releases=True,
-                                      cwd=pathlib.Path(__file__).resolve().parent),
-                         args.agents_root, scope=args.scope, operation=args.operation,
-                         skills=args.skill, all_skills=args.all, catalog_version=args.version)
+        staged = (args.stage_agents_root, args.stage_raw)
+        prior = (args.baseline_version, args.baseline_agents_root, args.baseline_raw)
+        require(all(p is None for p in staged) or all(p is not None for p in staged),
+                "CLI_STAGED_INPUT")
+        require(all(p is None for p in prior) or
+                (all(p is not None for p in prior) and all(p is not None for p in staged)
+                 and args.operation == "update"), "CLI_STAGED_BASELINE_INPUT")
+        transport = gh_transport(args.gh, releases=True,
+                                 cwd=pathlib.Path(__file__).resolve().parent)
+        options = dict(scope=args.scope, operation=args.operation, skills=args.skill,
+                       all_skills=args.all, catalog_version=args.version)
+        if args.stage_agents_root is None:
+            result = preview(transport, args.agents_root, **options)
+        else:
+            result = staged_preview(transport, args.agents_root, *staged, **options,
+                                    baseline_version=args.baseline_version,
+                                    baseline_agents_root=args.baseline_agents_root,
+                                    baseline_raw=args.baseline_raw)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, CatalogError) else ""
         print("BLOCKED: " + (code if re.fullmatch(r"[A-Z][A-Z0-9_]{0,80}", code)

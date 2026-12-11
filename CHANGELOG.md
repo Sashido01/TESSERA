@@ -4,6 +4,10 @@
 
 Здесь фиксируются изменения **общего каталога**. Истории отдельных навыков могут вестись в их собственных папках.
 
+## 0.1.18 — Добавил план с проверенным внешним staging
+
+- Подключил normal pinned install/update/skip к CLI через существующие preflight и lock planner. Exact immutable Release и предыдущий опубликованный baseline, повторная проверка refs и полных снимков, public relative paths и detached lock digest. 16 synthetic регрессий, RU/EN. Исторический alias/floating и unknown lock блокируются отдельно; внешняя изоляция, apply и Desktop не подтверждены. Pins, ZIP и release intent сохранены. #159.
+
 ## 0.1.17 — Добавил read-only CLI управления навыками
 
 - Подготовил thin CLI install/update: явный scope, exact опубликованный immutable Release вместо тега разработки, выбор skills/all, dry-run по умолчанию, повторные наблюдения pins и lock. Apply заблокирован до I/O. 14 synthetic регрессий, RU/EN; полный план, staging, транзакции и Desktop не приняты. #159. Pins, ZIP и release intent сохранены.
