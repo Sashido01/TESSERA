@@ -1,5 +1,4 @@
 """Deterministic full-history shards; no change to default CI enforcement."""
-import copy
 import json
 import pathlib
 import sys
@@ -90,7 +89,9 @@ class HistoryShardTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(h.InstallCheckError, "WITNESS"):
                 a.aggregate(self.blobs, self.head, [self.receipt(0), bad])
         for key, value in (("distinct_blobs", 0), ("bytes_scanned", 0), ("empty", True),
-                           ("host_parity", "FAIL"), ("findings", 0), ("elapsed_seconds", float("nan"))):
+                           ("host_parity", "FAIL"), ("findings", 0), ("batches", 2),
+                           ("elapsed_seconds", float("nan")), ("elapsed_seconds", 10 ** 400),
+                           ("elapsed_seconds", c.DEADLINE)):
             bad = {**self.receipt(1), key: value}
             with self.subTest(key=key), self.assertRaises(h.InstallCheckError):
                 a.aggregate(self.blobs, self.head, [self.receipt(0), bad])
@@ -148,6 +149,55 @@ class HistoryShardTests(unittest.TestCase):
                 self.assertEqual(sum(r[key] for r in shards), full[key])
             self.assertTrue(all(r["shard"]["full_snapshot_sha256"] == full["snapshot_sha256"]
                                 for r in shards))
+
+    def test_accept_real_git_reobserves_complete_inventory_and_exact_head(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            env = h.fixture_env(root)
+            h.git(root, env, "init", "-q", "-b", "main")
+            for i in range(5):
+                (root / f"{i}.txt").write_bytes(f"fixture {i}\n".encode())
+            h.git(root, env, "add", ".")
+            h.git(root, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                  "commit", "-qm", "fixture")
+            self.blobs = h.inventory(root, env)
+            self.head = h.git(root, env, "rev-parse", "HEAD").strip().decode("ascii")
+            paths = [root / f"report-{i}" for i in range(h.SHARD_COUNT)]
+            for i, path in enumerate(paths):
+                path.write_bytes(a.PREFIX + json.dumps(self.receipt(i)).encode() + b"\n")
+            result = a.accept(root, paths, self.head)
+            self.assertEqual(result["distinct_blobs"], len(self.blobs))
+            with self.assertRaisesRegex(h.InstallCheckError, "SHARD_HEAD"):
+                a.accept(root, paths, "0" * 40)
+            (root / "new.txt").write_bytes(b"fixture extra")
+            h.git(root, env, "add", "new.txt")
+            h.git(root, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                  "commit", "-qm", "changed")
+            changed = h.git(root, env, "rev-parse", "HEAD").strip().decode("ascii")
+            with self.assertRaisesRegex(h.InstallCheckError, "SHARD_WITNESS"):
+                a.accept(root, paths, changed)
+
+    def test_accept_refuses_inventory_change_after_aggregation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            with mock.patch.object(a, "git", return_value=self.head.encode()), \
+                    mock.patch.object(a, "inventory", side_effect=[self.blobs, {}]), \
+                    mock.patch.object(a, "read_report", side_effect=[self.receipt(0), self.receipt(1)]):
+                with self.assertRaisesRegex(h.InstallCheckError, "SHARD_REFS_CHANGED"):
+                    a.accept(root, [root / "r0", root / "r1"], self.head)
+
+    def test_host_shard_strict_context_types(self):
+        part, context = h.shard_context(self.blobs, 0, self.head)
+        host = {"execution": "PASS", "version": h.VERSION, "scope": "HISTORY_SHARD_HOST_ONLY",
+                "removed_marker_fixture": "PASS",
+                "history": {"shard": {**context, "index": False},
+                            "snapshot_sha256": h.history_snapshot(part)}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "host"
+            path.write_bytes(b"GITLEAKS_HISTORY_SHARD_HOST_PASS: " +
+                             json.dumps(host).encode() + b"\n")
+            with self.assertRaisesRegex(h.InstallCheckError, "SNAPSHOT"):
+                c.read_host(path, part, context)
 
     def test_shard_review_refuses_full_inventory_change(self):
         part, context = h.shard_context(self.blobs, 0, self.head)

@@ -16,7 +16,7 @@ import itertools
 import time
 
 from check_gitleaks_container import binary_ok, run_records, LIMIT
-from check_gitleaks_history import (inventory, checked_blob_batch, history_batches,
+from check_gitleaks_history import (checked_blob_batch, history_batches,
                                     history_snapshot, scoped_inventory, SHARD_COUNT,
                                     MAX_BLOBS, MAX_TOTAL, MAX_FILE)
 from check_gitleaks_review import VERSION, synthetic_marker
@@ -116,8 +116,9 @@ def read_host(path, blobs, context=None):
                                        if context is None else "HISTORY_SHARD_HOST_ONLY")
             and outer.get("removed_marker_fixture") == "PASS", "HISTORY_CONTAINER_HOST_REPORT")
     report = outer["history"]
-    require(report.get("snapshot_sha256") == history_snapshot(blobs)
-            and report.get("shard") == context, "HISTORY_CONTAINER_SNAPSHOT")
+    require(isinstance(report, dict) and report.get("snapshot_sha256") == history_snapshot(blobs)
+            and json.dumps(report.get("shard"), sort_keys=True) == json.dumps(context, sort_keys=True),
+            "HISTORY_CONTAINER_SNAPSHOT")
     return report
 
 

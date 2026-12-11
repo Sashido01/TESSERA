@@ -38,7 +38,8 @@ def git(repo, env, *args, data=None):
 
 
 def blob_metadata(raw, expected, *, max_blobs=MAX_BLOBS):
-    require(max_blobs in (MAX_BLOBS, SHARDED_MAX_BLOBS), "HISTORY_BLOB_BUDGET")
+    require(type(max_blobs) is int and max_blobs in (MAX_BLOBS, SHARDED_MAX_BLOBS),
+            "HISTORY_BLOB_BUDGET")
     lines = raw.decode("ascii").splitlines()
     require(len(lines) == len(expected), "HISTORY_OBJECT_COUNT_MISMATCH")
     result = {}

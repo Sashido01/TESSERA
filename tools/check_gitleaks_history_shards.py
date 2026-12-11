@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import collections
 import json
-import math
 import pathlib
 import re
 import subprocess
@@ -19,7 +18,7 @@ import tempfile
 
 from check_gitleaks_history import (git, inventory, shard_context, history_snapshot,
                                     SHARD_COUNT, SHARDED_MAX_BLOBS, OID)
-from check_gitleaks_history_container import LIMIT, RULE, MAX_CONTAINERS
+from check_gitleaks_history_container import LIMIT, RULE, MAX_CONTAINERS, DEADLINE, batches
 from check_gitleaks_review import VERSION
 from check_nvidia_tier1 import require
 from check_official_local_install import fixture_env, InstallCheckError
@@ -78,11 +77,11 @@ def aggregate(blobs, head, reports):
         counts = dict(zip(COUNTS, (len(part), empty, len(part) - empty, sum(part.values()))))
         require(all(type(report[key]) is int and report[key] == value for key, value in counts.items()),
                 "HISTORY_SHARD_COVERAGE")
-        require(type(report["batches"]) is int and 1 <= report["batches"] <= len(part)
+        require(type(report["batches"]) is int and report["batches"] == sum(1 for _ in batches(part))
                 and type(report["container_workers"]) is int
                 and 1 <= report["container_workers"] <= MAX_CONTAINERS
                 and type(report["elapsed_seconds"]) in (int, float)
-                and math.isfinite(report["elapsed_seconds"]) and report["elapsed_seconds"] >= 0,
+                and 0 <= report["elapsed_seconds"] < DEADLINE,
                 "HISTORY_SHARD_METRICS")
         rows = report["by_rule"]
         require(isinstance(rows, list) and len(rows) <= 10000, "HISTORY_SHARD_RULES")
