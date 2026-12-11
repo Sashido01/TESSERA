@@ -104,7 +104,7 @@ CLI additionally accepts `--stage-agents-root <existing-private-.agents> --stage
 
 Reuses live immutable Release preview, normal profile_batch.preflight and profile_lock.plan. For INSTALL/UPDATE/SKIP verifies selected raw/stage/current bytes, independent old baseline and lock coherence, repeats live refs and full preflight after collecting public paths; rechecks raw identities and all lockfiles. Returns DRY_RUN_STAGED_PLAN_ONLY, target/baseline pins, detached lock digests (not bytes), scope digest, public skill-relative replacement file paths from verified raw trees (union old/new, empty for SKIP), review_sha256. Paths describe whole-tree replacement scope, not an exact diff. No neighboring data output. BLOCKED, apply_authorized false, stage isolation/install event/exclusivity/attestation/Desktop NOT_VERIFIED, snapshot_atomic false. Bounded API/file budgets; exhaustion blocks rather than weakening verification. Ordinary apply manifest rejects this status. 16 synthetic regressions await CI; separate historical path, isolation proof and apply authority not implemented. #159.
 
-## P03 — historical migration through CLI (draft)
+## P03 — historical migration through CLI (candidate)
 
 For coherent historical lock: update, explicit --skill, existing --stage-agents-root and --stage-raw; repeat `--history <skill-id> <historical-root-version> <absolute-independent-raw-root>` exactly once per selected ID. --all, install, extra/duplicate anchors, relative raw paths and combining with ordinary --baseline refuse before transport. No mixed ordinary/historical transaction. Staging must be independently acquired in a separately authorized environment; no gh install, writes or lock recovery. --apply still refuses before I/O.
 
