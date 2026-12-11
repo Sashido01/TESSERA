@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.12 — Prepared historical installation verification
+
+- Added exact pre-index historical pin observation, verified tree acquisition and comparison of a copy with supported gh metadata. Normal resolution and the apply prohibition remain intact. Added 22 regression scenarios; CI results, lockfile coherence, floating main and the actual profile require separate evidence. #159.
+- Recorded registered development directions in the bilingual roadmap. Pins, ZIP membership and release intent are unchanged.
+
 ## 0.1.11 — Restored history scan time allowance
 
 - Prepared narrow recovery after HISTORY_CONTAINER_BATCH_TIMEOUT on main 0.1.10 (run 48631632079). Increased isolated history total deadline from 660 to 840 s and job limit from 25 to 28 min; host 660 s, per-container 300 s, coverage, object/byte limits, isolation, scanner, parity and required gates preserved. Regression checks actual job timeout and 180 s reserve. New acceptance required; v0.1.10 unverified and untagged. Pins and release intent unchanged. Historical resolver preserved in separate draft. #159.
