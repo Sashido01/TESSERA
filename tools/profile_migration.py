@@ -129,6 +129,10 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
         require(version(old["version"]) <= version(row["version"]), "MIGRATION_DOWNGRADE")
         same = old["version"] == row["version"]
         require(not same or old["tree"] == row["tree"], "MIGRATION_SAME_VERSION_TREE")
+        # A Git tree normalizes ordinary modes. Metadata-only review also needs
+        # identical raw snapshots (including file and directory modes).
+        require(not same or old_proof["raw_sha256"] == proof["raw_sha256"],
+                "MIGRATION_SAME_VERSION_RAW")
         require(old_proof["stage_sha256"] != proof["stage_sha256"], "MIGRATION_NO_CHANGE")
         records.append({"id": name, "kind": "SAME_VERSION_METADATA_REVIEW" if same else "UPGRADE_REVIEW",
                         "installed": old, "historical_anchor": result["historical_anchor"],
@@ -154,6 +158,9 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
 
     # Final bounded byte checks for every selected pair, not just metadata.
     budget, watched = Budget(), []
+    require(not any(aliases(p, names, budget) for p in (profile, staged, raw))
+            and not any(aliases(path, {name}, budget) for name, (_, path) in historical.items()),
+            "MIGRATION_ROOT_ALIAS")
     for record in records:
         name = record["id"]
         check_pair(historical[name][1] / name, profile / name, record["old_proof"], budget, watched)

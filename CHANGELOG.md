@@ -6,7 +6,7 @@
 
 ## 0.1.14 — Добавил отдельный план исторической миграции
 
-- Подготовил read-only контракт для явно выбранных legacy навыков: live exact pins, повторная сверка raw/installed snapshots, отдельная проверка lock и расчёт detached lock digest. Same-version metadata review только при совпадающем tree, downgrade и конфликты блокируются. Девять synthetic регрессий, RU/EN документация. Обычный apply не принимает новый статус; запись, авторизация, Desktop и recovery не реализованы. Pins, ZIP и release intent неизменны. #159.
+- Подготовил read-only контракт для явно выбранных legacy навыков: live exact pins, повторная сверка raw/installed snapshots, отдельная проверка lock и расчёт detached lock digest. Same-version metadata review только при совпадающем tree и raw snapshot, downgrade и конфликты блокируются. 14 synthetic регрессий, RU/EN документация. Обычный apply не принимает новый статус; запись, авторизация, Desktop и recovery не реализованы. Pins, ZIP и release intent неизменны. #159.
 
 ## 0.1.13 — Связал исторические установки с lockfile
 

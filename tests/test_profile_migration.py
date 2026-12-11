@@ -1,5 +1,6 @@
 """Historical migration plans use actual fixture bytes and detached locks."""
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -211,6 +212,70 @@ class MigrationTests(unittest.TestCase):
 
         with self.assertRaisesRegex(CatalogError, "MIGRATION_BYTES_CHANGED"):
             self.plan(resolve=changed)
+
+    def test_downgrade_blocks_before_stage(self):
+        self.add("alpha")
+        self.target_rows[0].update(version="0.0.0", ref="refs/tags/alpha/v0.0.0")
+        with mock.patch.object(m, "verify") as verify:
+            with self.assertRaisesRegex(CatalogError, "MIGRATION_METADATA_BLOCKED"):
+                self.plan()
+            verify.assert_not_called()
+
+    def test_lock_changed_after_proof_blocks(self):
+        self.add("alpha")
+        original = self.resolve
+        calls = 0
+
+        def changed(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.old["alpha"]["updatedAt"] = "changed"
+                self.write_locks()
+            return original(*args, **kwargs)
+
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_LOCK_CHANGED"):
+            self.plan(resolve=changed)
+
+    def test_overlapping_roots_block_before_api(self):
+        self.add("alpha")
+        self.history["alpha"] = ("0.0.88", self.raw)
+        with mock.patch.object(self, "get") as get:
+            with self.assertRaisesRegex(CatalogError, "PROFILE_OVERLAPPING_ROOTS"):
+                self.plan()
+            get.assert_not_called()
+
+    def test_anchor_changed_blocks(self):
+        self.add("alpha")
+        old_get = self.get
+
+        def changed(path):
+            result = old_get(path)
+            if path == "git/ref/tags/v0.0.88":
+                result["object"]["sha"] = "f" * 40
+            return result
+
+        # Use a valid replacement annotated tag to exercise explicit ref binding.
+        def new_get(path):
+            if path == "git/tags/" + "f" * 40:
+                return {"sha": "f" * 40, "tag": "v0.0.88", "message": "fixture",
+                        "object": {"type": "commit", "sha": self.refs["refs/tags/v0.0.88"][1]}}
+            return changed(path)
+
+        with mock.patch.object(self, "get", side_effect=new_get):
+            with self.assertRaisesRegex(CatalogError, "MIGRATION_ANCHOR_CHANGED"):
+                self.plan()
+
+    @unittest.skipIf(os.name == "nt", "POSIX ordinary mode fixture")
+    def test_same_version_different_raw_modes_blocks(self):
+        self.add("alpha", same=True)
+        for folder in (self.raw / "alpha", self.incoming / "skills" / "alpha"):
+            (folder / "fixture.txt").chmod(0o600)
+        # Git tree still matches because both raw files are ordinary non-executable.
+        self.assertEqual(snapshot_raw(self.raw / "alpha", Budget())[1],
+                         self.target_rows[0]["tree"])
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_SAME_VERSION_RAW"):
+            self.plan()
 
     def test_same_version_different_tree_blocks(self):
         self.add("alpha", same=True)

@@ -6,7 +6,7 @@ This file tracks changes to the **shared catalog**. Individual skills may mainta
 
 ## 0.1.14 — Added a separate historical migration plan
 
-- Prepared read-only contract for explicitly selected legacy skills: live exact pins, repeated raw/installed snapshots, separate lock validation and detached lock digest. Same-version metadata review only for identical tree; downgrade and conflicts block. Nine synthetic regressions and bilingual documentation. Ordinary apply rejects the new status; writes, authorization, Desktop and recovery are not implemented. Pins, ZIP and release intent unchanged. #159.
+- Prepared read-only contract for explicitly selected legacy skills: live exact pins, repeated raw/installed snapshots, separate lock validation and detached lock digest. Same-version metadata review only for identical tree and raw snapshot; downgrade and conflicts block. 14 synthetic regressions and bilingual documentation. Ordinary apply rejects the new status; writes, authorization, Desktop and recovery are not implemented. Pins, ZIP and release intent unchanged. #159.
 
 ## 0.1.13 — Bound historical installations to lockfile
 
