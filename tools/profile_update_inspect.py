@@ -12,7 +12,8 @@ import subprocess
 from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version, gh_transport, verify_repository
 from gh_stage import parse as parse_header, verify_history, verify_floating
 from profile_plan import (Budget, MAX_FILE, aliases, metadata, identity, ordinary_root,
-                          read_file, read_resolution, disjoint)
+                          read_file, read_resolution, disjoint, inventory, snapshot, recheck_tree)
+from skill_tree import snapshot_raw
 import profile_lock as lock
 
 TRACKING = {"github-repo", "github-path", "github-ref", "github-tree-sha"}
@@ -198,10 +199,25 @@ def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_ver
         "id": row["id"], "version": old["version"], "ref": old["ref"],
         "tree": old["tree"]}.items()), "UPDATE_HISTORY_PROOF")
     require(verify_repository(get) == canonical_id, "UPDATE_CANONICAL_REPOSITORY")
+    # Reobserve both snapshots after the network checks. Unexpected installed
+    # files block before their content is read; this is not an atomic snapshot.
+    budget = Budget()
+    raw_skill, installed_skill = raw / row["id"], profile / row["id"]
+    raw_version, raw_tree, raw_digest, raw_rows = snapshot_raw(raw_skill, budget)
+    require((raw_version, raw_tree, raw_digest) ==
+            (old["version"], old["tree"], proof["raw_sha256"]),
+            "UPDATE_HISTORY_RAW_CHANGED")
+    installed_rows = inventory(installed_skill, budget)
+    require(set(installed_rows) == set(raw_rows), "UPDATE_HISTORY_INVENTORY_CHANGED")
+    installed_version, installed_digest = snapshot(installed_skill, installed_rows, budget)
+    require((installed_version, installed_digest) ==
+            (old["version"], proof["stage_sha256"]), "UPDATE_HISTORY_BYTES_CHANGED")
     after = inspect(root, resolution)
     require(after == before and [identity(metadata(ordinary_root(p)))
-                                 for p in (root, profile, raw)] == ids,
-            "UPDATE_PROFILE_CHANGED")
+                                 for p in (root, profile, raw)] == ids
+            and not aliases(raw, {row["id"]}, budget), "UPDATE_PROFILE_CHANGED")
+    recheck_tree(raw_skill, raw_rows, budget)
+    recheck_tree(installed_skill, installed_rows, budget)
     return {"schema_version": 1,
             "status": "HISTORICAL_FLOATING_PROFILE_MATCH" if floating else "HISTORICAL_PIN_PROFILE_MATCH",
             "repository": REPO, "repository_id": canonical_id,

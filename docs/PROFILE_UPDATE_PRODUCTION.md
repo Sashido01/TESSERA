@@ -58,3 +58,18 @@ HISTORICAL_PIN_PROFILE_MATCH связывает сравнение bytes/modes �
 ## P02 — связь floating main с lock (кандидат)
 
 После verified raw staging использовать `python -B tools/profile_update_inspect.py --agents-root <absolute-.agents> --resolution <exact-single-update-json> --history-raw <verified-raw-stage> --gh <absolute-gh> --anchor-version <older-root-version> --floating`. Выбирает ref из наблюдаемого профиля, сравнивает raw/installed без github-pinned, требует согласованный floating lock без pinnedRef и повторно наблюдает witness, repository ID, профиль и lock. Результат HISTORICAL_FLOATING_PROFILE_MATCH не устанавливает первоначальный commit установки; apply_authorized false, decision BLOCKED / MIGRATION_PLAN_REQUIRED. Три дополнительных fixture-регрессии NOT_RUN. Требуются реальные recorded trees, подбор независимого witness и отдельный migration contract.
+
+## P02 — проверенные исторические witnesses и границы изоляции
+
+11.12.2026: OWNER_REPORT содержит recorded tree четырёх старых установок. Независимая сверка GitHub подтверждает следующие исторические anchor/tag/commit/tree; все commits достижимы из main c71862ec662e6be9038d9a47d82329cafd9ee25a. Это не доказательство исходного commit установки или фактических локальных bytes/lock.
+
+| Skill | Версия | Root tag | Commit | Tree |
+| --- | --- | --- | --- | --- |
+| microversion-release | 0.0.6 | v0.0.88 | 015bed7f9eaf344b59e699a4b607c0e21b86f608 | 12aebcae998b098a1e7d3c5f1fadd8bcd2b096e7 |
+| project-audit | 0.0.6 | v0.0.86 | 0b207f09bb9fca7cf5525d6b35a1919e1d316515 | 50d3f3dee94f1ceff9df343ef34689caf99ca184 |
+| project-cleanup | 0.0.2 | v0.0.92 | 7ace18df60412f98cc84835a6ad81d4c36414683 | cb41049a3ff565ae3f2fb7e5582837cc620c1477 |
+| repository-workflow | 0.0.3 | v0.0.91 | 85bd362067b5a2c8dc94ab0a550990281b80d1ee | 747474aff7e872c31285c1053f59eabd652fe9be |
+
+Последние два witness применимы к floating main только после наблюдения фактического ref и повторной проверки canonical repository ID, ancestry и refs. Lock coherence и bytes старых копий NOT_VERIFIED. Кандидат повторно сверяет raw/installed snapshots после сетевых проверок, до итогового lock/metadata recheck; лишние локальные файлы блокируют чтение их содержимого. Три регрессии persistent changes NOT_RUN. Это не атомарный snapshot и не migration authority.
+
+Чистая установка v0.1.1 через gh 2.105.0 подтверждена OWNER_REPORT (115 файлов). Отрицательный контроль Codex CLI 0.166.0 app-server skills/list обнаружил все четыре старых навыка из реального user scope, несмотря на отдельный CODEX_HOME. Изоляция процесса не равна изоляции runtime. Не повторять этот способ как чистый runtime, не менять основной профиль и не переносить credentials. Для независимого runtime требуется отдельно разрешённая Windows test account/VM либо доказанный эквивалент. Desktop и активация модели не подтверждены; #159.

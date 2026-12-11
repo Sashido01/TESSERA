@@ -58,3 +58,18 @@ HISTORICAL_PIN_PROFILE_MATCH binds byte/mode comparison to the observed lock dig
 ## P02 — binding floating main to lock (candidate)
 
 After verified raw staging, use `python -B tools/profile_update_inspect.py --agents-root <absolute-.agents> --resolution <exact-single-update-json> --history-raw <verified-raw-stage> --gh <absolute-gh> --anchor-version <older-root-version> --floating`. Selects ref from observed profile, compares raw/installed without github-pinned, requires a coherent floating lock without pinnedRef and reobserves witness, repository ID, profile and lock. HISTORICAL_FLOATING_PROFILE_MATCH does not establish original installation commit; apply_authorized false, decision BLOCKED / MIGRATION_PLAN_REQUIRED. Three additional fixture regressions NOT_RUN. Actual recorded trees, independent witness selection and a separate migration contract remain necessary.
+
+## P02 — verified historical witnesses and isolation boundaries
+
+2026-12-11: OWNER_REPORT provides recorded trees of four legacy installations. Independent GitHub observation confirms the following historical anchors/tags/commits/trees; all commits are reachable from main c71862ec662e6be9038d9a47d82329cafd9ee25a. This does not prove the original installation commit or actual local bytes/lock.
+
+| Skill | Version | Root tag | Commit | Tree |
+| --- | --- | --- | --- | --- |
+| microversion-release | 0.0.6 | v0.0.88 | 015bed7f9eaf344b59e699a4b607c0e21b86f608 | 12aebcae998b098a1e7d3c5f1fadd8bcd2b096e7 |
+| project-audit | 0.0.6 | v0.0.86 | 0b207f09bb9fca7cf5525d6b35a1919e1d316515 | 50d3f3dee94f1ceff9df343ef34689caf99ca184 |
+| project-cleanup | 0.0.2 | v0.0.92 | 7ace18df60412f98cc84835a6ad81d4c36414683 | cb41049a3ff565ae3f2fb7e5582837cc620c1477 |
+| repository-workflow | 0.0.3 | v0.0.91 | 85bd362067b5a2c8dc94ab0a550990281b80d1ee | 747474aff7e872c31285c1053f59eabd652fe9be |
+
+The last two witnesses apply to floating main only after observing the actual ref and rechecking canonical repository ID, ancestry and refs. Lock coherence and legacy copy bytes remain NOT_VERIFIED. Candidate reobserves raw/installed snapshots after network checks, before final lock/metadata recheck; unexpected installed files block without reading their content. Three persistent-change regressions NOT_RUN. Neither atomic snapshot nor migration authority.
+
+Clean v0.1.1 installation via gh 2.105.0 is OWNER_REPORT (115 files). The negative control of Codex CLI 0.166.0 app-server skills/list discovered all four legacy skills from the real user scope despite separate CODEX_HOME. Process isolation is not runtime isolation. Do not reuse this approach as a clean runtime, modify the primary profile or copy credentials. Independent runtime requires a separately authorized Windows test account/VM or proven equivalent. Desktop and model activation remain unverified; #159.

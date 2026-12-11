@@ -136,8 +136,10 @@ class UpdateInspectTests(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / "VERSION").write_bytes(b"0.0.1\n")
         (folder / "SKILL.md").write_bytes(b"---\nname: alpha\ndescription: Fixture\n---\nBody\n")
+        (folder / "fixture.txt").write_bytes(b"fixture")
         _, tree, _, _ = snapshot_raw(folder, u.Budget())
-        self.add("alpha", source=source, floating=floating, tree=tree)
+        installed = self.add("alpha", source=source, floating=floating, tree=tree)
+        (installed / "fixture.txt").write_bytes(b"fixture")
         desired = json.loads(self.resolution)
         desired.update(selection="EXPLICIT", selected_count=1, unselected_count=1)
         desired["skills"] = desired["skills"][:1]
@@ -221,6 +223,47 @@ class UpdateInspectTests(unittest.TestCase):
 
         with mock.patch.object(u, "verify_history", side_effect=changed):
             with self.assertRaisesRegex(u.CatalogError, "UPDATE_PROFILE_CHANGED"):
+                self.prove()
+
+    def test_history_auxiliary_bytes_changed_after_comparison_blocks(self):
+        folder = self.historical_fixture()
+        real = u.verify_history
+
+        def changed(*args, **kwargs):
+            result = real(*args, **kwargs)
+            (folder / "fixture.txt").write_bytes(b"changed")
+            return result
+
+        with mock.patch.object(u, "verify_history", side_effect=changed):
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_BYTES_CHANGED"):
+                self.prove()
+
+    def test_history_extra_file_after_comparison_blocks_without_read(self):
+        folder = self.historical_fixture()
+        real = u.verify_history
+
+        def changed(*args, **kwargs):
+            result = real(*args, **kwargs)
+            (folder / "private.txt").write_bytes(b"fixture")
+            return result
+
+        with mock.patch.object(u, "verify_history", side_effect=changed), \
+                mock.patch.object(u, "snapshot", wraps=u.snapshot) as read:
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_INVENTORY_CHANGED"):
+                self.prove()
+            read.assert_not_called()
+
+    def test_history_raw_changed_after_comparison_blocks(self):
+        self.historical_fixture()
+        real = u.verify_history
+
+        def changed(*args, **kwargs):
+            result = real(*args, **kwargs)
+            (self.raw / "alpha" / "fixture.txt").write_bytes(b"changed")
+            return result
+
+        with mock.patch.object(u, "verify_history", side_effect=changed):
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_RAW_CHANGED"):
                 self.prove()
 
     def test_history_floating_not_treated_as_pin(self):
