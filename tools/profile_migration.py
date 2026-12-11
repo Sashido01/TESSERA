@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
 
 from catalog_index import (REPO, GitObservation, main_commit, require, resolve,
-                           selection, verify_repository, version)
+                           release_info, selection, verify_repository, version)
 from gh_stage import verify
 from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
                           ordinary_root, read_resolution, recheck_tree, snapshot)
@@ -48,21 +49,29 @@ def check_pair(raw, installed, proof, budget, watched):
     require(snapshot(installed, actual, budget) ==
             (proof["version"], proof["stage_sha256"]), "MIGRATION_BYTES_CHANGED")
     watched.extend(((raw, rows), (installed, actual)))
+    return sorted(name for name, info in rows.items() if stat.S_ISREG(info.st_mode))
 
 
-def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history):
+def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history,
+         require_published=False):
     """Observe explicitly selected legacy skills and compute a detached lock digest.
 
     history maps each selected ID to (historical root version, raw stage root).
     Each raw stage root contains that skill. incoming_root is a separate .agents
     staging root with a real gh lock and canonical pinned skills. The exact
-    catalog tag is caller-selected; publication/authority are NOT_VERIFIED.
+    catalog tag is caller-selected unless require_published=True, which
+    selects/reobserves an immutable Release (latest if version is None).
+    Release metadata does not verify assets or grant authorization.
     No filesystem writes. The result is deliberately incompatible with the
     normal batch apply manifest. A digest identifies a plan, not an approval.
     """
     require(isinstance(history, dict), "MIGRATION_SELECTION")
     names = selection(list(history), False)
-    version(catalog_version)
+    require(type(require_published) is bool, "MIGRATION_PUBLICATION_INPUT")
+    require(require_published or catalog_version is not None, "MIGRATION_CATALOG_REQUIRED")
+    if catalog_version is not None:
+        version(catalog_version)
+    requested = catalog_version
     current, incoming, raw = map(ordinary_root, (agents_root, incoming_root, target_raw))
     require(current.name == incoming.name == ".agents", "MIGRATION_SCOPE")
     profile, staged = map(ordinary_root, (current / "skills", incoming / "skills"))
@@ -80,6 +89,9 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
     # One global bounded API-call budget in addition to the transport deadline.
     bounded = GitObservation(get).fresh
     repo_id = verify_repository(bounded)
+    release = release_info(bounded, requested) if require_published else None
+    if release is not None:
+        catalog_version = release["tag"][1:]
     target = resolve(bounded, catalog_version, skills=sorted(names), operation="update")
     encoded = canonical(target)
     target = read_resolution(encoded)
@@ -155,6 +167,8 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
             require(main_commit(bounded) == record["observed_main_commit"], "MIGRATION_MAIN_CHANGED")
     observer.recheck()
     require(verify_repository(bounded) == repo_id, "MIGRATION_REPOSITORY_CHANGED")
+    if release is not None:
+        require(release_info(bounded, requested) == release, "MIGRATION_RELEASE_CHANGED")
 
     # Final bounded byte checks for every selected pair, not just metadata.
     budget, watched = Budget(), []
@@ -163,8 +177,12 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
             "MIGRATION_ROOT_ALIAS")
     for record in records:
         name = record["id"]
-        check_pair(historical[name][1] / name, profile / name, record["old_proof"], budget, watched)
-        check_pair(raw / name, staged / name, record["new_proof"], budget, watched)
+        old_files = check_pair(historical[name][1] / name, profile / name,
+                               record["old_proof"], budget, watched)
+        new_files = check_pair(raw / name, staged / name, record["new_proof"], budget, watched)
+        # These are verified public-tree paths, not a local file listing or diff.
+        record["replacement_file_paths"] = sorted(set(old_files) | set(new_files))
+        record["path_scope"] = "SKILL_RELATIVE"
     require(inspect(current, encoded) == before and lock.observed(current) == old_lock
             and lock.observed(incoming) == incoming_lock, "MIGRATION_LOCK_CHANGED")
     require([identity(metadata(ordinary_root(p))) for p in watched_roots] == root_ids
@@ -185,10 +203,15 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
               "selected_count": len(records), "catalog_ref": target["catalog_ref"],
               "catalog_tag_object": target["catalog_tag_object"], "catalog_commit": target["catalog_commit"],
               "profile_scope_sha256": fingerprint([str(current), root_ids[0], root_ids[len(roots)]]),
+              "scope_sha256": fingerprint([[str(p) for p in watched_roots], root_ids]),
+              "release": release, "release_asset_attestation": "NOT_VERIFIED",
+              "stage_isolation": "NOT_VERIFIED", "stage_install_event": "NOT_VERIFIED",
               "current_lock_sha256": lock.dig(old_lock), "incoming_lock_sha256": lock.dig(incoming_lock),
               "desired_lock_sha256": lock.dig(desired_lock), "records": records,
               "decision": "BLOCKED", "reason": "MIGRATION_APPLY_NOT_IMPLEMENTED",
               "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
-              "publication": "NOT_VERIFIED", "desktop_discovery": "NOT_VERIFIED",
-              "snapshot_atomic": False}
-    return {**result, "plan_sha256": fingerprint(result)}
+              "publication": "IMMUTABLE_RELEASE_REOBSERVED" if release is not None else "NOT_VERIFIED",
+              "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
+    result = {**result, "plan_sha256": fingerprint(result)}
+    require(len(canonical(result)) <= 512 * 1024, "MIGRATION_REPORT_LIMIT")
+    return result

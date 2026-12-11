@@ -1,4 +1,6 @@
 """Historical migration plans use actual fixture bytes and detached locks."""
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -9,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import profile_migration as m
+import tessera as cli
 import profile_lock as lock
 import profile_batch_apply
 import gh_stage
@@ -29,6 +32,9 @@ class MigrationTests(unittest.TestCase):
             p.mkdir(parents=True)
         self.history, self.old, self.fresh, self.witness, self.refs = {}, {}, {}, {}, {}
         self.target_rows = []
+        self.release = {"id": 7, "tag_name": "v0.1.1", "draft": False,
+                        "prerelease": False, "immutable": True,
+                        "published_at": "2026-01-01T00:00:00Z"}
         self.neighbor = {"opaque": "unchanged-fixture"}
 
     def raw_skill(self, root, name, v):
@@ -106,6 +112,8 @@ class MigrationTests(unittest.TestCase):
     def get(self, path):
         if not path:
             return {"id": int(REPO_ID), "full_name": REPO}
+        if path in ("releases/latest", "releases/tags/v0.1.1"):
+            return dict(self.release)
         if path == "git/ref/heads/main":
             return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": "9" * 40}}
         for ref, (tag, commit) in self.refs.items():
@@ -119,12 +127,13 @@ class MigrationTests(unittest.TestCase):
     def historical(self, get, **kwargs):
         return self.witness[kwargs["skill"]]
 
-    def plan(self, *, resolve=None):
+    def plan(self, *, resolve=None, **options):
         with mock.patch.object(m, "resolve", side_effect=resolve or self.resolve), \
                 mock.patch.object(gh_stage, "observe_historical_pin", side_effect=self.historical), \
                 mock.patch.object(gh_stage, "observe_floating_main", side_effect=self.historical):
             return m.plan(self.get, self.current, self.incoming, self.raw,
-                          catalog_version="0.1.1", history=self.history)
+                          catalog_version=options.pop("catalog_version", "0.1.1"),
+                          history=self.history, **options)
 
     def test_mixed_plan_preserves_lock_entries_and_is_not_apply_receipt(self):
         self.add("alpha")
@@ -148,6 +157,142 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual((self.incoming / lock.NAME).read_bytes(), new_bytes)
         with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
             profile_batch_apply.manifest(result)
+
+    def cli_args(self):
+        args = ["update", "--scope", "codex-user", "--agents-root", str(self.current),
+                "--gh", str(self.root / "fixture-gh"),
+                "--stage-agents-root", str(self.incoming), "--stage-raw", str(self.raw)]
+        for name, (anchor, raw) in sorted(self.history.items()):
+            args.extend(["--skill", name, "--history", name, anchor, str(raw)])
+        return args
+
+    def cli_run(self, args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(cli, "gh_transport", return_value=self.get), \
+                mock.patch.object(m, "resolve", side_effect=self.resolve), \
+                mock.patch.object(gh_stage, "observe_historical_pin", side_effect=self.historical), \
+                mock.patch.object(gh_stage, "observe_floating_main", side_effect=self.historical), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = cli.main(args)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_cli_mixed_pinned_floating_historical_plan(self):
+        self.add("alpha")
+        self.add("beta", floating=True, same=True)
+        before = (self.current / lock.NAME).read_bytes()
+        code, stdout, stderr = self.cli_run(self.cli_args())
+        self.assertEqual((code, stderr), (0, ""))
+        result = json.loads(stdout)
+        self.assertEqual(result["status"], "HISTORICAL_MIGRATION_PLAN_ONLY")
+        self.assertEqual(result["publication"], "IMMUTABLE_RELEASE_REOBSERVED")
+        self.assertEqual(result["release"]["tag"], "v0.1.1")
+        self.assertEqual(result["stage_isolation"], "NOT_VERIFIED")
+        self.assertEqual(result["release_asset_attestation"], "NOT_VERIFIED")
+        self.assertFalse(result["apply_authorized"])
+        self.assertEqual([r["kind"] for r in result["records"]],
+                         ["UPGRADE_REVIEW", "SAME_VERSION_METADATA_REVIEW"])
+        self.assertEqual([r["replacement_file_paths"] for r in result["records"]],
+                         [["SKILL.md", "VERSION", "fixture.txt"]] * 2)
+        self.assertEqual(result["plan_sha256"], m.fingerprint(
+            {k: v for k, v in result.items() if k != "plan_sha256"}))
+        self.assertNotIn(str(self.root), stdout)
+        self.assertNotIn("unchanged-fixture", stdout)
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
+            profile_batch_apply.manifest(result)
+
+    def test_cli_historical_unknown_lock_blocks_before_stage(self):
+        self.add("alpha")
+        self.old["alpha"]["pinnedRef"] = "unknown-fixture"
+        self.write_locks()
+        with mock.patch.object(m, "verify") as verify:
+            code, stdout, stderr = self.cli_run(self.cli_args())
+            verify.assert_not_called()
+        self.assertEqual((code, stdout), (2, ""))
+        self.assertEqual(stderr, "BLOCKED: MIGRATION_METADATA_BLOCKED\n")
+
+    def test_cli_historical_apply_refused_before_transport(self):
+        self.add("alpha")
+        with mock.patch.object(cli, "gh_transport") as transport, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(self.cli_args() + ["--apply"]), 2)
+            transport.assert_not_called()
+
+    def test_cli_historical_selection_and_mode_errors_before_transport(self):
+        self.add("alpha")
+        args = self.cli_args()
+        common = args[:args.index("--skill")]
+        cases = [
+            common + ["--all", "--history", "alpha", "0.0.88", str(self.raw)],
+            args + ["--skill", "beta"],
+            args + ["--history", "alpha", "0.0.88", str(self.raw)],
+            args + ["--baseline-version", "0.1.0", "--baseline-raw", str(self.raw),
+                    "--baseline-agents-root", str(self.incoming)],
+            ["install"] + args[1:],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv[0]), mock.patch.object(cli, "gh_transport") as transport, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main(argv), 2)
+                transport.assert_not_called()
+
+    def test_cli_historical_relative_raw_refused_before_transport(self):
+        self.add("alpha")
+        args = self.cli_args()
+        args[-1] = "relative-raw"
+        with mock.patch.object(cli, "gh_transport") as transport, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(args), 2)
+            transport.assert_not_called()
+
+    def test_published_historical_rejects_mutable_before_resolve(self):
+        self.add("alpha")
+        self.release["immutable"] = False
+        resolver = mock.Mock()
+        with self.assertRaisesRegex(CatalogError, "CLI_RELEASE_METADATA"):
+            self.plan(resolve=resolver, require_published=True)
+        resolver.assert_not_called()
+
+    def test_published_historical_latest_change_blocks(self):
+        self.add("alpha")
+        original = self.get
+        calls = 0
+
+        def changed(path):
+            nonlocal calls
+            result = original(path)
+            if path == "releases/latest":
+                calls += 1
+                if calls == 2:
+                    result["id"] = 8
+            return result
+
+        with mock.patch.object(self, "get", side_effect=changed):
+            with self.assertRaisesRegex(CatalogError, "MIGRATION_RELEASE_CHANGED"):
+                self.plan(require_published=True, catalog_version=None)
+
+    def test_published_historical_late_bytes_change_blocks(self):
+        self.add("alpha")
+        original = self.get
+        calls = 0
+
+        def changed(path):
+            nonlocal calls
+            result = original(path)
+            if path == "releases/tags/v0.1.1":
+                calls += 1
+                if calls == 2:
+                    (self.incoming / "skills" / "alpha" / "fixture.txt").write_bytes(b"changed")
+            return result
+
+        with mock.patch.object(self, "get", side_effect=changed):
+            with self.assertRaisesRegex(CatalogError, "MIGRATION_BYTES_CHANGED"):
+                self.plan(require_published=True)
+
+    def test_unpublished_exact_history_keeps_original_contract(self):
+        self.add("alpha")
+        result = self.plan()
+        self.assertIsNone(result["release"])
+        self.assertEqual(result["publication"], "NOT_VERIFIED")
+        self.assertFalse(result["apply_authorized"])
 
     def test_absent_current_lock_blocks(self):
         self.add("alpha")

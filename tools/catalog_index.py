@@ -56,6 +56,25 @@ def version(value):
     return tuple(map(int, value.split(".")))
 
 
+def release_info(get, requested):
+    """Observe GitHub Release metadata, not asset digest or attestation."""
+    if requested is not None:
+        version(requested)
+    endpoint = "releases/latest" if requested is None else "releases/tags/v" + requested
+    obj = get(endpoint)
+    require(isinstance(obj, dict) and type(obj.get("id")) is int and obj["id"] > 0
+            and obj.get("draft") is False and obj.get("prerelease") is False
+            and obj.get("immutable") is True
+            and isinstance(obj.get("tag_name"), str) and obj["tag_name"].startswith("v")
+            and isinstance(obj.get("published_at"), str)
+            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
+                             obj["published_at"]), "CLI_RELEASE_METADATA")
+    tag = obj["tag_name"]
+    version(tag[1:])
+    require(requested is None or tag == "v" + requested, "CLI_RELEASE_TAG")
+    return {"id": obj["id"], "tag": tag, "published_at": obj["published_at"]}
+
+
 def oid(value):
     require(isinstance(value, str) and SHA.fullmatch(value), "CATALOG_OID")
     return value

@@ -15,11 +15,12 @@ import subprocess
 import sys
 
 from catalog_index import (CatalogError, GitObservation, REPO, gh_transport,
-                           require, resolve, selection, verify_repository, version)
+                           require, release_info, resolve, selection, verify_repository, version)
 from profile_plan import (Budget, aliases, disjoint, identity, metadata, ordinary_root,
                           read_resolution, recheck_tree)
 from profile_update_inspect import inspect
 from profile_batch import preflight
+from profile_migration import plan as migration_plan
 from skill_tree import snapshot_raw
 import profile_lock as lock
 import stat
@@ -28,25 +29,6 @@ import stat
 def encoded(obj):
     return (json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
             + "\n").encode("utf-8")
-
-
-def release_info(get, requested):
-    """Observe GitHub Release metadata, not asset digest or attestation."""
-    if requested is not None:
-        version(requested)
-    endpoint = "releases/latest" if requested is None else "releases/tags/v" + requested
-    obj = get(endpoint)
-    require(isinstance(obj, dict) and type(obj.get("id")) is int and obj["id"] > 0
-            and obj.get("draft") is False and obj.get("prerelease") is False
-            and obj.get("immutable") is True
-            and isinstance(obj.get("tag_name"), str) and obj["tag_name"].startswith("v")
-            and isinstance(obj.get("published_at"), str)
-            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
-                             obj["published_at"]), "CLI_RELEASE_METADATA")
-    tag = obj["tag_name"]
-    version(tag[1:])
-    require(requested is None or tag == "v" + requested, "CLI_RELEASE_TAG")
-    return {"id": obj["id"], "tag": tag, "published_at": obj["published_at"]}
 
 
 def preview(get, agents_root, *, scope, operation, skills=(), all_skills=False,
@@ -291,6 +273,37 @@ def staged_preview(get, agents_root, stage_agents_root, stage_raw, *,
     return result
 
 
+def history_inputs(items, *, operation, skills, all_skills):
+    """Match one independently acquired anchor/raw root to every explicit ID."""
+    require(operation == "update" and not all_skills, "CLI_HISTORY_SELECTION")
+    names = selection(skills, False)
+    require(isinstance(items, list) and len(items) == len(names), "CLI_HISTORY_SELECTION")
+    result = {}
+    for item in items:
+        require(isinstance(item, (list, tuple)) and len(item) == 3, "CLI_HISTORY_INPUT")
+        name, anchor, path = item
+        require(isinstance(name, str) and name in names and name not in result,
+                "CLI_HISTORY_SELECTION")
+        version(anchor)
+        raw = pathlib.Path(path)
+        require(raw.is_absolute() and ".." not in raw.parts, "CLI_HISTORY_RAW_PATH")
+        result[name] = (anchor, raw)
+    require(set(result) == names, "CLI_HISTORY_SELECTION")
+    return result
+
+
+def historical_preview(get, agents_root, stage_agents_root, stage_raw, *,
+                       scope, operation, skills=(), all_skills=False,
+                       catalog_version=None, history):
+    require(scope == "codex-user", "CLI_SCOPE")
+    selected = history_inputs(history, operation=operation, skills=skills, all_skills=all_skills)
+    # This path does not reinterpret any historical result as a normal plan.
+    # The migration library reobserves release/refs before its final byte checks.
+    return migration_plan(get, agents_root, stage_agents_root, stage_raw,
+                          catalog_version=catalog_version, history=selected,
+                          require_published=True)
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         # Do not echo arbitrary arguments or local paths in diagnostics.
@@ -309,6 +322,9 @@ def main(argv=None):
     parser.add_argument("--baseline-version")
     parser.add_argument("--baseline-agents-root", type=pathlib.Path)
     parser.add_argument("--baseline-raw", type=pathlib.Path)
+    parser.add_argument("--history", action="append", nargs=3, default=[],
+                        metavar=("SKILL", "ANCHOR_VERSION", "RAW_ROOT"),
+                        help="Historical update only; one anchor/raw root per explicit --skill")
     select = parser.add_mutually_exclusive_group(required=True)
     select.add_argument("--all", action="store_true")
     select.add_argument("--skill", action="append", default=[])
@@ -328,11 +344,19 @@ def main(argv=None):
         require(all(p is None for p in prior) or
                 (all(p is not None for p in prior) and all(p is not None for p in staged)
                  and args.operation == "update"), "CLI_STAGED_BASELINE_INPUT")
+        if args.history:
+            require(all(p is not None for p in staged) and all(p is None for p in prior),
+                    "CLI_HISTORY_INPUT")
+            history_inputs(args.history, operation=args.operation,
+                           skills=args.skill, all_skills=args.all)
         transport = gh_transport(args.gh, releases=True,
                                  cwd=pathlib.Path(__file__).resolve().parent)
         options = dict(scope=args.scope, operation=args.operation, skills=args.skill,
                        all_skills=args.all, catalog_version=args.version)
-        if args.stage_agents_root is None:
+        if args.history:
+            result = historical_preview(transport, args.agents_root, *staged,
+                                        **options, history=args.history)
+        elif args.stage_agents_root is None:
             result = preview(transport, args.agents_root, **options)
         else:
             result = staged_preview(transport, args.agents_root, *staged, **options,
