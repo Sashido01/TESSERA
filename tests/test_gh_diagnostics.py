@@ -37,7 +37,8 @@ class GhDiagnosticTests(unittest.TestCase):
             ("could not fetch repository tree: private-fixture", "DISCOVERY"),
             ("could not read skill directory: private-fixture", "DISCOVERY"),
             ('failed to install skill "private-fixture": could not list skill files: detail', "TREE"),
-            ('failed to install skill "private-fixture": could not fetch private-path: detail', "BLOB"),
+            ('failed to install skill "private-fixture": could not fetch private-path: could not fetch blob: detail', "BLOB"),
+            ("could not fetch latest release: private-detail", "REF"),
             ('failed to install skill "private-fixture": could not inject metadata: detail', "METADATA"),
             ('failed to install skill "private-fixture": could not write private-path: detail', "FILESYSTEM"),
         ):
@@ -53,6 +54,7 @@ class GhDiagnosticTests(unittest.TestCase):
         for text in ("could not resolve version: detail\ncould not look up repository x: detail",
                      "could not resolve version: detail (HTTP 403) (HTTP 429)",
                      "prefix could not resolve version: detail",
+                     "could not fetch arbitrary private-data: detail",
                      'failed to install skill "x": unrelated private-fixture'):
             self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED", self.result(text)),
                              "REMOTE_INSTALL_TAG_FAILED_UNCLASSIFIED")

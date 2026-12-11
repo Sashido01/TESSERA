@@ -43,11 +43,13 @@ def gh_reported_phase(stderr):
     phases = set()
     prefixes = (
         ("could not resolve version:", "REF"),
+        ("could not fetch latest release:", "REF"),
         ("could not look up repository ", "REPOSITORY"),
         ("could not fetch repository tree:", "DISCOVERY"),
         ("could not read skill directory:", "DISCOVERY"),
         ("could not list skill files:", "TREE"),
-        ("could not fetch ", "BLOB"),
+        ("could not fetch skill tree:", "TREE"),
+        ("could not fetch blob:", "BLOB"),
         ("could not inject metadata:", "METADATA"),
         ("could not create directory", "FILESYSTEM"),
         ("could not write ", "FILESYSTEM"),
@@ -65,6 +67,10 @@ def gh_reported_phase(stderr):
             if line.startswith(prefix):
                 phases.add(phase)
                 break
+        else:
+            # The installer wraps FetchBlob with the requested file path.
+            if nested is not None and line.startswith("could not fetch ") and ": could not fetch blob:" in line:
+                phases.add("BLOB")
     return next(iter(phases)) if len(phases) == 1 else None
 
 
