@@ -81,7 +81,9 @@ def run_command(runner: Callable[..., subprocess.CompletedProcess[str]], argv: l
         return runner(argv, cwd=str(cwd), env=env, capture_output=True,
                       stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
                       timeout=seconds, check=False)
-    except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+    except subprocess.TimeoutExpired as exc:
+        raise InstallCheckError("INSTALL_PROCESS_UNAVAILABLE_TIMEOUT") from exc
+    except (OSError, UnicodeError) as exc:
         raise InstallCheckError("INSTALL_PROCESS_UNAVAILABLE") from exc
 
 

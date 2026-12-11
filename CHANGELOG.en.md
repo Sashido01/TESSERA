@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.19 — Connected historical migration to CLI
+
+- Connected the separate historical plan to update with explicit skill/anchor/raw roots, published immutable Release checks and repeated full byte/lock recheck. Retained strict unknown/shared-lock refusal and separate normal/historical contracts. Public replacement paths, all-root scope and plan digest; nine synthetic regressions and bilingual docs. Apply, staging isolation, recovery and Desktop remain unaccepted. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.18 — Added a plan with verified external staging
 
 - Connected normal pinned install/update/skip to CLI through existing preflight and lock planner. Exact immutable Release and previous published baseline, repeated refs/full snapshots, public relative paths and detached lock digest. 16 synthetic regressions and bilingual docs. Historical alias/floating and unknown lock remain separately blocked; external isolation, apply and Desktop are unverified. Pins, ZIP and release intent retained. #159.

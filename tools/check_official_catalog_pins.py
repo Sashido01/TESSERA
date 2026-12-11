@@ -14,10 +14,10 @@ import subprocess
 import tempfile
 
 from catalog_index import (CatalogError, REPO, decode, gh_transport, resolve,
-                           require, oid)
+                           require, oid, gh_failure_code)
 from check_official_local_install import (VERSION, InstallCheckError, fixture_env, run_command,
                                           safe_destination, tree_fingerprint)
-from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES
+from check_official_remote_install import git_bytes, MAX_FILES, MAX_BYTES, observe_core_quota
 from check_official_skill_update import snapshot
 from gh_stage import verify
 import skill_quality_card as quality
@@ -202,7 +202,7 @@ def windows_fixture_env(env, home):
     env["TMP"] = env["TEMP"]
 
 
-def accept(repo, cli, token, *, windows_ci=False):
+def accept(repo, cli, token, *, windows_ci=False, observe_quota=False):
     require(bool(token.strip()), "CATALOG_LIVE_READ_TOKEN")
     require((sys.platform == "win32") == windows_ci, "CATALOG_LIVE_PLATFORM_SCOPE")
     parent = windows_runner_temp() if windows_ci else None
@@ -223,6 +223,12 @@ def accept(repo, cli, token, *, windows_ci=False):
 
         new_home, env = isolated("new-gh")
         old_home, old_env = isolated("old-gh")
+        if observe_quota:
+            ver = run_command(subprocess.run, [str(cli), "version"], cwd=new_home, env=env, seconds=10)
+            require(ver.returncode == 0 and bool(re.match(
+                r"^gh version " + re.escape(VERSION) + r" \(", ver.stdout)),
+                "CATALOG_LIVE_GH_VERSION")
+            observe_core_quota(cli, new_home, env, "CATALOG_PINS")
         new = resolve(gh_transport(cli, env=env, cwd=new_home), CURRENT,
                       all_skills=True, operation="update")
         old = resolve(gh_transport(cli, env=old_env, cwd=old_home), PREVIOUS,
@@ -252,7 +258,7 @@ def accept(repo, cli, token, *, windows_ci=False):
                 safe_destination(dest, row["id"])
                 result = gh(home, env, "skill", "install", REPO, row["path"],
                             "--pin", row["ref"], "--dir", str(dest))
-                require(result.returncode == 0, "CATALOG_LIVE_INSTALL")
+                require(result.returncode == 0, gh_failure_code("CATALOG_LIVE_INSTALL", result))
             result = gh(home, env, "skill", "list", "--dir", str(dest),
                         "--json", "skillName,sourceURL,version,pinned,path")
             require(result.returncode == 0, "CATALOG_LIVE_LIST")
@@ -573,7 +579,8 @@ def main():
     args = parser.parse_args()
     try:
         result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
-                        windows_ci=args.windows_ci)
+                        windows_ci=args.windows_ci,
+                        observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
             TypeError, KeyError, subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else ""

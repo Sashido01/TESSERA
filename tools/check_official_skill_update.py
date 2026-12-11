@@ -24,8 +24,10 @@ from check_official_local_install import (
 )
 from check_official_remote_install import (
     REPO, REF, COMMIT, TAG_OBJECT, expected_files, files_at_commit,
-    require, verify_install, check_listing, MAX_FILES, MAX_BYTES,
+    require, verify_install, check_listing, MAX_FILES, MAX_BYTES, observe_core_quota,
 )
+
+from catalog_index import gh_failure_code
 
 OLD_REF = "refs/tags/v0.0.5"
 OLD_COMMIT = "b50d430b4d555380098dd7a88e7d849ff68583d1"
@@ -41,7 +43,7 @@ def latest_release(gh):
     """Independently resolve the exact published stable release; no main fallback."""
     def get(suffix):
         result = gh("api", "repos/" + REPO + "/" + suffix)
-        require(result.returncode == 0, "UPDATE_RELEASE_API_FAILED")
+        require(result.returncode == 0, gh_failure_code("UPDATE_RELEASE_API_FAILED", result))
         row = json.loads(result.stdout)
         require(isinstance(row, dict), "UPDATE_RELEASE_API_INVALID")
         return row
@@ -129,7 +131,7 @@ def guarded_swap(target: pathlib.Path, staged: pathlib.Path, backup: pathlib.Pat
         raise
 
 
-def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
+def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *, observe_quota=False) -> dict[str, str]:
     require(bool(token.strip()), "UPDATE_READ_TOKEN_REQUIRED")
     repo = repo.resolve(strict=True)
     cli = cli.resolve(strict=True)
@@ -147,6 +149,8 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
         require(v.returncode == 0 and bool(re.match(
             r"^gh version " + re.escape(VERSION) + r" \(", v.stdout)),
             "UPDATE_CLI_VERSION_MISMATCH")
+        if observe_quota:
+            observe_core_quota(cli, temp, env, "NATIVE_UPDATE")
         old_tree, old_files = expected_files(
             repo, env, ref=OLD_REF, commit=OLD_COMMIT, tag_object=OLD_TAG)
         new_tree, new_files = expected_files(
@@ -157,7 +161,7 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
             dest = temp / name
             target = safe_destination(dest, SKILL)
             got = gh("skill", "install", REPO, SKILL, "--pin", pin, "--dir", str(dest))
-            require(got.returncode == 0, "UPDATE_BASELINE_INSTALL_FAILED")
+            require(got.returncode == 0, gh_failure_code("UPDATE_BASELINE_INSTALL_FAILED", got))
             verify_install(target, files, tree, pin)
             listing = gh("skill", "list", "--dir", str(dest),
                          "--json", "skillName,sourceURL,version,pinned,path")
@@ -183,11 +187,11 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
         dry = gh(*base, "--unpin", "--dry-run")
         require(dry.returncode == 0 and "1 update(s) available" in dry.stderr
                 and old_tree[:7] in dry.stdout and latest_tree[:7] in dry.stdout,
-                "UPDATE_NATIVE_DRY_RUN_NOT_CONFIRMED")
+                gh_failure_code("UPDATE_NATIVE_DRY_RUN_NOT_CONFIRMED", dry))
         require(snapshot(native) == native_modified, "UPDATE_DRY_RUN_MUTATED_FILES")
         apply = gh(*base, "--unpin", "--all")
         require(apply.returncode == 0 and "Updated " + SKILL in apply.stdout,
-                "UPDATE_NATIVE_APPLY_FAILED")
+                gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", apply))
         verify_install(native, latest_files, latest_tree, None, ref=latest_ref)
         require(not marker.exists() and (native / "README.md").read_bytes() ==
                 latest_files["README.md"], "UPDATE_NATIVE_LOCAL_EDIT_RISK_NOT_CONFIRMED")
@@ -249,7 +253,8 @@ def main():
     parser.add_argument("--cli", type=pathlib.Path, required=True)
     args = parser.parse_args()
     try:
-        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                        observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (InstallCheckError, OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, InstallCheckError)
                              else "UPDATE_RUNTIME_FAILED"), file=sys.stderr)
@@ -258,7 +263,8 @@ def main():
     from check_official_catalog_pins import accept as accept_catalog
     from catalog_index import CatalogError
     try:
-        live = accept_catalog(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+        live = accept_catalog(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                              observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
             subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else "CATALOG_LIVE_RUNTIME"

@@ -4,6 +4,10 @@
 
 Здесь фиксируются изменения **общего каталога**. Истории отдельных навыков могут вестись в их собственных папках.
 
+## 0.1.19 — Подключил историческую миграцию к CLI
+
+- Подключил отдельный historical plan к update с explicit skill/anchor/raw roots, проверкой опубликованного immutable Release и повторным полным byte/lock recheck. Сохранил строгую блокировку unknown/shared lock и разделение normal/historical contracts. Public replacement paths, scope всех корней и plan digest; девять synthetic регрессий, RU/EN. Apply, staging isolation, recovery и Desktop не приняты. Pins, ZIP и release intent сохранены. #159.
+
 ## 0.1.18 — Добавил план с проверенным внешним staging
 
 - Подключил normal pinned install/update/skip к CLI через существующие preflight и lock planner. Exact immutable Release и предыдущий опубликованный baseline, повторная проверка refs и полных снимков, public relative paths и detached lock digest. 16 synthetic регрессий, RU/EN. Исторический alias/floating и unknown lock блокируются отдельно; внешняя изоляция, apply и Desktop не подтверждены. Pins, ZIP и release intent сохранены. #159.

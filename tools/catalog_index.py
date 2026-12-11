@@ -38,6 +38,68 @@ def require(condition, code):
         raise CatalogError(code)
 
 
+def gh_reported_phase(stderr):
+    """Recognize fixed gh 2.106.1 error wrappers, not arbitrary failure details."""
+    phases = set()
+    prefixes = (
+        ("could not resolve version:", "REF"),
+        ("could not fetch latest release:", "REF"),
+        ("could not look up repository ", "REPOSITORY"),
+        ("could not fetch repository tree:", "DISCOVERY"),
+        ("could not read skill directory:", "DISCOVERY"),
+        ("could not list skill files:", "TREE"),
+        ("could not fetch skill tree:", "TREE"),
+        ("could not fetch blob:", "BLOB"),
+        ("could not inject metadata:", "METADATA"),
+        ("could not create directory", "FILESYSTEM"),
+        ("could not write ", "FILESYSTEM"),
+        ("could not resolve skill directory path:", "FILESYSTEM"),
+        ("could not resolve destination path:", "FILESYSTEM"),
+    )
+    for line in stderr.splitlines():
+        line = line.removeprefix("gh: ")
+        # installer.Install wraps the first failed selected skill. Never return
+        # the name, path or nested error. Unrecognized wrappers stay unknown.
+        nested = re.fullmatch(r'failed to install skill "[^"\r\n]{1,256}": (.*)', line)
+        if nested is not None:
+            line = nested[1]
+        for prefix, phase in prefixes:
+            if line.startswith(prefix):
+                phases.add(phase)
+                break
+        else:
+            # The installer wraps FetchBlob with the requested file path.
+            if nested is not None and line.startswith("could not fetch ") and ": could not fetch blob:" in line:
+                phases.add("BLOB")
+    return next(iter(phases)) if len(phases) == 1 else None
+
+
+def gh_failure_code(base, result):
+    """Fixed diagnostic suffix only. CLI text is an observation, not HTTP proof.
+
+    Never return stderr, stdout, command arguments, paths or unknown values.
+    Recognize only one unambiguous reported HTTP status in bounded stderr.
+    Success with missing expected output is distinct from a nonzero exit.
+    """
+    require(isinstance(base, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,60}", base),
+            "CATALOG_DIAGNOSTIC_CODE")
+    if result.returncode == 0:
+        return base + "_EXPECTED_OUTPUT"
+    stderr = result.stderr
+    if isinstance(stderr, bytes) and len(stderr) <= 65536:
+        stderr = stderr.decode("ascii", errors="replace")
+    if isinstance(stderr, str) and len(stderr) <= 65536:
+        matches = re.findall(r"\(HTTP ([45][0-9]{2})\)|(?m:^\s*(?:gh: )?HTTP ([45][0-9]{2}):)", stderr)
+        codes = {first or second for first, second in matches}
+        if len(codes) == 1:
+            return base + "_HTTP_REPORTED_" + codes.pop()
+        if not codes:
+            phase = gh_reported_phase(stderr)
+            if phase is not None:
+                return base + "_PHASE_REPORTED_" + phase
+    return base + "_UNCLASSIFIED"
+
+
 def unique_pairs(items):
     result = {}
     for key, value in items:
@@ -54,6 +116,25 @@ def decode(raw, limit):
 def version(value):
     require(isinstance(value, str) and VERSION.fullmatch(value), "CATALOG_VERSION")
     return tuple(map(int, value.split(".")))
+
+
+def release_info(get, requested):
+    """Observe GitHub Release metadata, not asset digest or attestation."""
+    if requested is not None:
+        version(requested)
+    endpoint = "releases/latest" if requested is None else "releases/tags/v" + requested
+    obj = get(endpoint)
+    require(isinstance(obj, dict) and type(obj.get("id")) is int and obj["id"] > 0
+            and obj.get("draft") is False and obj.get("prerelease") is False
+            and obj.get("immutable") is True
+            and isinstance(obj.get("tag_name"), str) and obj["tag_name"].startswith("v")
+            and isinstance(obj.get("published_at"), str)
+            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
+                             obj["published_at"]), "CLI_RELEASE_METADATA")
+    tag = obj["tag_name"]
+    version(tag[1:])
+    require(requested is None or tag == "v" + requested, "CLI_RELEASE_TAG")
+    return {"id": obj["id"], "tag": tag, "published_at": obj["published_at"]}
 
 
 def oid(value):
@@ -387,11 +468,17 @@ def gh_transport(executable, *, env=None, cwd=None, releases=False):
                 "CATALOG_ENDPOINT")
         remaining = deadline - time.monotonic()
         require(remaining > 0, "CATALOG_TIMEOUT")
-        run = subprocess.run([str(executable), "api", "--hostname", "github.com",
-                              "--method", "GET", "repos/" + REPO + ("/" + path if path else "")],
-                             stdin=subprocess.DEVNULL, capture_output=True,
-                             timeout=min(20, remaining), check=False, env=env, cwd=cwd)
-        require(run.returncode == 0 and time.monotonic() < deadline, "CATALOG_API_FAILED")
+        try:
+            run = subprocess.run([str(executable), "api", "--hostname", "github.com",
+                                  "--method", "GET", "repos/" + REPO + ("/" + path if path else "")],
+                                 stdin=subprocess.DEVNULL, capture_output=True,
+                                 timeout=min(20, remaining), check=False, env=env, cwd=cwd)
+        except subprocess.TimeoutExpired as exc:
+            raise CatalogError("CATALOG_API_FAILED_TIMEOUT") from exc
+        except OSError as exc:
+            raise CatalogError("CATALOG_API_FAILED_PROCESS_UNAVAILABLE") from exc
+        require(run.returncode == 0, gh_failure_code("CATALOG_API_FAILED", run))
+        require(time.monotonic() < deadline, "CATALOG_TIMEOUT")
         return decode(run.stdout, MAX_REPLY)
     return get
 
