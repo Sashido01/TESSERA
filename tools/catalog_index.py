@@ -38,6 +38,36 @@ def require(condition, code):
         raise CatalogError(code)
 
 
+def gh_reported_phase(stderr):
+    """Recognize fixed gh 2.106.1 error wrappers, not arbitrary failure details."""
+    phases = set()
+    prefixes = (
+        ("could not resolve version:", "REF"),
+        ("could not look up repository ", "REPOSITORY"),
+        ("could not fetch repository tree:", "DISCOVERY"),
+        ("could not read skill directory:", "DISCOVERY"),
+        ("could not list skill files:", "TREE"),
+        ("could not fetch ", "BLOB"),
+        ("could not inject metadata:", "METADATA"),
+        ("could not create directory", "FILESYSTEM"),
+        ("could not write ", "FILESYSTEM"),
+        ("could not resolve skill directory path:", "FILESYSTEM"),
+        ("could not resolve destination path:", "FILESYSTEM"),
+    )
+    for line in stderr.splitlines():
+        line = line.removeprefix("gh: ")
+        # installer.Install wraps the first failed selected skill. Never return
+        # the name, path or nested error. Unrecognized wrappers stay unknown.
+        nested = re.fullmatch(r'failed to install skill "[^"\r\n]{1,256}": (.*)', line)
+        if nested is not None:
+            line = nested[1]
+        for prefix, phase in prefixes:
+            if line.startswith(prefix):
+                phases.add(phase)
+                break
+    return next(iter(phases)) if len(phases) == 1 else None
+
+
 def gh_failure_code(base, result):
     """Fixed diagnostic suffix only. CLI text is an observation, not HTTP proof.
 
@@ -57,6 +87,10 @@ def gh_failure_code(base, result):
         codes = {first or second for first, second in matches}
         if len(codes) == 1:
             return base + "_HTTP_REPORTED_" + codes.pop()
+        if not codes:
+            phase = gh_reported_phase(stderr)
+            if phase is not None:
+                return base + "_PHASE_REPORTED_" + phase
     return base + "_UNCLASSIFIED"
 
 

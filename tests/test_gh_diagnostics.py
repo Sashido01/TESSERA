@@ -30,6 +30,33 @@ class GhDiagnosticTests(unittest.TestCase):
             self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED", self.result(stderr)),
                              "REMOTE_INSTALL_TAG_FAILED_UNCLASSIFIED")
 
+    def test_reported_native_install_phases_without_raw_output(self):
+        for message, phase in (
+            ("could not resolve version: private-ref", "REF"),
+            ("gh: could not look up repository private-fixture: detail", "REPOSITORY"),
+            ("could not fetch repository tree: private-fixture", "DISCOVERY"),
+            ("could not read skill directory: private-fixture", "DISCOVERY"),
+            ('failed to install skill "private-fixture": could not list skill files: detail', "TREE"),
+            ('failed to install skill "private-fixture": could not fetch private-path: detail', "BLOB"),
+            ('failed to install skill "private-fixture": could not inject metadata: detail', "METADATA"),
+            ('failed to install skill "private-fixture": could not write private-path: detail', "FILESYSTEM"),
+        ):
+            with self.subTest(phase=phase):
+                self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED",
+                                                   self.result(message.encode())),
+                                 "REMOTE_INSTALL_TAG_FAILED_PHASE_REPORTED_" + phase)
+
+    def test_http_marker_precedes_phase_and_ambiguity_fails_closed(self):
+        self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED",
+                         self.result("could not resolve version: detail (HTTP 403)")),
+                         "REMOTE_INSTALL_TAG_FAILED_HTTP_REPORTED_403")
+        for text in ("could not resolve version: detail\ncould not look up repository x: detail",
+                     "could not resolve version: detail (HTTP 403) (HTTP 429)",
+                     "prefix could not resolve version: detail",
+                     'failed to install skill "x": unrelated private-fixture'):
+            self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED", self.result(text)),
+                             "REMOTE_INSTALL_TAG_FAILED_UNCLASSIFIED")
+
     def test_success_missing_expected_output_is_not_http_failure(self):
         self.assertEqual(c.gh_failure_code("UPDATE_NATIVE_APPLY_FAILED",
                          self.result("gh: (HTTP 403)", 0)),
