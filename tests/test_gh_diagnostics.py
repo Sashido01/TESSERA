@@ -1,4 +1,7 @@
 """Redacted native GitHub CLI failure classification, not live HTTP proof."""
+import contextlib
+import io
+import json
 import pathlib
 import subprocess
 import sys
@@ -9,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import catalog_index as c
 from check_official_local_install import run_command, InstallCheckError
+from check_official_remote_install import observe_core_quota
 
 
 class GhDiagnosticTests(unittest.TestCase):
