@@ -53,3 +53,8 @@ HISTORICAL_PIN_PROFILE_MATCH связывает сравнение bytes/modes �
 ## P02 — сравнение floating main (кандидат)
 
 `gh_stage.py --history --floating --observed-ref <main-or-refs/heads/main> --raw <verified-raw-stage> --stage <observed-skills-root> --gh <absolute-gh> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --source <observed-known-repo>`. Сравнивает все bytes/modes с независимо подтверждённым историческим witness, требует отсутствие github-pinned, сверяет разрешённые source и ID, повторно наблюдает witness и main. Обычная pinned проверка не ослаблена. Четыре fixture-регрессии NOT_RUN. HISTORICAL_FLOATING_GH_BYTES_MATCH не доказывает lockfile или исходный commit установки и не разрешает apply.
+
+
+## P02 — связь floating main с lock (кандидат)
+
+После verified raw staging использовать `python -B tools/profile_update_inspect.py --agents-root <absolute-.agents> --resolution <exact-single-update-json> --history-raw <verified-raw-stage> --gh <absolute-gh> --anchor-version <older-root-version> --floating`. Выбирает ref из наблюдаемого профиля, сравнивает raw/installed без github-pinned, требует согласованный floating lock без pinnedRef и повторно наблюдает witness, repository ID, профиль и lock. Результат HISTORICAL_FLOATING_PROFILE_MATCH не устанавливает первоначальный commit установки; apply_authorized false, decision BLOCKED / MIGRATION_PLAN_REQUIRED. Три дополнительных fixture-регрессии NOT_RUN. Требуются реальные recorded trees, подбор независимого witness и отдельный migration contract.

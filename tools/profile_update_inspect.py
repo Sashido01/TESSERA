@@ -10,7 +10,7 @@ import sys
 import subprocess
 
 from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version, gh_transport, verify_repository
-from gh_stage import parse as parse_header, verify_history
+from gh_stage import parse as parse_header, verify_history, verify_floating
 from profile_plan import (Budget, MAX_FILE, aliases, metadata, identity, ordinary_root,
                           read_file, read_resolution, disjoint)
 import profile_lock as lock
@@ -149,8 +149,8 @@ def inspect(agents_root, resolution):
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
-def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_version):
-    """Bind the byte comparison to one real selected profile and its lock.
+def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_version, floating):
+    """Bind the byte comparison to one selected profile and its lock.
 
     Observations are sequential, not atomic. A match never authorizes migration
     or asserts that the supplied target resolution is authentic or fresh.
@@ -173,30 +173,42 @@ def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_versi
                                            "EXACT_TREE_BYTES_NOT_VERIFIED"),
             "UPDATE_HISTORY_METADATA_BLOCKED")
     old = observed["installed"]
-    require(old["metadata_kind"] == "PINNED_METADATA", "UPDATE_HISTORY_PIN_REQUIRED")
+    if floating:
+        require(old["metadata_kind"] == "FLOATING_MAIN_METADATA", "UPDATE_HISTORY_FLOATING_REQUIRED")
+    else:
+        require(old["metadata_kind"] == "PINNED_METADATA", "UPDATE_HISTORY_PIN_REQUIRED")
     same_version = version(old["version"]) == version(row["version"])
     require(not same_version or old["tree"] == row["tree"],
             "UPDATE_HISTORY_SAME_VERSION_TREE_CONFLICT")
-    comparison = verify_history(
-        get, raw, profile, skill=row["id"], skill_version=old["version"],
-        anchor_version=anchor_version, recorded_tree=old["tree"], source=old["source"])
-    require(comparison.get("status") == "HISTORICAL_GH_BYTES_MATCH"
+    common = dict(skill=row["id"], skill_version=old["version"], anchor_version=anchor_version,
+                  recorded_tree=old["tree"], source=old["source"])
+    if floating:
+        comparison = verify_floating(get, raw, profile, observed_ref=old["ref"], **common)
+        expected = "HISTORICAL_FLOATING_GH_BYTES_MATCH"
+        require(comparison.get("repository_id") == canonical_id, "UPDATE_CANONICAL_REPOSITORY")
+    else:
+        comparison = verify_history(get, raw, profile, **common)
+        expected = "HISTORICAL_GH_BYTES_MATCH"
+    require(comparison.get("status") == expected
             and comparison.get("apply_authorized") is False
             and comparison.get("observed_source") == old["source"]
             and len(comparison.get("skills", [])) == 1, "UPDATE_HISTORY_PROOF")
     proof = comparison["skills"][0]
     require(all(proof.get(key) == value for key, value in {
-        "id": row["id"], "version": old["version"], "ref": old["pin"],
+        "id": row["id"], "version": old["version"], "ref": old["ref"],
         "tree": old["tree"]}.items()), "UPDATE_HISTORY_PROOF")
     require(verify_repository(get) == canonical_id, "UPDATE_CANONICAL_REPOSITORY")
     after = inspect(root, resolution)
     require(after == before and [identity(metadata(ordinary_root(p)))
                                  for p in (root, profile, raw)] == ids,
             "UPDATE_PROFILE_CHANGED")
-    return {"schema_version": 1, "status": "HISTORICAL_PIN_PROFILE_MATCH",
+    return {"schema_version": 1,
+            "status": "HISTORICAL_FLOATING_PROFILE_MATCH" if floating else "HISTORICAL_PIN_PROFILE_MATCH",
             "repository": REPO, "repository_id": canonical_id,
             "id": row["id"], "installed": old,
             "historical_anchor": comparison["historical_anchor"],
+            "observed_main_commit": comparison.get("observed_main_commit"),
+            "install_commit": "NOT_VERIFIED",
             "proof": proof, "lock_sha256": before["lock_sha256"],
             "lock": "METADATA_AGREES_REOBSERVED",
             "local_changes": "NO_DIFFERENCES_IN_COMPARED_SCOPE",
@@ -209,6 +221,16 @@ def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_versi
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
+def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_version):
+    return _prove_historical_copy(get, agents_root, resolution, raw_root,
+                                  anchor_version=anchor_version, floating=False)
+
+
+def prove_historical_floating(get, agents_root, resolution, raw_root, *, anchor_version):
+    return _prove_historical_copy(get, agents_root, resolution, raw_root,
+                                  anchor_version=anchor_version, floating=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agents-root", type=pathlib.Path, required=True)
@@ -217,6 +239,7 @@ def main():
                         help="Previously acquired exact raw staging, outside .agents")
     parser.add_argument("--gh", type=pathlib.Path)
     parser.add_argument("--anchor-version")
+    parser.add_argument("--floating", action="store_true")
     args = parser.parse_args()
     try:
         parent = ordinary_root(args.resolution.parent)
@@ -224,10 +247,12 @@ def main():
         require(not args.resolution.is_relative_to(root), "UPDATE_RESOLUTION_SCOPE")
         raw = regular(args.resolution, parent, 128 * 1024, Budget(), [])
         historical = (args.history_raw, args.gh, args.anchor_version)
-        require(all(historical) or all(x is None for x in historical), "UPDATE_HISTORY_ARGUMENTS")
+        require((all(historical) or all(x is None for x in historical))
+                and (not args.floating or args.history_raw is not None), "UPDATE_HISTORY_ARGUMENTS")
         if args.history_raw is not None:
-            result = prove_historical_pin(gh_transport(args.gh), root, raw,
-                                          args.history_raw, anchor_version=args.anchor_version)
+            prove = prove_historical_floating if args.floating else prove_historical_pin
+            result = prove(gh_transport(args.gh), root, raw,
+                           args.history_raw, anchor_version=args.anchor_version)
         else:
             result = inspect(root, raw)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):

@@ -241,3 +241,33 @@ class UpdateInspectTests(unittest.TestCase):
         self.single = self.resolution
         with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_SELECTION"):
             self.prove()
+
+
+    def prove_floating(self):
+        observed = self.observation
+        observed.update(repository_id=u.REPO_ID, observed_main_commit="9" * 40)
+        observed["skill"].update(ref="main", tag_object=observed["historical_anchor"]["tag_object"])
+        with mock.patch.object(gh_stage, "observe_floating_main", return_value=observed):
+            return u.prove_historical_floating(self.repository, self.root, self.single,
+                                               self.raw, anchor_version="0.0.88")
+
+    def test_floating_history_binds_real_bytes_and_lock(self):
+        self.historical_fixture(floating=True)
+        result = self.prove_floating()
+        self.assertEqual(result["status"], "HISTORICAL_FLOATING_PROFILE_MATCH")
+        self.assertEqual(result["lock"], "METADATA_AGREES_REOBSERVED")
+        self.assertEqual(result["observed_main_commit"], "9" * 40)
+        self.assertEqual(result["install_commit"], "NOT_VERIFIED")
+        self.assertFalse(result["apply_authorized"])
+
+    def test_floating_history_rejects_pinned_profile(self):
+        self.historical_fixture()
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_FLOATING_REQUIRED"):
+            self.prove_floating()
+
+    def test_floating_history_changed_body_blocks(self):
+        folder = self.historical_fixture(floating=True)
+        header = folder / "SKILL.md"
+        header.write_bytes(header.read_bytes().replace(b"Body", b"Changed"))
+        with self.assertRaisesRegex(u.CatalogError, "GH_BODY_CHANGED"):
+            self.prove_floating()
