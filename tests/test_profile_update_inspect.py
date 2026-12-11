@@ -9,6 +9,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import profile_update_inspect as u
 import profile_lock as lock
+import gh_stage
+from skill_tree import snapshot_raw
 
 
 class UpdateInspectTests(unittest.TestCase):
@@ -126,3 +128,116 @@ class UpdateInspectTests(unittest.TestCase):
         self.entries["alpha"]["pinnedRef"] = "main"
         self.write_lock()
         self.assertEqual(self.inspect()["decisions"][0]["reason"], "UPDATE_LOCK_MISMATCH")
+
+
+    def historical_fixture(self, *, source=u.LEGACY_REPO, floating=False, target_same=False):
+        raw = self.root.parent / "raw"
+        folder = raw / "alpha"
+        folder.mkdir(parents=True)
+        (folder / "VERSION").write_bytes(b"0.0.1\n")
+        (folder / "SKILL.md").write_bytes(b"---\nname: alpha\ndescription: Fixture\n---\nBody\n")
+        _, tree, _, _ = snapshot_raw(folder, u.Budget())
+        self.add("alpha", source=source, floating=floating, tree=tree)
+        desired = json.loads(self.resolution)
+        desired.update(selection="EXPLICIT", selected_count=1, unselected_count=1)
+        desired["skills"] = desired["skills"][:1]
+        if target_same:
+            desired["skills"][0].update(version="0.0.1", ref="refs/tags/alpha/v0.0.1", tree=tree)
+        self.single = json.dumps(desired).encode()
+        self.raw = raw
+        self.observation = {
+            "historical_anchor": {"ref": "refs/tags/v0.0.88", "tag_object": "e" * 40,
+                                  "commit": "f" * 40},
+            "skill": {"id": "alpha", "path": "skills/alpha", "version": "0.0.1",
+                      "ref": "refs/tags/alpha/v0.0.1", "tag_object": "a" * 40,
+                      "commit": "f" * 40, "tree": tree}, "api_calls": 10}
+        return self.profile / "alpha"
+
+    def repository(self, path):
+        self.assertEqual(path, "")
+        return {"id": int(u.REPO_ID), "full_name": u.REPO}
+
+    def prove(self, get=None):
+        with mock.patch.object(gh_stage, "observe_historical_pin", return_value=self.observation):
+            return u.prove_historical_pin(get or self.repository, self.root, self.single,
+                                          self.raw, anchor_version="0.0.88")
+
+    def test_history_binds_real_bytes_and_lock_without_authority(self):
+        self.historical_fixture()
+        before = (self.root / lock.NAME).read_bytes()
+        result = self.prove()
+        self.assertEqual(result["status"], "HISTORICAL_PIN_PROFILE_MATCH")
+        self.assertEqual(result["lock_sha256"], lock.dig(before))
+        self.assertEqual(result["migration_kind"], "UPGRADE_CANDIDATE")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertFalse(result["apply_authorized"])
+        self.assertFalse(result["snapshot_atomic"])
+        self.assertEqual((self.root / lock.NAME).read_bytes(), before)
+
+    def test_history_same_version_is_review_not_skip(self):
+        self.historical_fixture(target_same=True)
+        self.assertEqual(self.prove()["migration_kind"], "SAME_VERSION_REVIEW")
+
+    def test_history_same_version_conflicting_tree_blocks(self):
+        self.historical_fixture(target_same=True)
+        target = json.loads(self.single)
+        target["skills"][0]["tree"] = "0" * 40
+        self.single = json.dumps(target).encode()
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_SAME_VERSION_TREE_CONFLICT"):
+            self.prove()
+
+    def test_history_changed_skill_body_blocks(self):
+        folder = self.historical_fixture()
+        header = folder / "SKILL.md"
+        header.write_bytes(header.read_bytes().replace(b"Body", b"Changed"))
+        with self.assertRaisesRegex(u.CatalogError, "GH_BODY_CHANGED"):
+            self.prove()
+
+    def test_history_unknown_repository_id_blocks_before_bytes(self):
+        self.historical_fixture()
+        with mock.patch.object(u, "verify_history") as check:
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_CANONICAL_REPOSITORY"):
+                self.prove(lambda path: {"id": 1, "full_name": u.REPO})
+            check.assert_not_called()
+
+    def test_history_lock_conflict_blocks_before_bytes(self):
+        self.historical_fixture()
+        self.entries["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_lock()
+        with mock.patch.object(u, "verify_history") as check:
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_METADATA_BLOCKED"):
+                self.prove()
+            check.assert_not_called()
+
+    def test_history_lock_changed_after_comparison_blocks(self):
+        self.historical_fixture()
+        real = u.verify_history
+
+        def changed(*args, **kwargs):
+            result = real(*args, **kwargs)
+            self.entries["alpha"]["updatedAt"] = "2026-02-01"
+            self.write_lock()
+            return result
+
+        with mock.patch.object(u, "verify_history", side_effect=changed):
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_PROFILE_CHANGED"):
+                self.prove()
+
+    def test_history_floating_not_treated_as_pin(self):
+        self.historical_fixture(floating=True)
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_PIN_REQUIRED"):
+            self.prove()
+
+    def test_history_downgrade_not_authorized(self):
+        self.historical_fixture()
+        target = json.loads(self.single)
+        target["skills"][0].update(version="0.0.0", ref="refs/tags/alpha/v0.0.0")
+        self.single = json.dumps(target).encode()
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_METADATA_BLOCKED"):
+            self.prove()
+
+    def test_history_multi_selection_refused(self):
+        self.historical_fixture()
+        self.single = self.resolution
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_SELECTION"):
+            self.prove()

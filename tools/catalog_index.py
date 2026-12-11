@@ -313,12 +313,12 @@ def gh_transport(executable, *, env=None, cwd=None):
     deadline = time.monotonic() + MAX_SECONDS
 
     def get(path):
-        require(re.fullmatch(r"git/(?:matching-refs/tags/v|ref/tags/[a-z0-9./-]+|(?:tags|commits|trees|blobs)/[a-f0-9]{40})", path),
+        require(path == "" or re.fullmatch(r"git/(?:matching-refs/tags/v|ref/tags/[a-z0-9./-]+|(?:tags|commits|trees|blobs)/[a-f0-9]{40})", path),
                 "CATALOG_ENDPOINT")
         remaining = deadline - time.monotonic()
         require(remaining > 0, "CATALOG_TIMEOUT")
         run = subprocess.run([str(executable), "api", "--hostname", "github.com",
-                              "--method", "GET", "repos/" + REPO + "/" + path],
+                              "--method", "GET", "repos/" + REPO + ("/" + path if path else "")],
                              stdin=subprocess.DEVNULL, capture_output=True,
                              timeout=min(20, remaining), check=False, env=env, cwd=cwd)
         require(run.returncode == 0 and time.monotonic() < deadline, "CATALOG_API_FAILED")
