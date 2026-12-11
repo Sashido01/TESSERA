@@ -136,3 +136,8 @@ P04 static re-review: the ordinary lock planner changes selected pin rows for an
 ## P04 — Windows cooperative exclusion (separate fixture draft)
 
 profile_exclusion_fixture.run_exclusion_fixture creates only its own temporary directory and a persistent one-byte marker, uses native Windows msvcrt.LK_NBLCK without retries and retains the descriptor until exit. A fresh spawn process must be DENIED while the holder is alive and ACQUIRED after normal exit or kill. Checks marker identity/bytes, does not remove a lock to release it. Negative control: a noncooperating write to an adjacent fixture file remains possible while the lock is held. This is participant mutual exclusion only, not gh/Desktop exclusion, profile isolation, power-loss recovery or apply authorization. Two native Windows regression methods, NOT_RUN; Linux skip. No production path or CLI. #159.
+
+
+## P04 — same-version metadata forward recovery model (draft)
+
+profile_metadata_recovery.classify_forward accepts only SAME_VERSION_METADATA_REVIEW: matching ID/version/tree/raw digest, canonical target pin, distinct installed digests. Maps supplied snapshot tuples to OLD/NEW/ABSENT/OTHER using version and digest; reuses only the two-rename layout table from profile_recovery.classify_layout, not the normal journal parser or apply. Two-step phase lag, duplicates, missing backup and unknown snapshots are not valid layouts. METADATA_FORWARD_MODEL_ONLY, BLOCKED, apply_authorized false, CALLER_SUPPLIED_NOT_VERIFIED. No file reads, provenance/lock ownership verification, journal writes or rollback/cancel execution. Seven synthetic regression methods, NOT_RUN. Separate follow-up after the native exclusion fixture, no version reserved. #159.
