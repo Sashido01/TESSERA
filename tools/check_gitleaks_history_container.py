@@ -18,7 +18,7 @@ import time
 from check_gitleaks_container import binary_ok, run_records, LIMIT
 from check_gitleaks_history import (checked_blob_batch, history_batches,
                                     history_snapshot, scoped_inventory, SHARD_COUNT,
-                                    MAX_BLOBS, MAX_TOTAL, MAX_FILE)
+                                    MAX_BLOBS, MAX_TOTAL, MAX_FILE, MAX_SECONDS)
 from check_gitleaks_review import VERSION, synthetic_marker
 from check_nvidia_tier1 import require
 from check_official_local_install import fixture_env, InstallCheckError
@@ -199,6 +199,10 @@ def accept(repo, cli, host_path, *, shard_index=None):
         env.update({"GIT_NO_LAZY_FETCH": "1", "CI": "true"})
         blobs, context = scoped_inventory(repo, env, shard_index)
         host = read_host(host_path, blobs, context)
+        if context is not None:
+            seconds = host.get("elapsed_seconds")
+            require(type(seconds) in (int, float) and 0 <= seconds < MAX_SECONDS,
+                    "HISTORY_CONTAINER_HOST_TIME")
 
         def execute(records):
             return execute_batch(cli, records, started + DEADLINE)
@@ -235,7 +239,8 @@ def accept(repo, cli, host_path, *, shard_index=None):
     return {"execution": "PASS",
             "scope": ("DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER" if context is None
                       else "HISTORY_SHARD_DOCKER_ONLY"),
-            **({"shard": context, "by_rule": actual["by_rule"]} if context is not None else {}),
+            **({"shard": context, "by_rule": actual["by_rule"],
+                "host_elapsed_seconds": host["elapsed_seconds"]} if context is not None else {}),
             "version": VERSION, **{k: v for k, v in actual.items() if k != "by_rule"},
             "batches": batch_count, "container_workers": workers, "host_parity": "PASS", "frame_digest": "PASS",
             "blob_identity": "PASS", "synthetic_previous_content": "PASS",

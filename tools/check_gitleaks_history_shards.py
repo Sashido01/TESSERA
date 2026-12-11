@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 from check_gitleaks_history import (git, inventory, shard_context, history_snapshot,
-                                    SHARD_COUNT, SHARDED_MAX_BLOBS, OID)
+                                    SHARD_COUNT, SHARDED_MAX_BLOBS, OID, MAX_SECONDS)
 from check_gitleaks_history_container import LIMIT, RULE, MAX_CONTAINERS, DEADLINE, batches
 from check_gitleaks_review import VERSION
 from check_nvidia_tier1 import require
@@ -30,7 +30,7 @@ COUNTS = ("distinct_blobs", "empty", "scanned_nonempty", "bytes_scanned")
 FIELDS = {"execution", "scope", "shard", "by_rule", "version", *COUNTS,
           "findings", "verdict", "batches", "container_workers", *CONTROLS,
           "path_specific_rules", "unreachable_objects", "remote_unfetched_refs",
-          "elapsed_seconds"}
+          "elapsed_seconds", "host_elapsed_seconds"}
 
 
 def unique(items):
@@ -41,12 +41,12 @@ def unique(items):
     return result
 
 
-def read_report(path):
+def read_report(path, prefix=PREFIX):
     with path.open("rb") as stream:
         raw = stream.read(LIMIT + 1)
-    require(len(raw) <= LIMIT and raw.startswith(PREFIX) and raw.endswith(b"\n")
+    require(len(raw) <= LIMIT and raw.startswith(prefix) and raw.endswith(b"\n")
             and raw.count(b"\n") == 1, "HISTORY_SHARD_REPORT_FORMAT")
-    return json.loads(raw[len(PREFIX):], object_pairs_hook=unique)
+    return json.loads(raw[len(prefix):], object_pairs_hook=unique)
 
 
 def aggregate(blobs, head, reports):
@@ -55,7 +55,7 @@ def aggregate(blobs, head, reports):
     expected = [shard_context(blobs, index, head) for index in range(SHARD_COUNT)]
     seen, covered, rules = set(), set(), collections.Counter()
     totals = collections.Counter()
-    elapsed = []
+    elapsed, host_elapsed = [], []
     for report in reports:
         require(isinstance(report, dict) and set(report) == FIELDS
                 and report["execution"] == "PASS" and report["scope"] == "HISTORY_SHARD_DOCKER_ONLY"
@@ -81,7 +81,9 @@ def aggregate(blobs, head, reports):
                 and type(report["container_workers"]) is int
                 and 1 <= report["container_workers"] <= MAX_CONTAINERS
                 and type(report["elapsed_seconds"]) in (int, float)
-                and 0 <= report["elapsed_seconds"] < DEADLINE,
+                and 0 <= report["elapsed_seconds"] < DEADLINE
+                and type(report["host_elapsed_seconds"]) in (int, float)
+                and 0 <= report["host_elapsed_seconds"] < MAX_SECONDS,
                 "HISTORY_SHARD_METRICS")
         rows = report["by_rule"]
         require(isinstance(rows, list) and len(rows) <= 10000, "HISTORY_SHARD_RULES")
@@ -101,6 +103,7 @@ def aggregate(blobs, head, reports):
         totals.update(counts)
         totals["batches"] += report["batches"]
         elapsed.append(report["elapsed_seconds"])
+        host_elapsed.append(report["host_elapsed_seconds"])
     require(seen == set(range(SHARD_COUNT)) and covered == set(blobs)
             and totals["distinct_blobs"] == len(blobs)
             and totals["bytes_scanned"] == sum(blobs.values()), "HISTORY_SHARD_FULL_COVERAGE")
@@ -108,16 +111,53 @@ def aggregate(blobs, head, reports):
             "version": VERSION, "head": head, "snapshot_sha256": history_snapshot(blobs),
             "shards": SHARD_COUNT, **dict(totals), "findings": sum(rules.values()),
             "verdict": "FINDINGS" if rules else "NO_FINDINGS",
+            "by_rule": [{"rule": name, "count": count} for name, count in sorted(rules.items())],
             "host_parity": "PASS", "frame_digest": "PASS", "blob_identity": "PASS",
             "synthetic_previous_content": "PASS", "removed_marker_host_fixture": "PASS",
             "path_specific_rules": "NOT_RUN", "unreachable_objects": "NOT_SCANNED",
             "remote_unfetched_refs": "NOT_SCANNED",
-            "max_shard_seconds": max(elapsed), "sum_shard_seconds": sum(elapsed)}
+            "max_shard_seconds": max(elapsed), "sum_shard_seconds": sum(elapsed),
+            "max_combined_shard_seconds": max(h + c for h, c in zip(host_elapsed, elapsed)),
+            "sum_combined_shard_seconds": sum(host_elapsed) + sum(elapsed)}
 
 
-def accept(repo, paths, expected_head):
+def compare_baseline(result, host, isolated):
+    """Same-run full host + container baseline; never accept partial receipts."""
+    require(isinstance(host, dict) and host.get("execution") == "PASS"
+            and host.get("version") == VERSION
+            and host.get("scope") == "DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD"
+            and host.get("removed_marker_fixture") == "PASS"
+            and isinstance(isolated, dict) and isolated.get("execution") == "PASS"
+            and isolated.get("scope") == "DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER"
+            and isolated.get("version") == VERSION
+            and all(isolated.get(key) == "PASS" for key in CONTROLS),
+            "HISTORY_PILOT_BASELINE_SCOPE")
+    history = host["history"]
+    require(isinstance(history, dict) and history.get("snapshot_sha256") == result["snapshot_sha256"]
+            and "shard" not in history and "shard" not in isolated,
+            "HISTORY_PILOT_BASELINE_SNAPSHOT")
+    for key in (*COUNTS, "findings"):
+        require(all(type(item.get(key)) is int and item[key] == result[key]
+                    for item in (history, isolated)), "HISTORY_PILOT_BASELINE_COUNTS")
+    require(history.get("by_rule") == result["by_rule"]
+            and history.get("verdict") == isolated.get("verdict") == result["verdict"],
+            "HISTORY_PILOT_BASELINE_RULES")
+    for item, bound in ((history, MAX_SECONDS), (isolated, DEADLINE)):
+        seconds = item.get("elapsed_seconds")
+        require(type(seconds) in (float, int) and 0 <= seconds < bound,
+                "HISTORY_PILOT_BASELINE_TIME")
+    return {"baseline_parity": "PASS",
+            "baseline_host_seconds": history["elapsed_seconds"],
+            "baseline_container_seconds": isolated["elapsed_seconds"],
+            "baseline_combined_seconds": history["elapsed_seconds"] + isolated["elapsed_seconds"],
+            "measurement_scope": "SCANNER_SECONDS_EXCLUDES_JOB_SETUP_QUEUE_AND_TRANSFER"}
+
+
+def accept(repo, paths, expected_head, *, baseline_host=None, baseline_container=None):
     require(isinstance(expected_head, str) and OID.fullmatch(expected_head)
             and len(paths) == SHARD_COUNT, "HISTORY_SHARD_INPUT")
+    require((baseline_host is None) == (baseline_container is None),
+            "HISTORY_PILOT_BASELINE_INPUT")
     repo = repo.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="tessera-history-aggregate-") as folder:
         env = fixture_env(pathlib.Path(folder))
@@ -128,6 +168,10 @@ def accept(repo, paths, expected_head):
             return inventory(repo, env, max_blobs=SHARDED_MAX_BLOBS)
         before = observe()
         result = aggregate(before, expected_head, [read_report(path) for path in paths])
+        if baseline_host is not None:
+            result.update(compare_baseline(
+                result, read_report(baseline_host, b"GITLEAKS_HISTORY_EXECUTION_PASS: "),
+                read_report(baseline_container, b"GITLEAKS_HISTORY_CONTAINER_PASS: ")))
         require(observe() == before, "HISTORY_SHARD_REFS_CHANGED")
         return result
 
@@ -137,9 +181,12 @@ def main():
     parser.add_argument("--repo", type=pathlib.Path, required=True)
     parser.add_argument("--expected-head", required=True)
     parser.add_argument("--report", type=pathlib.Path, action="append", required=True)
+    parser.add_argument("--baseline-host", type=pathlib.Path)
+    parser.add_argument("--baseline-container", type=pathlib.Path)
     args = parser.parse_args()
     try:
-        result = accept(args.repo, args.report, args.expected_head)
+        result = accept(args.repo, args.report, args.expected_head,
+                        baseline_host=args.baseline_host, baseline_container=args.baseline_container)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, InstallCheckError) else ""
         if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,100}", code):

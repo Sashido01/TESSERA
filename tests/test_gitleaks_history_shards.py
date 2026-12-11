@@ -27,7 +27,45 @@ class HistoryShardTests(unittest.TestCase):
                 "findings": index + 1, "verdict": "FINDINGS", "batches": 1,
                 "container_workers": 1, **dict.fromkeys(a.CONTROLS, "PASS"),
                 "path_specific_rules": "NOT_RUN", "unreachable_objects": "NOT_SCANNED",
-                "remote_unfetched_refs": "NOT_SCANNED", "elapsed_seconds": 1.0}
+                "remote_unfetched_refs": "NOT_SCANNED", "elapsed_seconds": 1.0,
+                "host_elapsed_seconds": 2.0}
+
+    def baseline(self, result):
+        history = {key: result[key] for key in (*a.COUNTS, "findings", "verdict",
+                                                "by_rule", "snapshot_sha256")}
+        history["elapsed_seconds"] = 4
+        host = {"execution": "PASS", "version": h.VERSION,
+                "scope": "DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD",
+                "removed_marker_fixture": "PASS", "history": history}
+        isolated = {key: result[key] for key in (*a.COUNTS, "findings", "verdict", *a.CONTROLS)}
+        isolated.update(execution="PASS", version=h.VERSION, elapsed_seconds=5,
+                        scope="DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER")
+        return host, isolated
+
+    def test_pilot_full_baseline_and_shard_measurements(self):
+        result = a.aggregate(self.blobs, self.head, [self.receipt(0), self.receipt(1)])
+        host, isolated = self.baseline(result)
+        compare = a.compare_baseline(result, host, isolated)
+        self.assertEqual(compare["baseline_parity"], "PASS")
+        self.assertEqual(compare["baseline_combined_seconds"], 9)
+        self.assertEqual(result["max_combined_shard_seconds"], 3)
+        self.assertEqual(result["sum_combined_shard_seconds"], 6)
+
+    def test_pilot_rejects_mixed_snapshot_and_rule_totals(self):
+        result = a.aggregate(self.blobs, self.head, [self.receipt(0), self.receipt(1)])
+        host, isolated = self.baseline(result)
+        for key, value in (("snapshot_sha256", "0" * 64), ("by_rule", []),
+                           ("distinct_blobs", 1), ("elapsed_seconds", h.MAX_SECONDS)):
+            bad = {**host, "history": {**host["history"], key: value}}
+            with self.subTest(key=key), self.assertRaises(h.InstallCheckError):
+                a.compare_baseline(result, bad, isolated)
+        with self.assertRaises(h.InstallCheckError):
+            a.compare_baseline(result, host, {**isolated, "scope": "HISTORY_SHARD_DOCKER_ONLY"})
+
+    def test_pilot_rejects_incomplete_baseline_inputs(self):
+        with self.assertRaisesRegex(h.InstallCheckError, "BASELINE_INPUT"):
+            a.accept(pathlib.Path("unused"), [None, None], self.head,
+                     baseline_host=pathlib.Path("unused"))
 
     def test_partition_covers_all_and_balances_count(self):
         p, q = (h.partition(self.blobs, i) for i in range(h.SHARD_COUNT))
