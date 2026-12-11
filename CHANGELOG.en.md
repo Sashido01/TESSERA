@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.17 — Added read-only skill management CLI
+
+- Prepared thin install/update CLI: explicit scope, exact published immutable Release rather than development tag, skills/all selection, dry-run default, repeated pin and lock observations. Apply blocks before I/O. 14 synthetic regressions, bilingual docs; complete plan, staging, transactions and Desktop not accepted. #159. Pins, ZIP and release intent retained.
+
 ## 0.1.16 — Added live shared-lockfile collision verification
 
 - Prepared a focused gh experiment in existing disposable CI: two different pins of one skill under one HOME, independent trees, unchanged old copy and another HOME lock, strict conflict refusal. Exact CI still required; unknown owner entries unchanged. Bilingual docs, #159. Pins, ZIP and release intent retained.

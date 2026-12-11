@@ -131,10 +131,11 @@ def inspect_one(profile, row, entries, budget, watched, absent):
                 else "UPDATE_METADATA_UNREADABLE"}
 
 
-def inspect(agents_root, resolution):
+def inspect(agents_root, resolution, *, allow_install=False):
     """Only selected VERSION/SKILL.md and shared lock metadata; no other skill bytes."""
     desired = read_resolution(resolution)
-    require(desired["operation"] == "update", "UPDATE_OPERATION")
+    require(desired["operation"] == "update" or
+            (allow_install is True and desired["operation"] == "install"), "UPDATE_OPERATION")
     root = ordinary_root(agents_root)
     require(root.name == ".agents", "UPDATE_SCOPE")
     profile = ordinary_root(root / "skills")
