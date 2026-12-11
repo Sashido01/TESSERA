@@ -4,6 +4,10 @@
 
 Здесь фиксируются изменения **общего каталога**. Истории отдельных навыков могут вестись в их собственных папках.
 
+## 0.1.20 — Разделил обязательную проверку истории Git
+
+- Подготовил два параллельных host/Docker shard job и независимый агрегатор полного снимка. Сохранил обязательный validate, прежние правила Gitleaks, лимиты и проверки изоляции; исключил временный pilot workflow из кандидата. Пилот 2528 объектов: parity PASS, 944,39 / 478,59 = 1,973 раза по критическому пути сканирования, не всего CI. 17 shard-регрессий и две дополнительные проверки workflow; production CI требует приёмки. Pins, ZIP и release intent сохранены. #165.
+
 ## 0.1.19 — Подключил историческую миграцию к CLI
 
 - Подключил отдельный historical plan к update с explicit skill/anchor/raw roots, проверкой опубликованного immutable Release и повторным полным byte/lock recheck. Сохранил строгую блокировку unknown/shared lock и разделение normal/historical contracts. Public replacement paths, scope всех корней и plan digest; девять synthetic регрессий, RU/EN. Apply, staging isolation, recovery и Desktop не приняты. Pins, ZIP и release intent сохранены. #159.
