@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.20 — Split mandatory Git history verification
+
+- Prepared two parallel host/Docker shard jobs and independent full-inventory aggregation. Retained mandatory validate, Gitleaks rules, bounds and isolation checks; removed the temporary pilot workflow from the candidate. Pilot: 2528 objects, parity PASS, 944.39 / 478.59 = 1.973x scanner critical path, not whole CI. 17 shard regressions and two additional workflow checks; production CI still requires acceptance. Pins, ZIP and release intent retained. #165.
+
 ## 0.1.19 — Connected historical migration to CLI
 
 - Connected the separate historical plan to update with explicit skill/anchor/raw roots, published immutable Release checks and repeated full byte/lock recheck. Retained strict unknown/shared-lock refusal and separate normal/historical contracts. Public replacement paths, all-root scope and plan digest; nine synthetic regressions and bilingual docs. Apply, staging isolation, recovery and Desktop remain unaccepted. Pins, ZIP and release intent retained. #159.

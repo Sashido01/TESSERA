@@ -16,8 +16,9 @@ import itertools
 import time
 
 from check_gitleaks_container import binary_ok, run_records, LIMIT
-from check_gitleaks_history import (inventory, checked_blob_batch, history_batches,
-                                    history_snapshot, MAX_BLOBS, MAX_TOTAL, MAX_FILE)
+from check_gitleaks_history import (checked_blob_batch, history_batches,
+                                    history_snapshot, scoped_inventory, SHARD_COUNT,
+                                    MAX_BLOBS, MAX_TOTAL, MAX_FILE, MAX_SECONDS)
 from check_gitleaks_review import VERSION, synthetic_marker
 from check_nvidia_tier1 import require
 from check_official_local_install import fixture_env, InstallCheckError
@@ -102,18 +103,22 @@ def validate_batch(report, records, digest):
     return counts
 
 
-def read_host(path, blobs):
+def read_host(path, blobs, context=None):
     with path.open("rb") as stream:
         raw = stream.read(LIMIT + 1)
-    prefix = b"GITLEAKS_HISTORY_EXECUTION_PASS: "
+    prefix = (b"GITLEAKS_HISTORY_EXECUTION_PASS: " if context is None
+              else b"GITLEAKS_HISTORY_SHARD_HOST_PASS: ")
     require(len(raw) <= LIMIT and raw.startswith(prefix) and raw.count(b"\n") == 1,
             "HISTORY_CONTAINER_HOST_REPORT")
     outer = json.loads(raw[len(prefix):])
     require(outer.get("execution") == "PASS" and outer.get("version") == VERSION
-            and outer.get("scope") == "DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD"
+            and outer.get("scope") == ("DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD"
+                                       if context is None else "HISTORY_SHARD_HOST_ONLY")
             and outer.get("removed_marker_fixture") == "PASS", "HISTORY_CONTAINER_HOST_REPORT")
     report = outer["history"]
-    require(report.get("snapshot_sha256") == history_snapshot(blobs), "HISTORY_CONTAINER_SNAPSHOT")
+    require(isinstance(report, dict) and report.get("snapshot_sha256") == history_snapshot(blobs)
+            and json.dumps(report.get("shard"), sort_keys=True) == json.dumps(context, sort_keys=True),
+            "HISTORY_CONTAINER_SNAPSHOT")
     return report
 
 
@@ -184,7 +189,7 @@ def progress(batches_done, seen, total, started, workers):
     }, sort_keys=True), file=sys.stderr, flush=True)
 
 
-def accept(repo, cli, host_path):
+def accept(repo, cli, host_path, *, shard_index=None):
     require(sys.platform == "linux" and os.getuid() != 0, "HISTORY_CONTAINER_RUNNER_SCOPE")
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
     binary_ok(cli)
@@ -192,8 +197,12 @@ def accept(repo, cli, host_path):
     with tempfile.TemporaryDirectory(prefix="tessera-history-host-") as folder:
         env = fixture_env(pathlib.Path(folder))
         env.update({"GIT_NO_LAZY_FETCH": "1", "CI": "true"})
-        blobs = inventory(repo, env)
-        host = read_host(host_path, blobs)
+        blobs, context = scoped_inventory(repo, env, shard_index)
+        host = read_host(host_path, blobs, context)
+        if context is not None:
+            seconds = host.get("elapsed_seconds")
+            require(type(seconds) in (int, float) and 0 <= seconds < MAX_SECONDS,
+                    "HISTORY_CONTAINER_HOST_TIME")
 
         def execute(records):
             return execute_batch(cli, records, started + DEADLINE)
@@ -219,14 +228,19 @@ def accept(repo, cli, host_path):
             batch_count += 1
             progress(batch_count, len(seen), len(blobs), started, workers)
         require(time.monotonic() - started < DEADLINE and seen == set(blobs)
-                and total == sum(blobs.values()) and inventory(repo, env) == blobs,
+                and total == sum(blobs.values())
+                and scoped_inventory(repo, env, shard_index) == (blobs, context),
                 "HISTORY_CONTAINER_COVERAGE")
         actual = {"distinct_blobs": len(seen), "empty": empty, "scanned_nonempty": len(seen) - empty,
                   "bytes_scanned": total, "findings": sum(counts.values()),
                   "by_rule": [{"rule": rule, "count": count} for rule, count in sorted(counts.items())],
                   "verdict": "FINDINGS" if counts else "NO_FINDINGS"}
         require(all(host.get(k) == v for k, v in actual.items()), "HISTORY_CONTAINER_HOST_PARITY")
-    return {"execution": "PASS", "scope": "DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER",
+    return {"execution": "PASS",
+            "scope": ("DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER" if context is None
+                      else "HISTORY_SHARD_DOCKER_ONLY"),
+            **({"shard": context, "by_rule": actual["by_rule"],
+                "host_elapsed_seconds": host["elapsed_seconds"]} if context is not None else {}),
             "version": VERSION, **{k: v for k, v in actual.items() if k != "by_rule"},
             "batches": batch_count, "container_workers": workers, "host_parity": "PASS", "frame_digest": "PASS",
             "blob_identity": "PASS", "synthetic_previous_content": "PASS",
@@ -239,16 +253,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("repo", "cli", "host-report"):
         parser.add_argument("--" + arg, type=pathlib.Path, required=True)
+    parser.add_argument("--shard-index", type=int, choices=range(SHARD_COUNT))
     args = parser.parse_args()
     try:
-        report = accept(args.repo, args.cli, args.host_report)
+        report = accept(args.repo, args.cli, args.host_report, shard_index=args.shard_index)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, InstallCheckError) else ""
         if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,100}", code):
             code = "GITLEAKS_HISTORY_CONTAINER_FAILED"
         print("BLOCKED: " + code, file=sys.stderr)
         return 1
-    print("GITLEAKS_HISTORY_CONTAINER_PASS: " + json.dumps(report, sort_keys=True))
+    prefix = ("GITLEAKS_HISTORY_CONTAINER_PASS: " if args.shard_index is None
+              else "GITLEAKS_HISTORY_SHARD_CONTAINER_PASS: ")
+    print(prefix + json.dumps(report, sort_keys=True))
     return 0
 
 

@@ -40,7 +40,7 @@ class WorkflowSecurityTests(unittest.TestCase):
             self.assertIn("PARALLEL_CHECK_GROUP_UNSAFE", module.validate_workflow(changed))
 
     def test_parallel_history_scope_is_mandatory(self):
-        changed = WORKFLOW.replace("python tools/check_gitleaks_history.py", "echo omitted")
+        changed = WORKFLOW.replace("python -B tools/check_gitleaks_history.py", "echo omitted")
         self.assertIn("PARALLEL_HISTORY_SCOPE_INVALID", module.validate_workflow(changed))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux Bash gate control")
@@ -61,6 +61,27 @@ class WorkflowSecurityTests(unittest.TestCase):
             del env[missing]
             result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
+
+    def test_history_shards_and_exact_aggregate_are_mandatory(self):
+        for old, new in (
+                ("needs: [history_shard_0, history_shard_1]", "needs: [history_shard_0]"),
+                ("--shard-index 1", "--shard-index 0"),
+                ('assert report["shard"]["head"] == os.environ["GITHUB_SHA"]', "assert True"),
+                ("SHARD_1: ${{ needs.history_shard_1.outputs.receipt }}", "SHARD_1: ${{ needs.history_shard_0.outputs.receipt }}"),
+                ('python -B tools/check_gitleaks_history_shards.py', "echo omitted"),
+                ('--expected-head "$CHECKED_SHA"', '--expected-head "wrong"'),
+                ('with path.open("xb") as stream:', 'with path.open("wb") as stream:')):
+            with self.subTest(old=old):
+                changed = WORKFLOW.replace(old, new)
+                self.assertNotEqual(changed, WORKFLOW)
+                self.assertIn("PARALLEL_HISTORY_SCOPE_INVALID", module.validate_workflow(changed))
+
+    def test_history_shard_cannot_skip_or_continue_after_error(self):
+        for key in ("history_shard_0", "history_shard_1", "history_checks"):
+            for flag in ("if: false", "continue-on-error: true"):
+                with self.subTest(key=key, flag=flag):
+                    changed = WORKFLOW.replace("  " + key + ":\n", "  " + key + ":\n    " + flag + "\n")
+                    self.assertIn("PARALLEL_CHECK_GROUP_UNSAFE", module.validate_workflow(changed))
 
     def test_windows_scope_is_mandatory(self):
         for old, new in (
@@ -168,7 +189,7 @@ class WorkflowSecurityTests(unittest.TestCase):
         self.assertTrue(any("Gitleaks" in e for e in module.validate_workflow(modified)))
 
     def test_gitleaks_history_is_required(self):
-        modified = WORKFLOW.replace("python tools/check_gitleaks_history.py", "echo")
+        modified = WORKFLOW.replace("python -B tools/check_gitleaks_history.py", "echo")
         self.assertTrue(any("истории Gitleaks" in e for e in module.validate_workflow(modified)))
 
     def test_gitleaks_paths_are_required(self):
@@ -235,7 +256,7 @@ class WorkflowSecurityTests(unittest.TestCase):
 
 
     def test_gitleaks_history_container_required(self):
-        modified = WORKFLOW.replace("run: python tools/check_gitleaks_history_container.py", "run: echo")
+        modified = WORKFLOW.replace("python -B tools/check_gitleaks_history_container.py", "echo omitted")
         self.assertTrue(any("контейнерной проверки истории Gitleaks" in e for e in module.validate_workflow(modified)))
 
 

@@ -64,6 +64,11 @@ class Node24ActionsTests(unittest.TestCase):
         text = self.ci.replace(line, "run: echo omitted", 1)
         self.assertIn("NODE24_ACTION_SET_CHANGED", checker.check_workflow(text, "validate.yml"))
 
+    def test_reject_duplicate_approved_action(self):
+        line = "uses: actions/setup-python@" + checker.PINS["actions/setup-python"]
+        text = self.ci.replace(line, line + "\n      - " + line, 1)
+        self.assertIn("NODE24_ACTION_SET_CHANGED", checker.check_workflow(text, "validate.yml"))
+
     def test_missing_file_is_fail_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
