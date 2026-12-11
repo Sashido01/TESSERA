@@ -176,10 +176,18 @@ class HistoryContainerTests(unittest.TestCase):
         self.assertEqual(h.MAX_SECONDS, 660)
         self.assertEqual(c.DEADLINE, 840)
         workflow = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/validate.yml").read_text(encoding="utf-8")
-        section = workflow.split("\n  history_checks:\n", 1)[1].split("\n  source_secret_checks:\n", 1)[0]
-        job_minutes = int(re.search(r"(?m)^    timeout-minutes: ([0-9]+)$", section)[1])
-        self.assertEqual(job_minutes, 28)
-        self.assertGreaterEqual(60 * job_minutes - h.MAX_SECONDS - c.DEADLINE, 180)
+        def timeout(job):
+            matches = re.findall(r"(?m)^  " + re.escape(job) + r":\n((?:[^\n]*\n)*?)(?=^  [a-z_0-9]+:\n|\Z)", workflow)
+            self.assertEqual(len(matches), 1, job)
+            limits = re.findall(r"(?m)^    timeout-minutes: ([0-9]+)$", matches[0])
+            self.assertEqual(len(limits), 1, job)
+            return int(limits[0])
+        for job in ("history_shard_0", "history_shard_1"):
+            with self.subTest(job=job):
+                job_minutes = timeout(job)
+                self.assertEqual(job_minutes, 28)
+                self.assertGreaterEqual(60 * job_minutes - h.MAX_SECONDS - c.DEADLINE, 180)
+        self.assertEqual(timeout("history_checks"), 5)
 
     def test_snapshot_order_independent(self):
         self.assertEqual(h.history_snapshot({"a": 1, "b": 2}), h.history_snapshot({"b": 2, "a": 1}))
