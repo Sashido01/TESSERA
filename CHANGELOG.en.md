@@ -4,6 +4,11 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.13 — Bound historical installations to lockfile
+
+- Added independent historical witness for floating main, raw tree acquisition, file and supported gh frontmatter comparison, canonical repository ID and lockfile checks. Reobserve snapshots after network observations; changed or unknown copies block. 30 additional synthetic regressions and bilingual documentation. All four historical anchors confirmed through GitHub; actual bytes/lock, CI and a separate migration contract require acceptance. #159.
+- Recorded failed Codex runtime-isolation negative control; primary profile, pins, ZIP and release intent unchanged.
+
 ## 0.1.12 — Prepared historical installation verification
 
 - Added exact pre-index historical pin observation, verified tree acquisition and comparison of a copy with supported gh metadata. Normal resolution and the apply prohibition remain intact. Added 22 regression scenarios; CI results, lockfile coherence, floating main and the actual profile require separate evidence. #159.

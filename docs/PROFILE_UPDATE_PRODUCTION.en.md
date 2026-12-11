@@ -31,3 +31,45 @@ Reobserves the historical anchor and pin via the existing resolver, reuses the b
 `python -B tools/gh_stage.py --raw <verified-raw-stage> --stage <observed-skills-root> --history --gh <absolute-gh> --skill microversion-release --skill-version 0.0.6 --anchor-version 0.0.88 --recorded-tree <observed-tree> --source <observed-known-repo>`. Read-only, one skill. Source is canonical TalonSQU/TESSERA or historical alias defined by catalog_index.LEGACY_REPO; the alias is used solely for exact header comparison, never as a network endpoint. Reobserves both historical tags before and after comparison. Reuses bounded inventory, Git tree verification and all-file/mode comparison; only the existing supported gh frontmatter transformation is allowed. Does not read extra files in the installed copy. Ordinary verify still requires canonical pinned metadata. Floating main is intentionally unsupported by this mode.
 
 HISTORICAL_GH_BYTES_MATCH means only that the inspected copy matches the historical tree under the specified gh transformation model. No lockfile, exclusivity, atomicity, authorization or actual Codex Desktop discovery proof; no replacement permission. Seven new synthetic regressions await CI. Next: bind comparison to lockfile and observed-state recheck, then separate floating-main proof.
+
+
+## P02 — historical pin and lock in one observation (candidate)
+
+`python -B tools/profile_update_inspect.py --agents-root <absolute-.agents> --resolution <exact-single-update-json> --history-raw <verified-raw-stage> --gh <absolute-gh> --anchor-version <historical-root-version>`. One explicitly selected pinned skill only; raw stage outside the entire .agents root. Checks canonical repository ID through the same bounded GitHub transport, observed metadata/lock, all bytes/modes and supported gh transformation through existing verify_history, then reobserves repository ID, profile, lock and roots. Sequential observations do not prove exclusivity or atomicity. No extra file content, profile writes or baseline derived from the installed copy.
+
+HISTORICAL_PIN_PROFILE_MATCH binds byte/mode comparison to the observed lock digest and known source. The operator supplies the target resolution; target authenticity/freshness are NOT_VERIFIED. Higher installed version, same-version tree conflict, wrong ID, lock mismatch, floating main and changed state block. SAME_VERSION_REVIEW is neither SKIP nor automatic metadata-only update authorization. Decision BLOCKED / MIGRATION_PLAN_REQUIRED and apply_authorized false remain even on exit 0 (successful observation). Ten new regression scenarios use real temporary files and a mocked upstream observer; they do not replace native acceptance. Next: separate floating proof and migration contract. Candidate tests NOT_RUN.
+
+
+## P02 — historical witness for floating main (candidate)
+
+`python -B tools/catalog_index.py floating --gh <absolute-gh> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --observed-ref main`. Explicit older annotated root tag, root/skill versions and recorded tree must match. Checks canonical repository ID and proves ancestry of the witness against the observed main through bounded GitHub compare of two exact commit SHAs; reobserves main and tag. Current main is not the baseline. This does not establish the original installation commit: the tree may have existed in multiple commits. No older witness, moving refs or mismatch fail closed. Seven new synthetic regressions, NOT_RUN. Next: raw acquisition, floating frontmatter/lock and native observation. Ordinary resolver unchanged.
+
+
+## P02 — floating main raw tree acquisition (candidate)
+
+`python -B tools/catalog_raw.py --operation update --history --floating --observed-ref <main-or-refs/heads/main> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --gh <absolute-gh> --destination <new-private-stage>`. Reobserves tag, main and repository ID before creating staging; the same raw byte/mode, path and limit checks, no overwrite. HISTORICAL_FLOATING_RAW_STAGE_VERIFIED neither authorizes apply nor establishes the original installation commit. Three additional fixture regressions NOT_RUN. Next: compare floating metadata and lock.
+
+
+## P02 — floating main comparison (candidate)
+
+`gh_stage.py --history --floating --observed-ref <main-or-refs/heads/main> --raw <verified-raw-stage> --stage <observed-skills-root> --gh <absolute-gh> --skill <id> --skill-version <observed-version> --anchor-version <older-root-version> --recorded-tree <observed-tree> --source <observed-known-repo>`. Compares all bytes/modes against the independently witnessed old tree, requires absence of github-pinned, verifies supported source and ID, reobserves witness and main. Normal pinned comparison remains strict. Four fixture regressions NOT_RUN. HISTORICAL_FLOATING_GH_BYTES_MATCH is not lockfile or original install-commit evidence and does not authorize apply.
+
+
+## P02 — binding floating main to lock (candidate)
+
+After verified raw staging, use `python -B tools/profile_update_inspect.py --agents-root <absolute-.agents> --resolution <exact-single-update-json> --history-raw <verified-raw-stage> --gh <absolute-gh> --anchor-version <older-root-version> --floating`. Selects ref from observed profile, compares raw/installed without github-pinned, requires a coherent floating lock without pinnedRef and reobserves witness, repository ID, profile and lock. HISTORICAL_FLOATING_PROFILE_MATCH does not establish original installation commit; apply_authorized false, decision BLOCKED / MIGRATION_PLAN_REQUIRED. Three additional fixture regressions NOT_RUN. Actual recorded trees, independent witness selection and a separate migration contract remain necessary.
+
+## P02 — verified historical witnesses and isolation boundaries
+
+2026-12-11: OWNER_REPORT provides recorded trees of four legacy installations. Independent GitHub observation confirms the following historical anchors/tags/commits/trees; all commits are reachable from main c71862ec662e6be9038d9a47d82329cafd9ee25a. This does not prove the original installation commit or actual local bytes/lock.
+
+| Skill | Version | Root tag | Commit | Tree |
+| --- | --- | --- | --- | --- |
+| microversion-release | 0.0.6 | v0.0.88 | 015bed7f9eaf344b59e699a4b607c0e21b86f608 | 12aebcae998b098a1e7d3c5f1fadd8bcd2b096e7 |
+| project-audit | 0.0.6 | v0.0.86 | 0b207f09bb9fca7cf5525d6b35a1919e1d316515 | 50d3f3dee94f1ceff9df343ef34689caf99ca184 |
+| project-cleanup | 0.0.2 | v0.0.92 | 7ace18df60412f98cc84835a6ad81d4c36414683 | cb41049a3ff565ae3f2fb7e5582837cc620c1477 |
+| repository-workflow | 0.0.3 | v0.0.91 | 85bd362067b5a2c8dc94ab0a550990281b80d1ee | 747474aff7e872c31285c1053f59eabd652fe9be |
+
+The last two witnesses apply to floating main only after observing the actual ref and rechecking canonical repository ID, ancestry and refs. Lock coherence and legacy copy bytes remain NOT_VERIFIED. Candidate reobserves raw/installed snapshots after network checks, before final lock/metadata recheck; unexpected installed files block without reading their content. Three persistent-change regressions NOT_RUN. Neither atomic snapshot nor migration authority.
+
+Clean v0.1.1 installation via gh 2.105.0 is OWNER_REPORT (115 files). The negative control of Codex CLI 0.166.0 app-server skills/list discovered all four legacy skills from the real user scope despite separate CODEX_HOME. Process isolation is not runtime isolation. Do not reuse this approach as a clean runtime, modify the primary profile or copy credentials. Independent runtime requires a separately authorized Windows test account/VM or proven equivalent. Desktop and model activation remain unverified; #159.

@@ -197,5 +197,60 @@ class GhStageTests(unittest.TestCase):
                                  recorded_tree=self.row["tree"], source=g.LEGACY_REPO)
 
 
+    def floating_header(self, ref="main"):
+        lines = self.installed.splitlines(keepends=True)
+        self.path.write_bytes(b"".join(line.replace(self.row["ref"].encode(), ref.encode())
+                                      for line in lines if b"github-pinned:" not in line))
+
+    def floating_observation(self, ref="main"):
+        result = self.historical_observation()
+        result["repository_id"] = g.REPO_ID
+        result["observed_main_commit"] = "9" * 40
+        result["skill"]["ref"] = ref
+        result["skill"]["tag_object"] = result["historical_anchor"]["tag_object"]
+        return result
+
+    def floating(self, ref="main", source=g.REPO):
+        with mock.patch.object(g, "observe_floating_main",
+                               return_value=self.floating_observation(ref)):
+            return g.verify_floating(None, self.raw, self.stage, skill="alpha",
+                                     skill_version="0.0.2", anchor_version="0.0.88",
+                                     recorded_tree=self.row["tree"], source=source,
+                                     observed_ref=ref)
+
+    def test_floating_exact_unpinned_metadata(self):
+        for ref in ("main", "refs/heads/main"):
+            self.floating_header(ref)
+            result = self.floating(ref)
+            self.assertEqual(result["status"], "HISTORICAL_FLOATING_GH_BYTES_MATCH")
+            self.assertEqual(result["skills"][0]["ref"], ref)
+            self.assertEqual(result["install_commit"], "NOT_VERIFIED")
+            self.assertFalse(result["apply_authorized"])
+            with self.assertRaisesRegex(p.CatalogError, "PROFILE_RESOLUTION"):
+                p.read_resolution(json.dumps(result).encode())
+
+    def test_floating_pinned_header_is_rejected(self):
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.floating()
+
+    def test_floating_wrong_repository_id_blocks(self):
+        self.floating_header()
+        self.path.write_bytes(self.path.read_bytes().replace(b"metadata:\n",
+                                                             b'metadata:\n    github-repo-id: "1"\n'))
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.floating()
+
+    def test_floating_change_of_main_witness_blocks(self):
+        self.floating_header()
+        first, second = self.floating_observation(), self.floating_observation()
+        second["observed_main_commit"] = "8" * 40
+        with mock.patch.object(g, "observe_floating_main", side_effect=[first, second]):
+            with self.assertRaisesRegex(p.CatalogError, "GH_FLOATING_WITNESS_CHANGED"):
+                g.verify_floating(None, self.raw, self.stage, skill="alpha",
+                                 skill_version="0.0.2", anchor_version="0.0.88",
+                                 recorded_tree=self.row["tree"], source=g.REPO,
+                                 observed_ref="main")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -342,3 +342,82 @@ class CatalogIndexTests(unittest.TestCase):
             next(row for row in rows if row["path"] == "VERSION")["sha"] = sha
             with self.subTest(tree=tree_sha), self.assertRaisesRegex(c.CatalogError, expected):
                 self.observe_history(api)
+
+
+    def floating_fixture(self):
+        api = self.fixture()
+        anchor, head = "b" * 40, "9" * 40
+        api[""] = {"id": int(c.REPO_ID), "full_name": c.REPO}
+        api["git/ref/heads/main"] = {"ref": "refs/heads/main",
+                                     "object": {"type": "commit", "sha": head}}
+        api["compare/" + anchor + "..." + head + "?per_page=1"] = {
+            "status": "ahead", "ahead_by": 4, "behind_by": 0,
+            "base_commit": {"sha": anchor}, "merge_base_commit": {"sha": anchor}}
+        return api
+
+    def observe_floating(self, api, **kwargs):
+        options = {"skill": "alpha", "skill_version": "0.0.1",
+                   "anchor_version": "0.0.99", "recorded_tree": "3" * 40,
+                   "observed_ref": "main"}
+        options.update(kwargs)
+        return c.observe_floating_main(api.__getitem__, **options)
+
+    def test_floating_uses_historical_tree_not_current_main(self):
+        api = self.floating_fixture()
+        got = self.observe_floating(api)
+        self.assertEqual(got["status"], "HISTORICAL_FLOATING_TREE_OBSERVED")
+        self.assertEqual(got["historical_anchor"]["commit"], "b" * 40)
+        self.assertEqual(got["observed_main_commit"], "9" * 40)
+        self.assertEqual(got["skill"]["ref"], "main")
+        self.assertEqual(got["install_commit"], "NOT_VERIFIED")
+        self.assertFalse(got["apply_authorized"])
+        import profile_plan
+        with self.assertRaises(c.CatalogError):
+            profile_plan.read_resolution(encoded(got))
+
+    def test_floating_unknown_tree_blocks(self):
+        with self.assertRaisesRegex(c.CatalogError, "FLOATING_RECORDED_TREE_MISMATCH"):
+            self.observe_floating(self.floating_fixture(), recorded_tree="4" * 40)
+
+    def test_floating_current_main_is_not_historical_witness(self):
+        api = self.floating_fixture()
+        api["git/ref/heads/main"]["object"]["sha"] = "b" * 40
+        with self.assertRaisesRegex(c.CatalogError, "FLOATING_HISTORICAL_WITNESS_REQUIRED"):
+            self.observe_floating(api)
+
+    def test_floating_requires_exact_ancestor(self):
+        for change in ({"status": "diverged"}, {"behind_by": 1},
+                       {"merge_base_commit": {"sha": "8" * 40}},
+                       {"base_commit": {"sha": "8" * 40}}, {"ahead_by": True}):
+            api = self.floating_fixture()
+            api["compare/" + "b" * 40 + "..." + "9" * 40 + "?per_page=1"].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(
+                    c.CatalogError, "FLOATING_WITNESS_NOT_ANCESTOR"):
+                self.observe_floating(api)
+
+    def test_floating_wrong_repository_blocks(self):
+        api = self.floating_fixture()
+        api[""]["id"] = 1
+        with self.assertRaisesRegex(c.CatalogError, "UPDATE_CANONICAL_REPOSITORY"):
+            self.observe_floating(api)
+
+    def test_floating_rechecks_main(self):
+        api = self.floating_fixture()
+        count = 0
+
+        def get(path):
+            nonlocal count
+            if path == "git/ref/heads/main":
+                count += 1
+                if count == 2:
+                    return {**api[path], "object": {"type": "commit", "sha": "8" * 40}}
+            return api[path]
+
+        with self.assertRaisesRegex(c.CatalogError, "FLOATING_MAIN_CHANGED"):
+            c.observe_floating_main(get, skill="alpha", skill_version="0.0.1",
+                                    anchor_version="0.0.99", recorded_tree="3" * 40,
+                                    observed_ref="refs/heads/main")
+
+    def test_floating_invalid_ref_refused_before_network(self):
+        with self.assertRaisesRegex(c.CatalogError, "FLOATING_OBSERVED_REF"):
+            self.observe_floating({}, observed_ref="refs/tags/alpha/v0.0.1")

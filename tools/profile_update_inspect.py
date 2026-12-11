@@ -7,11 +7,13 @@ import json
 import pathlib
 import stat
 import sys
+import subprocess
 
-from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version
-from gh_stage import parse as parse_header
+from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version, gh_transport, verify_repository
+from gh_stage import parse as parse_header, verify_history, verify_floating
 from profile_plan import (Budget, MAX_FILE, aliases, metadata, identity, ordinary_root,
-                          read_file, read_resolution)
+                          read_file, read_resolution, disjoint, inventory, snapshot, recheck_tree)
+from skill_tree import snapshot_raw
 import profile_lock as lock
 
 TRACKING = {"github-repo", "github-path", "github-ref", "github-tree-sha"}
@@ -148,21 +150,133 @@ def inspect(agents_root, resolution):
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
+def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_version, floating):
+    """Bind the byte comparison to one selected profile and its lock.
+
+    Observations are sequential, not atomic. A match never authorizes migration
+    or asserts that the supplied target resolution is authentic or fresh.
+    """
+    target = read_resolution(resolution)
+    require(target["operation"] == "update" and target["selection"] == "EXPLICIT"
+            and len(target["skills"]) == 1, "UPDATE_HISTORY_SELECTION")
+    version(anchor_version)
+    row = target["skills"][0]
+    root = ordinary_root(agents_root)
+    raw = ordinary_root(raw_root)
+    disjoint([root, raw])
+    profile = ordinary_root(root / "skills")
+    ids = [identity(metadata(p)) for p in (root, profile, raw)]
+    canonical_id = verify_repository(get)
+    before = inspect(root, resolution)
+    observed = before["decisions"][0]
+    require(observed.get("lock") == "METADATA_AGREES"
+            and observed.get("reason") in ("HISTORICAL_BASELINE_REQUIRED",
+                                           "EXACT_TREE_BYTES_NOT_VERIFIED"),
+            "UPDATE_HISTORY_METADATA_BLOCKED")
+    old = observed["installed"]
+    if floating:
+        require(old["metadata_kind"] == "FLOATING_MAIN_METADATA", "UPDATE_HISTORY_FLOATING_REQUIRED")
+    else:
+        require(old["metadata_kind"] == "PINNED_METADATA", "UPDATE_HISTORY_PIN_REQUIRED")
+    same_version = version(old["version"]) == version(row["version"])
+    require(not same_version or old["tree"] == row["tree"],
+            "UPDATE_HISTORY_SAME_VERSION_TREE_CONFLICT")
+    common = dict(skill=row["id"], skill_version=old["version"], anchor_version=anchor_version,
+                  recorded_tree=old["tree"], source=old["source"])
+    if floating:
+        comparison = verify_floating(get, raw, profile, observed_ref=old["ref"], **common)
+        expected = "HISTORICAL_FLOATING_GH_BYTES_MATCH"
+        require(comparison.get("repository_id") == canonical_id, "UPDATE_CANONICAL_REPOSITORY")
+    else:
+        comparison = verify_history(get, raw, profile, **common)
+        expected = "HISTORICAL_GH_BYTES_MATCH"
+    require(comparison.get("status") == expected
+            and comparison.get("apply_authorized") is False
+            and comparison.get("observed_source") == old["source"]
+            and len(comparison.get("skills", [])) == 1, "UPDATE_HISTORY_PROOF")
+    proof = comparison["skills"][0]
+    require(all(proof.get(key) == value for key, value in {
+        "id": row["id"], "version": old["version"], "ref": old["ref"],
+        "tree": old["tree"]}.items()), "UPDATE_HISTORY_PROOF")
+    require(verify_repository(get) == canonical_id, "UPDATE_CANONICAL_REPOSITORY")
+    # Reobserve both snapshots after the network checks. Unexpected installed
+    # files block before their content is read; this is not an atomic snapshot.
+    budget = Budget()
+    raw_skill, installed_skill = raw / row["id"], profile / row["id"]
+    raw_version, raw_tree, raw_digest, raw_rows = snapshot_raw(raw_skill, budget)
+    require((raw_version, raw_tree, raw_digest) ==
+            (old["version"], old["tree"], proof["raw_sha256"]),
+            "UPDATE_HISTORY_RAW_CHANGED")
+    installed_rows = inventory(installed_skill, budget)
+    require(set(installed_rows) == set(raw_rows), "UPDATE_HISTORY_INVENTORY_CHANGED")
+    installed_version, installed_digest = snapshot(installed_skill, installed_rows, budget)
+    require((installed_version, installed_digest) ==
+            (old["version"], proof["stage_sha256"]), "UPDATE_HISTORY_BYTES_CHANGED")
+    after = inspect(root, resolution)
+    require(after == before and [identity(metadata(ordinary_root(p)))
+                                 for p in (root, profile, raw)] == ids
+            and not aliases(raw, {row["id"]}, budget), "UPDATE_PROFILE_CHANGED")
+    recheck_tree(raw_skill, raw_rows, budget)
+    recheck_tree(installed_skill, installed_rows, budget)
+    return {"schema_version": 1,
+            "status": "HISTORICAL_FLOATING_PROFILE_MATCH" if floating else "HISTORICAL_PIN_PROFILE_MATCH",
+            "repository": REPO, "repository_id": canonical_id,
+            "id": row["id"], "installed": old,
+            "historical_anchor": comparison["historical_anchor"],
+            "observed_main_commit": comparison.get("observed_main_commit"),
+            "install_commit": "NOT_VERIFIED",
+            "proof": proof, "lock_sha256": before["lock_sha256"],
+            "lock": "METADATA_AGREES_REOBSERVED",
+            "local_changes": "NO_DIFFERENCES_IN_COMPARED_SCOPE",
+            "target_version": row["version"], "target_pin": row["ref"],
+            "target_tree": row["tree"], "target_authenticity": "NOT_VERIFIED",
+            "target_freshness": "NOT_VERIFIED",
+            "migration_kind": "SAME_VERSION_REVIEW" if same_version else "UPGRADE_CANDIDATE",
+            "decision": "BLOCKED", "reason": "MIGRATION_PLAN_REQUIRED",
+            "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
+            "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
+def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_version):
+    return _prove_historical_copy(get, agents_root, resolution, raw_root,
+                                  anchor_version=anchor_version, floating=False)
+
+
+def prove_historical_floating(get, agents_root, resolution, raw_root, *, anchor_version):
+    return _prove_historical_copy(get, agents_root, resolution, raw_root,
+                                  anchor_version=anchor_version, floating=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agents-root", type=pathlib.Path, required=True)
     parser.add_argument("--resolution", type=pathlib.Path, required=True)
+    parser.add_argument("--history-raw", type=pathlib.Path,
+                        help="Previously acquired exact raw staging, outside .agents")
+    parser.add_argument("--gh", type=pathlib.Path)
+    parser.add_argument("--anchor-version")
+    parser.add_argument("--floating", action="store_true")
     args = parser.parse_args()
     try:
         parent = ordinary_root(args.resolution.parent)
         root = ordinary_root(args.agents_root)
         require(not args.resolution.is_relative_to(root), "UPDATE_RESOLUTION_SCOPE")
         raw = regular(args.resolution, parent, 128 * 1024, Budget(), [])
-        result = inspect(root, raw)
-    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        historical = (args.history_raw, args.gh, args.anchor_version)
+        require((all(historical) or all(x is None for x in historical))
+                and (not args.floating or args.history_raw is not None), "UPDATE_HISTORY_ARGUMENTS")
+        if args.history_raw is not None:
+            prove = prove_historical_floating if args.floating else prove_historical_pin
+            result = prove(gh_transport(args.gh), root, raw,
+                           args.history_raw, anchor_version=args.anchor_version)
+        else:
+            result = inspect(root, raw)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         print("BLOCKED: UPDATE_INSPECT_INPUT_OR_PROFILE", file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True))
+    if args.history_raw is not None:
+        return 0  # Successful observation only; decision remains BLOCKED.
     return 1 if any(row["decision"] == "BLOCKED" for row in result["decisions"]) else 0
 
 

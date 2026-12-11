@@ -16,7 +16,7 @@ import sys
 import subprocess
 
 from catalog_index import (CatalogError, REPO, LEGACY_REPO, REPO_ID, require,
-                           gh_transport, observe_historical_pin)
+                           gh_transport, observe_historical_pin, observe_floating_main)
 from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
                           ordinary_root, read_file, read_resolution, recheck_ancestors,
                           recheck_tree)
@@ -103,14 +103,18 @@ def parse(data):
     return values, tracking, body
 
 
-def _compare_pinned_header(raw, installed, row, *, source, require_repo_id=False):
+def _compare_known_header(raw, installed, row, *, source, require_repo_id=False, pinned=True):
     original, old_tracking, body = parse(raw)
     actual, tracking, actual_body = parse(installed)
     require(old_tracking is None and original == actual
             and original["name"] == row["id"], "GH_HEADER_CHANGED")
     expected = {"github-repo": "https://github.com/" + source,
                 "github-path": row["path"], "github-ref": row["ref"],
-                "github-pinned": row["ref"], "github-tree-sha": row["tree"]}
+                "github-tree-sha": row["tree"]}
+    if pinned:
+        expected["github-pinned"] = row["ref"]
+    else:
+        require(row["ref"] in ("main", "refs/heads/main"), "GH_FLOATING_REF")
     # Legacy gh metadata is accepted only when the caller permits it.
     # A recorded ID must always be canonical; fresh CI installs require it.
     if require_repo_id or (tracking is not None and "github-repo-id" in tracking):
@@ -121,7 +125,7 @@ def _compare_pinned_header(raw, installed, row, *, source, require_repo_id=False
 
 
 def compare_header(raw, installed, row, *, require_repo_id=False):
-    _compare_pinned_header(raw, installed, row, source=REPO, require_repo_id=require_repo_id)
+    _compare_known_header(raw, installed, row, source=REPO, require_repo_id=require_repo_id)
 
 
 def _compare_rows(raw_root, stage, rows, compare):
@@ -195,8 +199,8 @@ def verify_history(get, raw_root, stage, *, skill, skill_version, anchor_version
     observed = observe_historical_pin(get, **args)
 
     def compare(before, after, row):
-        _compare_pinned_header(before, after, row, source=source,
-                               require_repo_id=require_repo_id)
+        _compare_known_header(before, after, row, source=source,
+                              require_repo_id=require_repo_id)
 
     proofs, bytes_read = _compare_rows(raw_root, stage, [observed["skill"]], compare)
     # The source name is metadata, never a transport endpoint. Reobserve both
@@ -215,6 +219,37 @@ def verify_history(get, raw_root, stage, *, skill, skill_version, anchor_version
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
+def verify_floating(get, raw_root, stage, *, skill, skill_version, anchor_version,
+                    recorded_tree, source, observed_ref, require_repo_id=False):
+    """Compare an unpinned main copy only to an independently witnessed old tree."""
+    require(source in (REPO, LEGACY_REPO), "GH_HISTORY_SOURCE")
+    args = dict(skill=skill, skill_version=skill_version, anchor_version=anchor_version,
+                recorded_tree=recorded_tree, observed_ref=observed_ref)
+    observed = observe_floating_main(get, **args)
+
+    def compare(before, after, row):
+        _compare_known_header(before, after, row, source=source,
+                              require_repo_id=require_repo_id, pinned=False)
+
+    proofs, bytes_read = _compare_rows(raw_root, stage, [observed["skill"]], compare)
+    after = observe_floating_main(get, **args)
+    require(after["skill"] == observed["skill"]
+            and after["historical_anchor"] == observed["historical_anchor"]
+            and after["repository_id"] == observed["repository_id"]
+            and after["observed_main_commit"] == observed["observed_main_commit"],
+            "GH_FLOATING_WITNESS_CHANGED")
+    return {"status": "HISTORICAL_FLOATING_GH_BYTES_MATCH", "repository": REPO,
+            "repository_id": observed["repository_id"], "observed_source": source,
+            "historical_anchor": observed["historical_anchor"],
+            "observed_main_commit": observed["observed_main_commit"],
+            "skills": proofs, "bytes_read": bytes_read,
+            "resolver_api_calls": observed["api_calls"] + after["api_calls"],
+            "install_commit": "NOT_VERIFIED", "install_authorized": False,
+            "apply_authorized": False, "lockfile": "NOT_VERIFIED",
+            "exclusive_access": "NOT_VERIFIED", "desktop_discovery": "NOT_VERIFIED",
+            "snapshot_atomic": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("raw", "stage"):
@@ -230,17 +265,24 @@ def main():
     parser.add_argument("--source", choices=(REPO, LEGACY_REPO))
     parser.add_argument("--require-repo-id", action="store_true",
                         help="Require the immutable repository ID on gh 2.106.1 staging")
+    parser.add_argument("--floating", action="store_true")
+    parser.add_argument("--observed-ref", choices=("main", "refs/heads/main"))
     args = parser.parse_args()
     try:
+        require(args.floating == (args.observed_ref is not None)
+                and (not args.floating or args.history), "GH_FLOATING_ARGUMENTS")
         historical = (args.gh, args.skill, args.skill_version, args.anchor_version,
                       args.recorded_tree, args.source)
         if args.history:
             require(all(historical), "GH_HISTORY_ARGUMENTS")
-            result = verify_history(gh_transport(args.gh), args.raw, args.stage,
-                                    skill=args.skill, skill_version=args.skill_version,
-                                    anchor_version=args.anchor_version,
-                                    recorded_tree=args.recorded_tree, source=args.source,
-                                    require_repo_id=args.require_repo_id)
+            common = dict(skill=args.skill, skill_version=args.skill_version,
+                          anchor_version=args.anchor_version, recorded_tree=args.recorded_tree,
+                          source=args.source, require_repo_id=args.require_repo_id)
+            if args.floating:
+                result = verify_floating(gh_transport(args.gh), args.raw, args.stage,
+                                         observed_ref=args.observed_ref, **common)
+            else:
+                result = verify_history(gh_transport(args.gh), args.raw, args.stage, **common)
         else:
             require(all(x is None for x in historical), "GH_HISTORY_ARGUMENTS")
             path = args.resolution
