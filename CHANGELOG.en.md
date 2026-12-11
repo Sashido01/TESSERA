@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.21 — Added lockfile conflict and recovery diagnostics
+
+- Prepared a separate read-only historical byte-match diagnostic for conflicting locks and ordinary forward recovery observation: repeated journal, file, lock-phase and action consistency checks. Apply, automatic repair and historical contract substitution remain prohibited; six conflict and nine recovery tests, bilingual docs. Windows exclusivity and actual profile acceptance remain unverified. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.20 — Split mandatory Git history verification
 
 - Prepared two parallel host/Docker shard jobs and independent full-inventory aggregation. Retained mandatory validate, Gitleaks rules, bounds and isolation checks; removed the temporary pilot workflow from the candidate. Pilot: 2528 objects, parity PASS, 944.39 / 478.59 = 1.973x scanner critical path, not whole CI. 17 shard regressions and two additional workflow checks; production CI still requires acceptance. Pins, ZIP and release intent retained. #165.
