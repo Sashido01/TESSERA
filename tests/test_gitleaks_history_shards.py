@@ -1,0 +1,164 @@
+"""Deterministic full-history shards; no change to default CI enforcement."""
+import copy
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+import check_gitleaks_history as h
+import check_gitleaks_history_container as c
+import check_gitleaks_history_shards as a
+
+
+class HistoryShardTests(unittest.TestCase):
+    def setUp(self):
+        self.blobs = {f"{i:040x}": i for i in range(7)}
+        self.head = "f" * 40
+
+    def receipt(self, index):
+        part, context = h.shard_context(self.blobs, index, self.head)
+        empty = sum(v == 0 for v in part.values())
+        return {"execution": "PASS", "scope": "HISTORY_SHARD_DOCKER_ONLY",
+                "shard": context, "by_rule": [{"rule": "synthetic-rule", "count": index + 1}],
+                "version": h.VERSION, "distinct_blobs": len(part), "empty": empty,
+                "scanned_nonempty": len(part) - empty, "bytes_scanned": sum(part.values()),
+                "findings": index + 1, "verdict": "FINDINGS", "batches": 1,
+                "container_workers": 1, **dict.fromkeys(a.CONTROLS, "PASS"),
+                "path_specific_rules": "NOT_RUN", "unreachable_objects": "NOT_SCANNED",
+                "remote_unfetched_refs": "NOT_SCANNED", "elapsed_seconds": 1.0}
+
+    def test_partition_covers_all_and_balances_count(self):
+        p, q = (h.partition(self.blobs, i) for i in range(h.SHARD_COUNT))
+        self.assertFalse(set(p) & set(q))
+        self.assertEqual({**p, **q}, self.blobs)
+        self.assertEqual(abs(len(p) - len(q)), 1)
+        self.assertEqual(p, h.partition(dict(reversed(list(self.blobs.items()))), 0))
+
+    def test_partition_capacity_and_unchanged_default_limit(self):
+        blobs = {f"{i:040x}": 1 for i in range(h.SHARDED_MAX_BLOBS)}
+        raw = "".join(f"{oid} blob {size}\n" for oid, size in blobs.items()).encode()
+        with self.assertRaisesRegex(h.InstallCheckError, "LIMIT"):
+            h.blob_metadata(raw, set(blobs))
+        full = h.blob_metadata(raw, set(blobs), max_blobs=h.SHARDED_MAX_BLOBS)
+        self.assertEqual(full, blobs)
+        self.assertTrue(all(len(h.partition(full, i)) == h.MAX_BLOBS
+                            for i in range(h.SHARD_COUNT)))
+        extra = {**blobs, "f" * 40: 1}
+        with self.assertRaisesRegex(h.InstallCheckError, "SHARD_COUNT"):
+            h.partition(extra, 0)
+        with self.assertRaisesRegex(h.InstallCheckError, "BLOB_BUDGET"):
+            h.blob_metadata(raw, set(blobs), max_blobs=h.SHARDED_MAX_BLOBS + 1)
+
+    def test_partition_global_byte_limit_and_invalid_inputs(self):
+        big = {f"{i:040x}": h.MAX_FILE for i in range(h.MAX_TOTAL // h.MAX_FILE + 1)}
+        with self.assertRaisesRegex(h.InstallCheckError, "SHARD_BYTES"):
+            h.partition(big, 0)
+        for index in (-1, 2, True):
+            with self.assertRaisesRegex(h.InstallCheckError, "SHARD_INDEX"):
+                h.partition(self.blobs, index)
+        for bad in ({"invalid": 2, "a" * 40: 1},
+                    {"a" * 40: True, "b" * 40: 1},
+                    {"a" * 40: 1}):
+            with self.assertRaises(h.InstallCheckError):
+                h.partition(bad, 0)
+
+    def test_aggregate_requires_both_and_sums_counts(self):
+        result = a.aggregate(self.blobs, self.head, [self.receipt(1), self.receipt(0)])
+        self.assertEqual(result["distinct_blobs"], len(self.blobs))
+        self.assertEqual(result["empty"], 1)
+        self.assertEqual(result["bytes_scanned"], sum(self.blobs.values()))
+        self.assertEqual(result["findings"], 3)
+        self.assertEqual(result["verdict"], "FINDINGS")
+        self.assertEqual(result["snapshot_sha256"], h.history_snapshot(self.blobs))
+        self.assertEqual(result["shards"], 2)
+
+    def test_aggregate_missing_duplicate_or_default_scope_refused(self):
+        for reports in ([self.receipt(0)], [self.receipt(0), self.receipt(0)],
+                        [self.receipt(0), {**self.receipt(1),
+                                          "scope": "DISTINCT_REACHABLE_UTF8_BLOBS_DOCKER"}]):
+            with self.assertRaises(h.InstallCheckError):
+                a.aggregate(self.blobs, self.head, reports)
+
+    def test_aggregate_mixed_inventory_head_and_bad_counts_refused(self):
+        for key, value in (("head", "e" * 40), ("full_snapshot_sha256", "0" * 64),
+                           ("shard_snapshot_sha256", "0" * 64), ("count", True)):
+            bad = self.receipt(1)
+            bad["shard"][key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(h.InstallCheckError, "WITNESS"):
+                a.aggregate(self.blobs, self.head, [self.receipt(0), bad])
+        for key, value in (("distinct_blobs", 0), ("bytes_scanned", 0), ("empty", True),
+                           ("host_parity", "FAIL"), ("findings", 0), ("elapsed_seconds", float("nan"))):
+            bad = {**self.receipt(1), key: value}
+            with self.subTest(key=key), self.assertRaises(h.InstallCheckError):
+                a.aggregate(self.blobs, self.head, [self.receipt(0), bad])
+
+    def test_aggregate_rejects_duplicate_rules_and_unknown_fields(self):
+        for bad in ({**self.receipt(1), "by_rule": self.receipt(1)["by_rule"] * 2},
+                    {**self.receipt(1), "private": "fixture"}):
+            with self.assertRaises(h.InstallCheckError):
+                a.aggregate(self.blobs, self.head, [self.receipt(0), bad])
+
+    def test_report_reader_rejects_duplicate_key_and_wrong_prefix(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "report"
+            path.write_bytes(a.PREFIX + json.dumps(self.receipt(0)).encode() + b"\n")
+            self.assertEqual(a.read_report(path), self.receipt(0))
+            for data in (a.PREFIX + b'{"a":1,"a":2}\n',
+                         b"GITLEAKS_HISTORY_CONTAINER_PASS: {}\n",
+                         a.PREFIX + b"{}\n{}\n"):
+                path.write_bytes(data)
+                with self.assertRaises(h.InstallCheckError):
+                    a.read_report(path)
+
+    def test_host_shard_report_cannot_be_used_for_other_shard_or_default(self):
+        part, context = h.shard_context(self.blobs, 0, self.head)
+        host = {"execution": "PASS", "version": h.VERSION, "scope": "HISTORY_SHARD_HOST_ONLY",
+                "removed_marker_fixture": "PASS",
+                "history": {"shard": context, "snapshot_sha256": h.history_snapshot(part)}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "host"
+            path.write_bytes(b"GITLEAKS_HISTORY_SHARD_HOST_PASS: " +
+                             json.dumps(host).encode() + b"\n")
+            self.assertEqual(c.read_host(path, part, context), host["history"])
+            with self.assertRaises(h.InstallCheckError):
+                c.read_host(path, part)
+            other, other_context = h.shard_context(self.blobs, 1, self.head)
+            with self.assertRaises(h.InstallCheckError):
+                c.read_host(path, other, other_context)
+
+    def test_actual_git_shard_reviews_equal_full_host_scan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            env = h.fixture_env(root)
+            h.git(root, env, "init", "-q", "-b", "main")
+            for i in range(9):
+                (root / f"{i}.txt").write_bytes(f"fixture {i}\n".encode())
+            h.git(root, env, "add", ".")
+            h.git(root, env, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                  "commit", "-qm", "fixture")
+            def scan(cli, temp, env, data):
+                return ({"synthetic-rule": 1} if b"fixture 3" in data else {}), b"", b""
+            with mock.patch.object(h, "scan", side_effect=scan):
+                full = h.review(root, None, root, env)
+                shards = [h.review(root, None, root, env, shard_index=i) for i in range(2)]
+            for key in (*a.COUNTS, "findings"):
+                self.assertEqual(sum(r[key] for r in shards), full[key])
+            self.assertTrue(all(r["shard"]["full_snapshot_sha256"] == full["snapshot_sha256"]
+                                for r in shards))
+
+    def test_shard_review_refuses_full_inventory_change(self):
+        part, context = h.shard_context(self.blobs, 0, self.head)
+        with mock.patch.object(h, "scoped_inventory", side_effect=[
+                (part, context), (part, {**context, "full_snapshot_sha256": "0" * 64})]), \
+                mock.patch.object(h, "checked_blob_batch",
+                                  side_effect=lambda r, e, batch: [(oid, n, b"x" * n) for oid, n in batch]), \
+                mock.patch.object(h, "scan", return_value=({}, b"", b"")):
+            with self.assertRaisesRegex(h.InstallCheckError, "REFS_CHANGED"):
+                h.review(None, None, None, {}, shard_index=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

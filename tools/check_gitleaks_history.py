@@ -21,6 +21,8 @@ from check_official_local_install import InstallCheckError, fixture_env
 
 MAX_OBJECTS = 20000
 MAX_BLOBS = 2560
+SHARD_COUNT = 2
+SHARDED_MAX_BLOBS = SHARD_COUNT * MAX_BLOBS
 MAX_TOTAL = 128 * 1024 * 1024
 HOST_BATCH_COUNT = 32
 HOST_BATCH_BYTES = 4 * 1024 * 1024
@@ -35,7 +37,8 @@ def git(repo, env, *args, data=None):
         timeout=60, check=True).stdout
 
 
-def blob_metadata(raw, expected):
+def blob_metadata(raw, expected, *, max_blobs=MAX_BLOBS):
+    require(max_blobs in (MAX_BLOBS, SHARDED_MAX_BLOBS), "HISTORY_BLOB_BUDGET")
     lines = raw.decode("ascii").splitlines()
     require(len(lines) == len(expected), "HISTORY_OBJECT_COUNT_MISMATCH")
     result = {}
@@ -52,14 +55,14 @@ def blob_metadata(raw, expected):
         if kind == "blob":
             size = int(length)
             total += size
-            require(size <= MAX_FILE and total <= MAX_TOTAL and len(result) < MAX_BLOBS,
+            require(size <= MAX_FILE and total <= MAX_TOTAL and len(result) < max_blobs,
                     "HISTORY_LIMIT_EXCEEDED")
             result[oid] = size
     require(seen == expected and result, "HISTORY_OBJECT_COVERAGE_MISMATCH")
     return result
 
 
-def inventory(repo, env):
+def inventory(repo, env, *, max_blobs=MAX_BLOBS):
     require(git(repo, env, "rev-parse", "--is-shallow-repository").strip() == b"false",
             "HISTORY_SHALLOW_REPOSITORY")
     output = git(repo, env, "rev-list", "--objects", "--all", "--no-object-names", "HEAD")
@@ -68,7 +71,7 @@ def inventory(repo, env):
             and all(OID.fullmatch(x) for x in ids), "HISTORY_OBJECT_INVENTORY_INVALID")
     raw = git(repo, env, "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)",
               data=("\n".join(ids) + "\n").encode("ascii"))
-    return blob_metadata(raw, set(ids))
+    return blob_metadata(raw, set(ids), max_blobs=max_blobs)
 
 
 def blob_oid(content, length):
@@ -81,6 +84,44 @@ def blob_oid(content, length):
 
 def history_snapshot(blobs):
     return hashlib.sha256(json.dumps(blobs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def partition(blobs, index):
+    """Two deterministic disjoint shards; unchanged per-run and global byte caps.
+
+    Sort by descending size and then OID, pair adjacent entries, and assign
+    alternating sides to balance both object count and content size. A full
+    inventory is validated first; no sampling or skipping unsupported blobs.
+    """
+    require(type(index) is int and 0 <= index < SHARD_COUNT, "HISTORY_SHARD_INDEX")
+    require(isinstance(blobs, dict) and SHARD_COUNT <= len(blobs) <= SHARDED_MAX_BLOBS,
+            "HISTORY_SHARD_COUNT")
+    require(all(isinstance(oid, str) and OID.fullmatch(oid) and type(size) is int
+                and 0 <= size <= MAX_FILE for oid, size in blobs.items()),
+            "HISTORY_SHARD_INVENTORY")
+    require(sum(blobs.values()) <= MAX_TOTAL, "HISTORY_SHARD_BYTES")
+    ordered = sorted(blobs.items(), key=lambda row: (-row[1], row[0]))
+    result = dict(ordered[index::SHARD_COUNT])
+    require(0 < len(result) <= MAX_BLOBS, "HISTORY_SHARD_COUNT")
+    return result
+
+
+def shard_context(blobs, index, head):
+    require(isinstance(head, str) and OID.fullmatch(head), "HISTORY_SHARD_HEAD")
+    part = partition(blobs, index)
+    return part, {"schema_version": 1, "head": head, "index": index,
+                  "count": SHARD_COUNT, "full_snapshot_sha256": history_snapshot(blobs),
+                  "full_blobs": len(blobs), "full_bytes": sum(blobs.values()),
+                  "shard_snapshot_sha256": history_snapshot(part)}
+
+
+def scoped_inventory(repo, env, index):
+    if index is None:
+        return inventory(repo, env), None
+    require(type(index) is int and 0 <= index < SHARD_COUNT, "HISTORY_SHARD_INDEX")
+    head = git(repo, env, "rev-parse", "HEAD").strip().decode("ascii")
+    blobs = inventory(repo, env, max_blobs=SHARDED_MAX_BLOBS)
+    return shard_context(blobs, index, head)
 
 
 def validate_blob(content, oid, size):
@@ -148,14 +189,14 @@ def checked_blob_batch(repo, env, batch):
     return parse_blob_batch(raw, batch)
 
 
-def review(repo, cli, temp, env):
+def review(repo, cli, temp, env, *, shard_index=None):
     started = time.monotonic()
     deadline = started + MAX_SECONDS
 
     def check_deadline():
         require(time.monotonic() < deadline, "HISTORY_TIMEOUT")
 
-    before = inventory(repo, env)
+    before, context = scoped_inventory(repo, env, shard_index)
     check_deadline()
 
     def one(item):
@@ -187,9 +228,10 @@ def review(repo, cli, temp, env):
     require(seen == set(before) and bytes_scanned == sum(before.values()),
             "HISTORY_BLOB_COVERAGE_MISMATCH")
     check_deadline()
-    require(inventory(repo, env) == before, "HISTORY_REFS_CHANGED")
+    require(scoped_inventory(repo, env, shard_index) == (before, context), "HISTORY_REFS_CHANGED")
     check_deadline()
-    return {"snapshot_sha256": history_snapshot(before), "distinct_blobs": len(before), "empty": empty,
+    return {**({"shard": context} if context is not None else {}),
+            "snapshot_sha256": history_snapshot(before), "distinct_blobs": len(before), "empty": empty,
             "scanned_nonempty": len(before) - empty, "bytes_scanned": bytes_scanned,
             "findings": sum(counts.values()),
             "verdict": "FINDINGS" if counts else "NO_FINDINGS",
@@ -219,7 +261,7 @@ def fixture(cli, temp, env):
             "HISTORY_REMOVED_MARKER_NOT_DETECTED")
 
 
-def accept(repo, cli):
+def accept(repo, cli, *, shard_index=None):
     repo, cli = repo.resolve(strict=True), cli.resolve(strict=True)
     require(cli.is_file() and os.access(cli, os.X_OK), "HISTORY_CLI_MISSING")
     with tempfile.TemporaryDirectory(prefix="tessera-gitleaks-history-") as folder:
@@ -233,9 +275,10 @@ def accept(repo, cli):
         require(version.returncode == 0 and version.stdout.strip() == VERSION.encode(),
                 "HISTORY_VERSION_MISMATCH")
         fixture(cli, temp, env)
-        result = review(repo, cli, temp, env)
+        result = review(repo, cli, temp, env, shard_index=shard_index)
     return {"execution": "PASS", "scanner": "gitleaks", "version": VERSION,
-            "scope": "DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD",
+            "scope": ("DISTINCT_REACHABLE_UTF8_BLOBS_LOCAL_REFS_AND_HEAD" if shard_index is None
+                      else "HISTORY_SHARD_HOST_ONLY"),
             "policy": "ADVISORY_FINDINGS", "history": result,
             "removed_marker_fixture": "PASS", "path_specific_rules": "NOT_VERIFIED",
             "unreachable_objects": "NOT_SCANNED", "remote_unfetched_refs": "NOT_SCANNED",
@@ -246,14 +289,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=pathlib.Path, required=True)
     parser.add_argument("--cli", type=pathlib.Path, required=True)
+    parser.add_argument("--shard-index", type=int, choices=range(SHARD_COUNT))
     args = parser.parse_args()
     try:
-        result = accept(args.repo, args.cli)
+        result = accept(args.repo, args.cli, shard_index=args.shard_index)
     except (InstallCheckError, OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, InstallCheckError)
                               else "HISTORY_RUNTIME_FAILED"), file=sys.stderr)
         return 1
-    print("GITLEAKS_HISTORY_EXECUTION_PASS: " + json.dumps(result, sort_keys=True))
+    prefix = ("GITLEAKS_HISTORY_EXECUTION_PASS: " if args.shard_index is None
+              else "GITLEAKS_HISTORY_SHARD_HOST_PASS: ")
+    print(prefix + json.dumps(result, sort_keys=True))
     return 0
 
 
