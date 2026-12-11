@@ -30,6 +30,39 @@ def regular(path, parent, limit, budget, watched):
     return data
 
 
+def lock_diagnostics(entry, expected, keys):
+    """Report only fixed field labels and classifications, never lock values.
+
+    A known alternative repository name is still a mismatch. Do not repair
+    or reinterpret a historical row solely from its diagnostic classification.
+    """
+    if not isinstance(entry, dict):
+        return {"entry": "INVALID_TYPE"}
+    fields = {}
+    alternatives = {
+        "source": {REPO, LEGACY_REPO},
+        "sourceUrl": {"https://github.com/" + repo + ".git" for repo in (REPO, LEGACY_REPO)},
+    }
+    for key in sorted(keys):
+        if key not in entry:
+            status = "MISSING"
+        elif not isinstance(entry[key], str):
+            status = "INVALID_TYPE"
+        elif key in ("installedAt", "updatedAt"):
+            status = "MATCH" if 0 < len(entry[key]) <= 64 else "INVALID_LENGTH"
+        elif entry[key] == expected[key]:
+            status = "MATCH"
+        elif key in alternatives and entry[key] in alternatives[key]:
+            status = "KNOWN_ALTERNATIVE_SOURCE"
+        else:
+            status = "DIFFERS"
+        fields[key] = status
+    if "pinnedRef" not in keys:
+        fields["pinnedRef"] = "UNEXPECTED" if "pinnedRef" in entry else "NOT_EXPECTED"
+    return {"entry": "OBJECT", "fields": fields,
+            "unknown_field_count": len(set(entry) - lock.KEYS)}
+
+
 def inspect_one(profile, row, entries, budget, watched, absent):
     name = row["id"]
     result = {"id": name, "target_version": row["version"], "target_pin": row["ref"],
@@ -81,10 +114,12 @@ def inspect_one(profile, row, entries, budget, watched, absent):
                     "skillPath": row["path"] + "/SKILL.md", "skillFolderHash": tree}
         if pin is not None:
             expected["pinnedRef"] = pin
-        require(isinstance(entry, dict) and set(entry) == keys
+        if not (isinstance(entry, dict) and set(entry) == keys
                 and all(entry.get(k) == v for k, v in expected.items())
                 and all(isinstance(entry.get(k), str) and 0 < len(entry[k]) <= 64
-                        for k in ("installedAt", "updatedAt")), "UPDATE_LOCK_MISMATCH")
+                        for k in ("installedAt", "updatedAt"))):
+            return {**result, "lock": "MISMATCH", "reason": "UPDATE_LOCK_MISMATCH",
+                    "lock_diagnostics": lock_diagnostics(entry, expected, keys)}
         reason = "HISTORICAL_BASELINE_REQUIRED"
         if version(installed_version) > version(row["version"]):
             reason = "DOWNGRADE_NOT_AUTHORIZED"
