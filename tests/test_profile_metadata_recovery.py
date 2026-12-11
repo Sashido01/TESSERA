@@ -1,10 +1,11 @@
 """Same-version forward model is intentionally isolated from normal journals."""
+import itertools
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from catalog_index import CatalogError
+from catalog_index import CatalogError, REPO
 from profile_metadata_recovery import classify_forward
 
 
@@ -16,10 +17,17 @@ class MetadataRecoveryTests(unittest.TestCase):
         common = {"id": "alpha", "version": self.version, "tree": "c" * 40,
                   "raw_sha256": "d" * 64}
         self.record = {"id": "alpha", "kind": "SAME_VERSION_METADATA_REVIEW",
-                       "installed": {"version": self.version, "tree": "c" * 40, "ref": "main"},
-                       "old_proof": {**common, "ref": "main", "stage_sha256": self.old[1]},
+                       "installed": {"version": self.version, "tree": "c" * 40, "ref": "main",
+                                     "pin": None, "metadata_kind": "FLOATING_MAIN_METADATA",
+                                     "source": REPO, "repository_id": None},
+                       "historical_anchor": {"ref": "refs/tags/v0.1.1",
+                                             "tag_object": "1" * 40, "commit": "2" * 40},
+                       "observed_main_commit": "3" * 40,
+                       "old_proof": {**common, "ref": "main", "stage_sha256": self.old[1],
+                                     "tag_object": "1" * 40, "commit": "2" * 40},
                        "new_proof": {**common, "ref": "refs/tags/alpha/v0.0.6",
-                                     "stage_sha256": self.new[1]}}
+                                     "stage_sha256": self.new[1], "tag_object": "4" * 40,
+                                     "commit": "5" * 40}}
 
     def observe(self, phase, layout):
         result = classify_forward(self.record, phase, layout)
@@ -78,6 +86,51 @@ class MetadataRecoveryTests(unittest.TestCase):
             self.observe("ROLLBACK", (self.old, self.new, None))
         self.record["kind"] = "UPGRADE_REVIEW"
         with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_KIND"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+
+    def test_complete_forward_state_matrix(self):
+        accepted = {
+            ("PREPARED", ("OLD", "NEW", "ABSENT")): "NOT_STARTED",
+            ("PREPARED", ("ABSENT", "NEW", "OLD")): "OLD_IN_BACKUP",
+            ("OLD_MOVED", ("ABSENT", "NEW", "OLD")): "OLD_IN_BACKUP",
+            ("OLD_MOVED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+            ("NEW_MOVED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+            ("VERIFIED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+        }
+        values = {"OLD": self.old, "NEW": self.new, "ABSENT": None,
+                  "OTHER": (self.version, "f" * 64)}
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", "VERIFIED"):
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(phase=phase, labels=labels):
+                    layout = tuple(values[label] for label in labels)
+                    self.assertEqual(self.observe(phase, layout),
+                                     accepted.get((phase, labels), "AMBIGUOUS"))
+
+    def test_pinned_same_version_requires_same_tag_object_and_commit(self):
+        target = self.record["new_proof"]
+        self.record["installed"].update(ref=target["ref"], pin=target["ref"],
+                                       metadata_kind="PINNED_METADATA")
+        self.record["old_proof"].update(ref=target["ref"], tag_object=target["tag_object"],
+                                       commit=target["commit"])
+        self.assertEqual(self.observe("PREPARED", (self.old, self.new, None)), "NOT_STARTED")
+        self.record["old_proof"]["commit"] = "9" * 40
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_PIN"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+    def test_floating_anchor_mismatch_refused(self):
+        self.record["historical_anchor"]["commit"] = "9" * 40
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_FLOATING"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+    def test_unknown_source_and_metadata_kind_refused(self):
+        installed = self.record["installed"]
+        installed["source"] = "unrelated/fixture"
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_SOURCE"):
+            self.observe("PREPARED", (self.old, self.new, None))
+        installed["source"] = REPO
+        installed["metadata_kind"] = "UNKNOWN"
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_METADATA_KIND"):
             self.observe("PREPARED", (self.old, self.new, None))
 
 

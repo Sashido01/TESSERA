@@ -5,7 +5,7 @@ filesystem access, journal writes, authorization, resume or rollback.
 """
 from __future__ import annotations
 
-from catalog_index import NAME, oid, require, version
+from catalog_index import LEGACY_REPO, NAME, REPO, REPO_ID, oid, require, version
 from profile_recovery import PHASES, classify_layout, digest
 
 
@@ -32,6 +32,31 @@ def classify_forward(record, phase, snapshots):
             and old.get("ref") == installed.get("ref")
             and new.get("ref") == "refs/tags/" + name + "/v" + v,
             "METADATA_RECOVERY_IDENTITY")
+    pin = new["ref"]
+    require(installed.get("source") in (REPO, LEGACY_REPO)
+            and installed.get("repository_id") in (None, REPO_ID),
+            "METADATA_RECOVERY_SOURCE")
+    old_tag, old_commit = oid(old.get("tag_object")), oid(old.get("commit"))
+    new_tag, new_commit = oid(new.get("tag_object")), oid(new.get("commit"))
+    kind = installed.get("metadata_kind")
+    if kind == "PINNED_METADATA":
+        require(installed.get("ref") == installed.get("pin") == pin
+                and (old_tag, old_commit) == (new_tag, new_commit),
+                "METADATA_RECOVERY_PIN")
+    elif kind == "FLOATING_MAIN_METADATA":
+        anchor = record.get("historical_anchor")
+        require(installed.get("ref") in ("main", "refs/heads/main")
+                and "pin" in installed and installed["pin"] is None
+                and isinstance(anchor, dict)
+                and isinstance(anchor.get("ref"), str)
+                and anchor["ref"].startswith("refs/tags/v"),
+                "METADATA_RECOVERY_FLOATING")
+        version(anchor["ref"][len("refs/tags/v"):])
+        require((oid(anchor.get("tag_object")), oid(anchor.get("commit"))) ==
+                (old_tag, old_commit), "METADATA_RECOVERY_FLOATING")
+        oid(record.get("observed_main_commit"))
+    else:
+        require(False, "METADATA_RECOVERY_METADATA_KIND")
     old_raw, new_raw = digest(old.get("raw_sha256")), digest(new.get("raw_sha256"))
     old_bytes, new_bytes = digest(old.get("stage_sha256")), digest(new.get("stage_sha256"))
     require(old_raw == new_raw and old_bytes != new_bytes, "METADATA_RECOVERY_DIGESTS")
