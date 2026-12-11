@@ -24,7 +24,7 @@ from check_official_local_install import (
 )
 from check_official_remote_install import (
     REPO, REF, COMMIT, TAG_OBJECT, expected_files, files_at_commit,
-    require, verify_install, check_listing, MAX_FILES, MAX_BYTES,
+    require, verify_install, check_listing, MAX_FILES, MAX_BYTES, observe_core_quota,
 )
 
 from catalog_index import gh_failure_code
@@ -131,7 +131,7 @@ def guarded_swap(target: pathlib.Path, staged: pathlib.Path, backup: pathlib.Pat
         raise
 
 
-def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
+def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *, observe_quota=False) -> dict[str, str]:
     require(bool(token.strip()), "UPDATE_READ_TOKEN_REQUIRED")
     repo = repo.resolve(strict=True)
     cli = cli.resolve(strict=True)
@@ -149,6 +149,8 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str) -> dict[str, str]:
         require(v.returncode == 0 and bool(re.match(
             r"^gh version " + re.escape(VERSION) + r" \(", v.stdout)),
             "UPDATE_CLI_VERSION_MISMATCH")
+        if observe_quota:
+            observe_core_quota(cli, temp, env, "NATIVE_UPDATE")
         old_tree, old_files = expected_files(
             repo, env, ref=OLD_REF, commit=OLD_COMMIT, tag_object=OLD_TAG)
         new_tree, new_files = expected_files(
@@ -251,7 +253,8 @@ def main():
     parser.add_argument("--cli", type=pathlib.Path, required=True)
     args = parser.parse_args()
     try:
-        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                        observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (InstallCheckError, OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, InstallCheckError)
                              else "UPDATE_RUNTIME_FAILED"), file=sys.stderr)
@@ -260,7 +263,8 @@ def main():
     from check_official_catalog_pins import accept as accept_catalog
     from catalog_index import CatalogError
     try:
-        live = accept_catalog(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+        live = accept_catalog(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                              observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (CatalogError, InstallCheckError, OSError, UnicodeError, ValueError,
             subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, (CatalogError, InstallCheckError)) else "CATALOG_LIVE_RUNTIME"

@@ -21,7 +21,7 @@ from check_official_local_install import (
     tree_fingerprint, InstallCheckError,
 )
 
-from catalog_index import REPO, REPO_ID, gh_failure_code
+from catalog_index import CatalogError, REPO, REPO_ID, decode, gh_failure_code
 URL = "https://github.com/" + REPO
 REF = "refs/tags/v0.0.22"
 COMMIT = "34923e27e669da0092440a0bbfb00b2dfdd98a37"
@@ -34,6 +34,41 @@ MAX_BYTES = 4 * 1024 * 1024
 def require(ok: bool, code: str) -> None:
     if not ok:
         raise InstallCheckError(code)
+
+
+def observe_core_quota(cli, cwd, env, phase, *, runner=subprocess.run):
+    """One bounded, redacted CI-token observation, never a quota reservation."""
+    require(phase in ("REMOTE_INSTALL", "NATIVE_UPDATE", "CATALOG_PINS"),
+            "GH_QUOTA_PHASE")
+    report = {"phase": phase, "status": "UNAVAILABLE"}
+    blocked = None
+    try:
+        result = run_command(runner, [str(cli), "api", "--hostname", "github.com",
+                                      "--method", "GET", "rate_limit"],
+                             cwd=cwd, env=env, seconds=10)
+        if result.returncode:
+            code = gh_failure_code("GH_QUOTA_PROBE", result)
+            report["reason"] = code
+            if code in ("GH_QUOTA_PROBE_HTTP_REPORTED_403", "GH_QUOTA_PROBE_HTTP_REPORTED_429"):
+                blocked = "GH_QUOTA_PROBE_RATE_OR_ACCESS_BLOCKED"
+        else:
+            raw = result.stdout
+            require(isinstance(raw, str) and len(raw) <= 65536, "GH_QUOTA_REPLY")
+            core = decode(raw.encode("utf-8"), 65536)["resources"]["core"]
+            names = ("limit", "remaining", "used", "reset")
+            require(isinstance(core, dict) and all(type(core.get(k)) is int
+                    and 0 <= core[k] <= 2**53 - 1 for k in names), "GH_QUOTA_REPLY")
+            require(core["limit"] > 0 and core["remaining"] <= core["limit"]
+                    and core["used"] <= core["limit"] and core["reset"] > 0, "GH_QUOTA_REPLY")
+            report.update({k: core[k] for k in names})
+            report["status"] = "OBSERVED" if core["remaining"] else "EXHAUSTED"
+            if core["remaining"] == 0:
+                blocked = "GH_QUOTA_EXHAUSTED"
+    except (InstallCheckError, CatalogError, ValueError, TypeError, KeyError, UnicodeError, OSError):
+        report = {"phase": phase, "status": "UNAVAILABLE", "reason": "GH_QUOTA_OBSERVATION_FAILED"}
+    print("GH_CORE_QUOTA: " + json.dumps(report, sort_keys=True))
+    require(blocked is None, blocked)
+    return report
 
 
 def git_bytes(repo: pathlib.Path, env: dict[str, str], *args: str) -> bytes:
@@ -147,7 +182,7 @@ def check_listing(stdout: str, pin: str, target: pathlib.Path) -> None:
 
 
 def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *,
-           runner=subprocess.run, baseline=expected_files) -> dict[str, str]:
+           runner=subprocess.run, baseline=expected_files, observe_quota=False) -> dict[str, str]:
     require(bool(token.strip()), "REMOTE_READ_TOKEN_REQUIRED")
     repo = repo.resolve(strict=True)
     cli = cli.resolve(strict=True)
@@ -169,6 +204,8 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *,
         require(version.returncode == 0 and bool(re.match(
             r"^gh version " + re.escape(VERSION) + r" \(", version.stdout)),
             "REMOTE_CLI_VERSION_MISMATCH")
+        if observe_quota:
+            observe_core_quota(cli, temp, env, "REMOTE_INSTALL", runner=runner)
         for kind, pin in (("tag", REF), ("sha", COMMIT)):
             dest = temp / kind
             target = safe_destination(dest, SKILL)
@@ -212,7 +249,8 @@ def main() -> int:
     parser.add_argument("--cli", type=pathlib.Path, required=True)
     args = parser.parse_args()
     try:
-        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""))
+        result = accept(args.repo, args.cli, os.environ.get("GH_TOKEN", ""),
+                        observe_quota=os.environ.get("GITHUB_ACTIONS") == "true")
     except (InstallCheckError, OSError, UnicodeError, ValueError,
             subprocess.SubprocessError) as exc:
         code = str(exc) if isinstance(exc, InstallCheckError) else "REMOTE_RUNTIME_FAILED"
