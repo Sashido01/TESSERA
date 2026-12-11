@@ -1,0 +1,187 @@
+"""Read-only historical migration planning; never a normal apply receipt.
+
+The caller supplies separately acquired raw trees and a fresh gh installation
+in a distinct, authorized staging profile. This module never installs skills,
+writes locks, trusts a supplied historical receipt, or grants apply authority.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from catalog_index import (REPO, GitObservation, main_commit, require, resolve,
+                           selection, verify_repository, version)
+from gh_stage import verify
+from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
+                          ordinary_root, read_resolution, recheck_tree, snapshot)
+from skill_tree import snapshot_raw
+from profile_update_inspect import inspect, prove_historical_pin, prove_historical_floating
+import profile_lock as lock
+
+
+def canonical(obj):
+    return (json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            + "\n").encode("utf-8")
+
+
+def fingerprint(obj):
+    return hashlib.sha256(canonical(obj)).hexdigest()
+
+
+def stable_resolution(value):
+    return {key: item for key, item in value.items() if key != "api_calls"}
+
+
+def single_resolution(target, row):
+    return canonical({**target, "selection": "EXPLICIT", "selected_count": 1,
+                      "unselected_count": target["catalog_skill_count"] - 1,
+                      "skills": [row]})
+
+
+def check_pair(raw, installed, proof, budget, watched):
+    """Repeat the verified snapshots without reading unexpected installed files."""
+    v, tree, digest, rows = snapshot_raw(raw, budget)
+    require((v, tree, digest) == (proof["version"], proof["tree"], proof["raw_sha256"]),
+            "MIGRATION_RAW_CHANGED")
+    actual = inventory(installed, budget)
+    require(set(actual) == set(rows), "MIGRATION_INVENTORY_CHANGED")
+    require(snapshot(installed, actual, budget) ==
+            (proof["version"], proof["stage_sha256"]), "MIGRATION_BYTES_CHANGED")
+    watched.extend(((raw, rows), (installed, actual)))
+
+
+def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history):
+    """Observe explicitly selected legacy skills and compute a detached lock digest.
+
+    history maps each selected ID to (historical root version, raw stage root).
+    Each raw stage root contains that skill. incoming_root is a separate .agents
+    staging root with a real gh lock and canonical pinned skills. The exact
+    catalog tag is caller-selected; publication/authority are NOT_VERIFIED.
+    No filesystem writes. The result is deliberately incompatible with the
+    normal batch apply manifest. A digest identifies a plan, not an approval.
+    """
+    require(isinstance(history, dict), "MIGRATION_SELECTION")
+    names = selection(list(history), False)
+    version(catalog_version)
+    current, incoming, raw = map(ordinary_root, (agents_root, incoming_root, target_raw))
+    require(current.name == incoming.name == ".agents", "MIGRATION_SCOPE")
+    profile, staged = map(ordinary_root, (current / "skills", incoming / "skills"))
+    historical = {}
+    for name in sorted(names):
+        item = history[name]
+        require(isinstance(item, (tuple, list)) and len(item) == 2, "MIGRATION_HISTORY_INPUT")
+        anchor, path = item
+        version(anchor)
+        historical[name] = (anchor, ordinary_root(path))
+    roots = [current, incoming, raw] + [historical[n][1] for n in sorted(names)]
+    disjoint(roots)
+    watched_roots = roots + [profile, staged]
+    root_ids = [identity(metadata(p)) for p in watched_roots]
+    # One global bounded API-call budget in addition to the transport deadline.
+    bounded = GitObservation(get).fresh
+    repo_id = verify_repository(bounded)
+    target = resolve(bounded, catalog_version, skills=sorted(names), operation="update")
+    encoded = canonical(target)
+    target = read_resolution(encoded)
+    require(target["selection"] == "EXPLICIT"
+            and target["catalog_ref"] == "refs/tags/v" + catalog_version
+            and {r["id"] for r in target["skills"]} == names, "MIGRATION_TARGET_SELECTION")
+
+    old_lock, incoming_lock = lock.observed(current), lock.observed(incoming)
+    require(old_lock is not None and incoming_lock is not None, "MIGRATION_LOCK_REQUIRED")
+    old_obj, fresh_obj = map(lock.parse, (old_lock, incoming_lock))
+    lock.selected_aliases(old_obj["skills"], names)
+    lock.selected_aliases(fresh_obj["skills"], names)
+    require(names <= set(old_obj["skills"]) and set(fresh_obj["skills"]) == names,
+            "MIGRATION_LOCK_SELECTION")
+    before = inspect(current, encoded)
+    require(before["lock_sha256"] == lock.dig(old_lock)
+            and all(r.get("lock") == "METADATA_AGREES" and
+                    r.get("reason") in ("HISTORICAL_BASELINE_REQUIRED", "EXACT_TREE_BYTES_NOT_VERIFIED")
+                    for r in before["decisions"]), "MIGRATION_METADATA_BLOCKED")
+    previous = {r["id"]: r["installed"] for r in before["decisions"]}
+    require(set(previous) == names, "MIGRATION_METADATA_SELECTION")
+    new_proof = verify(raw, staged, encoded)
+    new = {p["id"]: p for p in new_proof["skills"]}
+    require(new_proof["apply_authorized"] is False and set(new) == names
+            and len(new) == len(new_proof["skills"]), "MIGRATION_TARGET_PROOF")
+    # Validate all incoming entries and historical copies before computing any lock plan.
+    records = []
+    for row in target["skills"]:
+        name = row["id"]
+        proof = new[name]
+        require(all(proof[k] == row[k] for k in ("id", "version", "ref", "tree", "commit", "tag_object")),
+                "MIGRATION_TARGET_PROOF")
+        lock.pin(fresh_obj["skills"][name], row)
+        old = previous[name]
+        anchor, old_raw = historical[name]
+        floating = old["metadata_kind"] == "FLOATING_MAIN_METADATA"
+        prove = prove_historical_floating if floating else prove_historical_pin
+        result = prove(bounded, current, single_resolution(target, row), old_raw,
+                       anchor_version=anchor)
+        require(result["status"] == ("HISTORICAL_FLOATING_PROFILE_MATCH" if floating
+                                      else "HISTORICAL_PIN_PROFILE_MATCH")
+                and result["id"] == name and result["repository_id"] == repo_id
+                and result["installed"] == old and result["apply_authorized"] is False
+                and result["decision"] == "BLOCKED" and result["lock_sha256"] == lock.dig(old_lock),
+                "MIGRATION_HISTORICAL_PROOF")
+        old_proof = result["proof"]
+        require(version(old["version"]) <= version(row["version"]), "MIGRATION_DOWNGRADE")
+        same = old["version"] == row["version"]
+        require(not same or old["tree"] == row["tree"], "MIGRATION_SAME_VERSION_TREE")
+        require(old_proof["stage_sha256"] != proof["stage_sha256"], "MIGRATION_NO_CHANGE")
+        records.append({"id": name, "kind": "SAME_VERSION_METADATA_REVIEW" if same else "UPGRADE_REVIEW",
+                        "installed": old, "historical_anchor": result["historical_anchor"],
+                        "observed_main_commit": result["observed_main_commit"],
+                        "old_proof": old_proof, "new_proof": proof,
+                        "install_commit": "NOT_VERIFIED"})
+
+    # Repeat live target resolution and the exact old refs after all selected checks.
+    again = resolve(bounded, catalog_version, skills=sorted(names), operation="update")
+    require(stable_resolution(again) == stable_resolution(target), "MIGRATION_TARGET_CHANGED")
+    observer = GitObservation(bounded)
+    for record in records:
+        anchor, old = record["historical_anchor"], record["old_proof"]
+        require(observer.annotated(anchor["ref"]) == (anchor["tag_object"], anchor["commit"]),
+                "MIGRATION_ANCHOR_CHANGED")
+        if record["installed"]["metadata_kind"] == "PINNED_METADATA":
+            require(observer.annotated(old["ref"]) == (old["tag_object"], old["commit"]),
+                    "MIGRATION_PIN_CHANGED")
+        else:
+            require(main_commit(bounded) == record["observed_main_commit"], "MIGRATION_MAIN_CHANGED")
+    observer.recheck()
+    require(verify_repository(bounded) == repo_id, "MIGRATION_REPOSITORY_CHANGED")
+
+    # Final bounded byte checks for every selected pair, not just metadata.
+    budget, watched = Budget(), []
+    for record in records:
+        name = record["id"]
+        check_pair(historical[name][1] / name, profile / name, record["old_proof"], budget, watched)
+        check_pair(raw / name, staged / name, record["new_proof"], budget, watched)
+    require(inspect(current, encoded) == before and lock.observed(current) == old_lock
+            and lock.observed(incoming) == incoming_lock, "MIGRATION_LOCK_CHANGED")
+    require([identity(metadata(ordinary_root(p))) for p in watched_roots] == root_ids
+            and not any(aliases(p, names, budget) for p in (profile, staged, raw))
+            and not any(aliases(path, {name}, budget) for name, (_, path) in historical.items()),
+            "MIGRATION_ROOT_CHANGED")
+    for path, rows in watched:
+        recheck_tree(path, rows, budget)
+
+    # Detached computation only. Preserve unselected entries and installedAt.
+    for name in sorted(names):
+        entry = dict(fresh_obj["skills"][name])
+        entry["installedAt"] = old_obj["skills"][name]["installedAt"]
+        old_obj["skills"][name] = entry
+    desired_lock = lock.encoded(old_obj)
+    result = {"schema_version": 1, "status": "HISTORICAL_MIGRATION_PLAN_ONLY",
+              "repository": REPO, "repository_id": repo_id, "selection": "EXPLICIT",
+              "selected_count": len(records), "catalog_ref": target["catalog_ref"],
+              "catalog_tag_object": target["catalog_tag_object"], "catalog_commit": target["catalog_commit"],
+              "profile_scope_sha256": fingerprint([str(current), root_ids[0], root_ids[len(roots)]]),
+              "current_lock_sha256": lock.dig(old_lock), "incoming_lock_sha256": lock.dig(incoming_lock),
+              "desired_lock_sha256": lock.dig(desired_lock), "records": records,
+              "decision": "BLOCKED", "reason": "MIGRATION_APPLY_NOT_IMPLEMENTED",
+              "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
+              "publication": "NOT_VERIFIED", "desktop_discovery": "NOT_VERIFIED",
+              "snapshot_atomic": False}
+    return {**result, "plan_sha256": fingerprint(result)}

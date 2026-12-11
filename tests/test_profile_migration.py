@@ -1,0 +1,232 @@
+"""Historical migration plans use actual fixture bytes and detached locks."""
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+import profile_migration as m
+import profile_lock as lock
+import profile_batch_apply
+import gh_stage
+from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID
+from profile_plan import Budget
+from skill_tree import snapshot_raw
+
+
+class MigrationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name).resolve()
+        self.current = self.root / "current" / ".agents"
+        self.incoming = self.root / "incoming" / ".agents"
+        self.raw = self.root / "target-raw"
+        for p in (self.current / "skills", self.incoming / "skills", self.raw):
+            p.mkdir(parents=True)
+        self.history, self.old, self.fresh, self.witness, self.refs = {}, {}, {}, {}, {}
+        self.target_rows = []
+        self.neighbor = {"opaque": "unchanged-fixture"}
+
+    def raw_skill(self, root, name, v):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "VERSION").write_bytes((v + "\n").encode())
+        (folder / "SKILL.md").write_bytes(
+            ("---\nname: " + name + "\ndescription: Fixture\n---\nBody\n").encode())
+        (folder / "fixture.txt").write_bytes(b"fixture")
+        return snapshot_raw(folder, Budget())[1]
+
+    def installed(self, root, name, v, tree, source, ref, floating):
+        folder = root / "skills" / name
+        folder.mkdir()
+        (folder / "VERSION").write_bytes((v + "\n").encode())
+        (folder / "fixture.txt").write_bytes(b"fixture")
+        tracking = {"github-repo": "https://github.com/" + source,
+                    "github-path": "skills/" + name, "github-ref": ref, "github-tree-sha": tree}
+        if not floating:
+            tracking["github-pinned"] = ref
+        header = "---\nname: " + name + "\ndescription: Fixture\nmetadata:\n"
+        (folder / "SKILL.md").write_bytes((header + "".join("    " + k + ": " + x + "\n"
+            for k, x in tracking.items()) + "---\nBody\n").encode())
+        entry = {"source": source, "sourceType": "github",
+                 "sourceUrl": "https://github.com/" + source + ".git",
+                 "skillPath": "skills/" + name + "/SKILL.md", "skillFolderHash": tree,
+                 "installedAt": "old" if root == self.current else "new",
+                 "updatedAt": "old" if root == self.current else "new"}
+        if not floating:
+            entry["pinnedRef"] = ref
+        return entry
+
+    def add(self, name, *, floating=False, same=False):
+        anchor = "0.0." + str(88 + len(self.history))
+        old_raw = self.root / ("raw-" + name)
+        self.history[name] = (anchor, old_raw)
+        tree = self.raw_skill(old_raw, name, "0.0.1")
+        old_ref = "refs/heads/main" if floating else "refs/tags/" + name + "/v0.0.1"
+        self.old[name] = self.installed(self.current, name, "0.0.1", tree, LEGACY_REPO, old_ref, floating)
+        v = "0.0.1" if same else "0.0.2"
+        new_tree = self.raw_skill(self.raw, name, v)
+        new_ref = "refs/tags/" + name + "/v" + v
+        self.fresh[name] = self.installed(self.incoming, name, v, new_tree, REPO, new_ref, False)
+        root_tag = ("%040x" % (100 + len(self.history)))
+        commit = ("%040x" % (200 + len(self.history)))
+        skill_tag = root_tag if floating else ("%040x" % (300 + len(self.history)))
+        anchor_ref = "refs/tags/v" + anchor
+        self.refs[anchor_ref] = (root_tag, commit)
+        if not floating:
+            self.refs[old_ref] = (skill_tag, commit)
+        self.witness[name] = {"historical_anchor": {"ref": anchor_ref, "tag_object": root_tag, "commit": commit},
+                              "skill": {"id": name, "path": "skills/" + name, "version": "0.0.1",
+                                        "tree": tree, "ref": old_ref, "tag_object": skill_tag, "commit": commit},
+                              "repository_id": REPO_ID, "observed_main_commit": "9" * 40, "api_calls": 1}
+        self.target_rows.append({"id": name, "path": "skills/" + name, "version": v,
+                                 "ref": new_ref, "tree": new_tree,
+                                 "tag_object": "a" * 40, "commit": "b" * 40})
+        self.write_locks()
+
+    def write_locks(self):
+        (self.current / lock.NAME).write_bytes(lock.encoded(
+            {"version": 3, "skills": {**self.old, "neighbor": self.neighbor}}))
+        (self.incoming / lock.NAME).write_bytes(lock.encoded({"version": 3, "skills": self.fresh}))
+
+    def resolve(self, *args, **kwargs):
+        self.assertEqual(kwargs["skills"], sorted(self.history))
+        self.assertEqual(kwargs["operation"], "update")
+        return {"status": "RESOLVED", "repository": REPO, "operation": "update",
+                "catalog_ref": "refs/tags/v0.1.1", "catalog_tag_object": "c" * 40,
+                "catalog_commit": "d" * 40, "selection": "EXPLICIT",
+                "catalog_skill_count": 4, "selected_count": len(self.target_rows),
+                "unselected_count": 4 - len(self.target_rows), "skills": self.target_rows,
+                "install_authorized": False, "api_calls": 1}
+
+    def get(self, path):
+        if not path:
+            return {"id": int(REPO_ID), "full_name": REPO}
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": "9" * 40}}
+        for ref, (tag, commit) in self.refs.items():
+            if path == "git/ref/" + ref.removeprefix("refs/"):
+                return {"ref": ref, "object": {"type": "tag", "sha": tag}}
+            if path == "git/tags/" + tag:
+                return {"sha": tag, "tag": ref.removeprefix("refs/tags/"), "message": "fixture",
+                        "object": {"type": "commit", "sha": commit}}
+        self.fail("unexpected endpoint")
+
+    def historical(self, get, **kwargs):
+        return self.witness[kwargs["skill"]]
+
+    def plan(self, *, resolve=None):
+        with mock.patch.object(m, "resolve", side_effect=resolve or self.resolve), \
+                mock.patch.object(gh_stage, "observe_historical_pin", side_effect=self.historical), \
+                mock.patch.object(gh_stage, "observe_floating_main", side_effect=self.historical):
+            return m.plan(self.get, self.current, self.incoming, self.raw,
+                          catalog_version="0.1.1", history=self.history)
+
+    def test_mixed_plan_preserves_lock_entries_and_is_not_apply_receipt(self):
+        self.add("alpha")
+        self.add("beta", floating=True, same=True)
+        old_bytes = (self.current / lock.NAME).read_bytes()
+        new_bytes = (self.incoming / lock.NAME).read_bytes()
+        result = self.plan()
+        self.assertEqual(result["status"], "HISTORICAL_MIGRATION_PLAN_ONLY")
+        self.assertEqual([r["kind"] for r in result["records"]],
+                         ["UPGRADE_REVIEW", "SAME_VERSION_METADATA_REVIEW"])
+        expected = {**{k: {**v, "installedAt": "old"} for k, v in self.fresh.items()},
+                    "neighbor": self.neighbor}
+        self.assertEqual(result["desired_lock_sha256"],
+                         lock.dig(lock.encoded({"version": 3, "skills": expected})))
+        self.assertEqual(result["plan_sha256"], m.fingerprint(
+            {k: v for k, v in result.items() if k != "plan_sha256"}))
+        self.assertFalse(result["apply_authorized"])
+        self.assertFalse(result["snapshot_atomic"])
+        self.assertNotIn("neighbor", json.dumps(result))
+        self.assertEqual((self.current / lock.NAME).read_bytes(), old_bytes)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), new_bytes)
+        with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
+            profile_batch_apply.manifest(result)
+
+    def test_absent_current_lock_blocks(self):
+        self.add("alpha")
+        (self.current / lock.NAME).unlink()
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_LOCK_REQUIRED"):
+            self.plan()
+
+    def test_unselected_incoming_entry_blocks(self):
+        self.add("alpha")
+        self.fresh["neighbor"] = self.neighbor
+        self.write_locks()
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_LOCK_SELECTION"):
+            self.plan()
+
+    def test_old_lock_conflict_blocks(self):
+        self.add("alpha")
+        self.old["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_locks()
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_METADATA_BLOCKED"):
+            self.plan()
+
+    def test_incoming_lock_conflict_blocks(self):
+        self.add("alpha")
+        self.fresh["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_locks()
+        with self.assertRaisesRegex(CatalogError, "LOCK_PIN"):
+            self.plan()
+
+    def test_target_changed_blocks(self):
+        self.add("alpha")
+        first = self.resolve(None, skills=["alpha"], operation="update")
+        second = {**first, "catalog_commit": "e" * 40}
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_TARGET_CHANGED"):
+            self.plan(resolve=mock.Mock(side_effect=[first, second]))
+
+    def test_persistent_extra_installed_file_not_read(self):
+        self.add("alpha")
+        original = self.resolve
+        calls = 0
+
+        def changed(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                (self.current / "skills" / "alpha" / "private.txt").write_bytes(b"fixture")
+            return original(*args, **kwargs)
+
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_INVENTORY_CHANGED"):
+            self.plan(resolve=changed)
+
+    def test_persistent_incoming_change_blocks(self):
+        self.add("alpha")
+        original = self.resolve
+        calls = 0
+
+        def changed(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                (self.incoming / "skills" / "alpha" / "fixture.txt").write_bytes(b"changed")
+            return original(*args, **kwargs)
+
+        with self.assertRaisesRegex(CatalogError, "MIGRATION_BYTES_CHANGED"):
+            self.plan(resolve=changed)
+
+    def test_same_version_different_tree_blocks(self):
+        self.add("alpha", same=True)
+        folder = self.raw / "alpha"
+        (folder / "fixture.txt").write_bytes(b"changed")
+        (self.incoming / "skills" / "alpha" / "fixture.txt").write_bytes(b"changed")
+        tree = snapshot_raw(folder, Budget())[1]
+        old_tree = self.target_rows[0]["tree"]
+        self.target_rows[0]["tree"] = tree
+        self.fresh["alpha"]["skillFolderHash"] = tree
+        p = self.incoming / "skills" / "alpha" / "SKILL.md"
+        p.write_bytes(p.read_bytes().replace(old_tree.encode(), tree.encode()))
+        self.write_locks()
+        with self.assertRaisesRegex(CatalogError, "UPDATE_HISTORY_SAME_VERSION_TREE_CONFLICT"):
+            self.plan()
+
+
+if __name__ == "__main__":
+    unittest.main()
