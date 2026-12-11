@@ -9,7 +9,7 @@ import stat
 import sys
 import subprocess
 
-from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version, gh_transport
+from catalog_index import CatalogError, REPO, LEGACY_REPO, REPO_ID, oid, require, version, gh_transport, verify_repository
 from gh_stage import parse as parse_header, verify_history
 from profile_plan import (Budget, MAX_FILE, aliases, metadata, identity, ordinary_root,
                           read_file, read_resolution, disjoint)
@@ -147,15 +147,6 @@ def inspect(agents_root, resolution):
             "apply_authorized": False, "exclusive_access": "NOT_VERIFIED",
             "source_authenticity": "NOT_VERIFIED", "live_ref_freshness": "NOT_VERIFIED",
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
-
-
-def verify_repository(get):
-    """Observe canonical identity through the same bounded trusted transport."""
-    obj = get("")
-    require(isinstance(obj, dict) and type(obj.get("id")) is int
-            and str(obj["id"]) == REPO_ID and obj.get("full_name") == REPO,
-            "UPDATE_CANONICAL_REPOSITORY")
-    return REPO_ID
 
 
 def prove_historical_pin(get, agents_root, resolution, raw_root, *, anchor_version):

@@ -308,12 +308,79 @@ def observe_historical_pin(get, *, skill, skill_version, anchor_version, recorde
             "snapshot_atomic": False, "api_calls": observer.calls}
 
 
+def verify_repository(get):
+    """Observe canonical identity through the same bounded trusted transport."""
+    obj = get("")
+    require(isinstance(obj, dict) and type(obj.get("id")) is int
+            and str(obj["id"]) == REPO_ID and obj.get("full_name") == REPO,
+            "UPDATE_CANONICAL_REPOSITORY")
+    return REPO_ID
+
+
+def main_commit(get):
+    info = get("git/ref/heads/main")
+    require(isinstance(info, dict) and info.get("ref") == "refs/heads/main"
+            and isinstance(info.get("object"), dict)
+            and info["object"].get("type") == "commit", "FLOATING_MAIN_REF")
+    return oid(info["object"].get("sha"))
+
+
+def observe_floating_main(get, *, skill, skill_version, anchor_version, recorded_tree,
+                          observed_ref):
+    """Prove an explicit older annotated main-ancestor witness, not install time."""
+    selection([skill], False)
+    version(skill_version)
+    version(anchor_version)
+    oid(recorded_tree)
+    require(observed_ref in ("main", "refs/heads/main"), "FLOATING_OBSERVED_REF")
+    observer = GitObservation(get)
+    verify_repository(observer.fresh)
+    head = main_commit(observer.fresh)
+    ref = "refs/tags/v" + anchor_version
+    tag, commit = observer.annotated(ref)
+    require(commit != head, "FLOATING_HISTORICAL_WITNESS_REQUIRED")
+    relation = observer.fresh("compare/" + commit + "..." + head + "?per_page=1")
+    require(isinstance(relation, dict) and relation.get("status") == "ahead"
+            and type(relation.get("behind_by")) is int and relation["behind_by"] == 0
+            and type(relation.get("ahead_by")) is int and relation["ahead_by"] > 0
+            and isinstance(relation.get("base_commit"), dict)
+            and relation["base_commit"].get("sha") == commit
+            and isinstance(relation.get("merge_base_commit"), dict)
+            and relation["merge_base_commit"].get("sha") == commit,
+            "FLOATING_WITNESS_NOT_ANCESTOR")
+    # Read the historical tagged tree, never the current branch tree.
+    root = observer.entries(observer.tree(commit))
+    require(observer.blob(root, "VERSION").decode("utf-8").strip() == anchor_version,
+            "FLOATING_ROOT_VERSION")
+    dirs = observer.entries(observer.entry(root, "skills", "tree", "040000"))
+    actual_tree = observer.entry(dirs, skill, "tree", "040000")
+    require(actual_tree == recorded_tree, "FLOATING_RECORDED_TREE_MISMATCH")
+    files = observer.entries(actual_tree)
+    require(observer.blob(files, "VERSION").decode("utf-8").strip() == skill_version,
+            "FLOATING_SKILL_VERSION")
+    observer.entry(files, "SKILL.md", "blob", "100644")
+    observer.recheck()
+    require(main_commit(observer.fresh) == head, "FLOATING_MAIN_CHANGED")
+    verify_repository(observer.fresh)
+    return {"status": "HISTORICAL_FLOATING_TREE_OBSERVED", "repository": REPO,
+            "repository_id": REPO_ID, "observed_main_commit": head,
+            "historical_anchor": {"ref": ref, "tag_object": tag, "commit": commit},
+            "skill": {"id": skill, "path": "skills/" + skill, "version": skill_version,
+                      "ref": observed_ref, "tag_object": tag, "commit": commit,
+                      "tree": actual_tree}, "install_commit": "NOT_VERIFIED",
+            "install_authorized": False, "apply_authorized": False,
+            "raw_tree_bytes": "NOT_VERIFIED", "local_state": "NOT_VERIFIED",
+            "snapshot_atomic": False, "api_calls": observer.calls}
+
+
 def gh_transport(executable, *, env=None, cwd=None):
     require(executable.is_absolute() and executable.is_file(), "CATALOG_GH_PATH")
     deadline = time.monotonic() + MAX_SECONDS
 
     def get(path):
-        require(path == "" or re.fullmatch(r"git/(?:matching-refs/tags/v|ref/tags/[a-z0-9./-]+|(?:tags|commits|trees|blobs)/[a-f0-9]{40})", path),
+        require(path in ("", "git/ref/heads/main") or
+                re.fullmatch(r"git/(?:matching-refs/tags/v|ref/tags/[a-z0-9./-]+|(?:tags|commits|trees|blobs)/[a-f0-9]{40})", path)
+                or re.fullmatch(r"compare/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1", path),
                 "CATALOG_ENDPOINT")
         remaining = deadline - time.monotonic()
         require(remaining > 0, "CATALOG_TIMEOUT")
@@ -344,6 +411,13 @@ def main():
     history.add_argument("--skill-version", required=True)
     history.add_argument("--anchor-version", required=True)
     history.add_argument("--recorded-tree", required=True)
+    floating = sub.add_parser("floating", help="Observe an explicit older main-ancestor witness")
+    floating.add_argument("--gh", required=True, type=pathlib.Path)
+    floating.add_argument("--skill", required=True)
+    floating.add_argument("--skill-version", required=True)
+    floating.add_argument("--anchor-version", required=True)
+    floating.add_argument("--recorded-tree", required=True)
+    floating.add_argument("--observed-ref", required=True, choices=("main", "refs/heads/main"))
     args = parser.parse_args()
     try:
         if args.action == "check":
@@ -354,6 +428,12 @@ def main():
                                             skill_version=args.skill_version,
                                             anchor_version=args.anchor_version,
                                             recorded_tree=args.recorded_tree)
+        elif args.action == "floating":
+            result = observe_floating_main(gh_transport(args.gh), skill=args.skill,
+                                           skill_version=args.skill_version,
+                                           anchor_version=args.anchor_version,
+                                           recorded_tree=args.recorded_tree,
+                                           observed_ref=args.observed_ref)
         else:
             result = resolve(gh_transport(args.gh), args.version, skills=args.skill,
                              all_skills=args.all, operation=args.operation)
