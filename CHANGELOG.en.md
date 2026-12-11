@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.14 — Added a separate historical migration plan
+
+- Prepared read-only contract for explicitly selected legacy skills: live exact pins, repeated raw/installed snapshots, separate lock validation and detached lock digest. Same-version metadata review only for identical tree and raw snapshot; downgrade and conflicts block. 14 synthetic regressions and bilingual documentation. Ordinary apply rejects the new status; writes, authorization, Desktop and recovery are not implemented. Pins, ZIP and release intent unchanged. #159.
+
 ## 0.1.13 — Bound historical installations to lockfile
 
 - Added independent historical witness for floating main, raw tree acquisition, file and supported gh frontmatter comparison, canonical repository ID and lockfile checks. Reobserve snapshots after network observations; changed or unknown copies block. 30 additional synthetic regressions and bilingual documentation. All four historical anchors confirmed through GitHub; actual bytes/lock, CI and a separate migration contract require acceptance. #159.
