@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from catalog_index import CatalogError, REPO
-from catalog_raw import prepare
+from catalog_raw import prepare, prepare_history
 from skill_tree import git_oid
 
 
@@ -112,4 +112,103 @@ class RawStageTests(unittest.TestCase):
         self.api["git/matching-refs/tags/v"].append({"ref": "refs/tags/v0.0.124"})
         with self.assertRaisesRegex(CatalogError, "RAW_LATEST_CHANGED"):
             self.stage()
+        self.assertFalse(self.dest.exists())
+
+    def history_fixture(self):
+        anchor = self.resolution["catalog_ref"]
+        skill = self.resolution["skills"][0]
+        commit = self.resolution["catalog_commit"]
+        for ref, tag in ((anchor, self.resolution["catalog_tag_object"]),
+                         (skill["ref"], skill["tag_object"])):
+            self.api["git/tags/" + tag] = {"sha": tag, "tag": ref.removeprefix("refs/tags/"),
+                                          "message": "fixture", "object": {"type": "commit", "sha": commit}}
+        raw = b"0.0.123\n"
+        blob = git_oid("blob", raw)
+        self.api["git/blobs/" + blob] = {"sha": blob, "encoding": "base64",
+                                         "size": len(raw), "content": base64.b64encode(raw).decode()}
+        dirs, root = "1" * 40, "2" * 40
+        self.api["git/commits/" + commit] = {"sha": commit, "tree": {"sha": root}}
+        self.api["git/trees/" + root] = {"sha": root, "truncated": False, "tree": [
+            {"path": "VERSION", "type": "blob", "mode": "100644", "sha": blob},
+            {"path": "skills", "type": "tree", "mode": "040000", "sha": dirs}]}
+        self.api["git/trees/" + dirs] = {"sha": dirs, "truncated": False, "tree": [
+            {"path": "alpha", "type": "tree", "mode": "040000", "sha": self.tree}]}
+
+    def history(self, get=None, **options):
+        arguments = {"skill": "alpha", "skill_version": "0.0.1",
+                     "anchor_version": "0.0.123", "recorded_tree": self.tree}
+        arguments.update(options)
+        return prepare_history(get or self.get, self.dest, **arguments)
+
+    def test_history_exact_bytes_and_no_apply_authority(self):
+        self.history_fixture()
+        result = self.history()
+        self.assertEqual(result["status"], "HISTORICAL_RAW_STAGE_VERIFIED")
+        self.assertEqual(result["skills"][0]["tree"], self.tree)
+        self.assertEqual((self.dest / "alpha/references/example.md").read_bytes(), b"fixture\n")
+        self.assertFalse(result["install_authorized"])
+        self.assertFalse(result["apply_authorized"])
+        self.assertEqual(result["local_state"], "NOT_VERIFIED")
+        self.assertNotIn("catalog_ref", result)
+        self.assertEqual(result["resolver_api_calls"] + result["download_api_calls"], len(self.calls))
+        self.assertFalse(any("matching-refs" in p for p in self.calls))
+        import profile_plan
+        import json
+        with self.assertRaises(CatalogError):
+            profile_plan.read_resolution(json.dumps(result).encode())
+
+    def test_history_wrong_recorded_tree_refused_before_write(self):
+        self.history_fixture()
+        with self.assertRaisesRegex(CatalogError, "HISTORY_RECORDED_TREE_MISMATCH"):
+            self.history(recorded_tree="f" * 40)
+        self.assertFalse(self.dest.exists())
+
+    def test_history_corrupt_raw_blob_refused_before_write(self):
+        self.history_fixture()
+        row = next(r for r in self.api["git/trees/" + self.tree]["tree"] if r["path"] == "SKILL.md")
+        self.api["git/blobs/" + row["sha"]]["content"] = base64.b64encode(b"tampered").decode()
+        with self.assertRaisesRegex(CatalogError, "RAW_BLOB_HASH"):
+            self.history()
+        self.assertFalse(self.dest.exists())
+
+    def test_history_both_refs_rechecked_after_download(self):
+        self.history_fixture()
+        for ref in ("git/ref/tags/v0.0.123", "git/ref/tags/alpha/v0.0.1"):
+            seen = 0
+            def get(path):
+                nonlocal seen
+                result = self.get(path)
+                if path == ref:
+                    seen += 1
+                    if seen == 3:
+                        result["object"]["sha"] = "f" * 40
+                return result
+            with self.subTest(ref=ref), self.assertRaisesRegex(CatalogError, "RAW_REF_CHANGED"):
+                self.history(get)
+            self.assertFalse(self.dest.exists())
+
+    def test_history_rejects_unsafe_tree_mode(self):
+        self.history_fixture()
+        row = next(r for r in self.api["git/trees/" + self.tree]["tree"] if r["path"] == "references")
+        row["mode"] = "120000"
+        with self.assertRaisesRegex(CatalogError, "RAW_MODE"):
+            self.history()
+        self.assertFalse(self.dest.exists())
+
+    def test_history_existing_destination_preserved(self):
+        self.history_fixture()
+        self.dest.mkdir()
+        (self.dest / "marker").write_bytes(b"keep")
+        with self.assertRaises((CatalogError, FileExistsError)):
+            self.history()
+        self.assertEqual(list(self.dest.iterdir()), [self.dest / "marker"])
+        self.assertEqual((self.dest / "marker").read_bytes(), b"keep")
+
+    def test_normal_acquisition_rejects_historical_observation(self):
+        self.history_fixture()
+        from catalog_index import observe_historical_pin
+        result = observe_historical_pin(self.get, skill="alpha", skill_version="0.0.1",
+                                        anchor_version="0.0.123", recorded_tree=self.tree)
+        with self.assertRaisesRegex(CatalogError, "PROFILE_RESOLUTION"):
+            prepare(self.get, result, self.dest)
         self.assertFalse(self.dest.exists())

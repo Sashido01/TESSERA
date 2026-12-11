@@ -13,8 +13,10 @@ import pathlib
 import re
 import stat
 import sys
+import subprocess
 
-from catalog_index import CatalogError, REPO, REPO_ID, require
+from catalog_index import (CatalogError, REPO, LEGACY_REPO, REPO_ID, require,
+                           gh_transport, observe_historical_pin)
 from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
                           ordinary_root, read_file, read_resolution, recheck_ancestors,
                           recheck_tree)
@@ -101,12 +103,12 @@ def parse(data):
     return values, tracking, body
 
 
-def compare_header(raw, installed, row, *, require_repo_id=False):
+def _compare_pinned_header(raw, installed, row, *, source, require_repo_id=False):
     original, old_tracking, body = parse(raw)
     actual, tracking, actual_body = parse(installed)
     require(old_tracking is None and original == actual
             and original["name"] == row["id"], "GH_HEADER_CHANGED")
-    expected = {"github-repo": "https://github.com/" + REPO,
+    expected = {"github-repo": "https://github.com/" + source,
                 "github-path": row["path"], "github-ref": row["ref"],
                 "github-pinned": row["ref"], "github-tree-sha": row["tree"]}
     # Legacy gh metadata is accepted only when the caller permits it.
@@ -118,16 +120,20 @@ def compare_header(raw, installed, row, *, require_repo_id=False):
             "GH_BODY_CHANGED")
 
 
-def verify(raw_root, stage, raw_resolution, *, require_repo_id=False):
-    resolution = read_resolution(raw_resolution)
+def compare_header(raw, installed, row, *, require_repo_id=False):
+    _compare_pinned_header(raw, installed, row, source=REPO, require_repo_id=require_repo_id)
+
+
+def _compare_rows(raw_root, stage, rows, compare):
+    """Internal comparison; caller establishes the source and row contract."""
     roots = [ordinary_root(p) for p in (raw_root, stage)]
     disjoint(roots)
     budget = Budget()
     identities = [identity(metadata(p)) for p in roots]
-    selected = {row["id"] for row in resolution["skills"]}
+    selected = {row["id"] for row in rows}
     require(not any(aliases(p, selected, budget) for p in roots), "GH_NAME_ALIAS")
     observed, proofs = [], []
-    for row in resolution["skills"]:
+    for row in rows:
         original, installed = (p / row["id"] for p in roots)
         captured = {}
         version, tree, raw_digest, raw_rows = snapshot_raw(original, budget, capture=captured)
@@ -150,7 +156,7 @@ def verify(raw_root, stage, raw_resolution, *, require_repo_id=False):
             before = captured[name]
             after = read_file(installed / name, info, budget)
             if name == "SKILL.md":
-                compare_header(before, after, row, require_repo_id=require_repo_id)
+                compare(before, after, row)
             else:
                 require(before == after, "GH_FILE_CHANGED")
             records.append([name, "file", mode, len(after), hashlib.sha256(after).hexdigest()])
@@ -165,30 +171,87 @@ def verify(raw_root, stage, raw_resolution, *, require_repo_id=False):
             and not any(aliases(p, selected, budget) for p in roots), "GH_ROOT_CHANGED")
     for root, rows in observed:
         recheck_tree(root, rows, budget)
+    return proofs, budget.read
+
+
+def verify(raw_root, stage, raw_resolution, *, require_repo_id=False):
+    resolution = read_resolution(raw_resolution)
+    def compare(before, after, row):
+        compare_header(before, after, row, require_repo_id=require_repo_id)
+    proofs, bytes_read = _compare_rows(raw_root, stage, resolution["skills"], compare)
     return {"status": "GH_STAGE_MATCHES_SUPPLIED_RAW_TREE", "skills": proofs,
             "operation": resolution["operation"], "selection": resolution["selection"],
-            "bytes_read": budget.read, "apply_authorized": False,
+            "bytes_read": bytes_read, "apply_authorized": False,
             "resolution_authenticity": "NOT_VERIFIED", "live_ref_freshness": "NOT_VERIFIED",
             "lockfile": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
+def verify_history(get, raw_root, stage, *, skill, skill_version, anchor_version,
+                   recorded_tree, source, require_repo_id=False):
+    """Compare one historical pinned copy; no current resolution or lock proof."""
+    require(source in (REPO, LEGACY_REPO), "GH_HISTORY_SOURCE")
+    args = dict(skill=skill, skill_version=skill_version, anchor_version=anchor_version,
+                recorded_tree=recorded_tree)
+    observed = observe_historical_pin(get, **args)
+
+    def compare(before, after, row):
+        _compare_pinned_header(before, after, row, source=source,
+                               require_repo_id=require_repo_id)
+
+    proofs, bytes_read = _compare_rows(raw_root, stage, [observed["skill"]], compare)
+    # The source name is metadata, never a transport endpoint. Reobserve both
+    # independently anchored refs after the local comparison, not from a receipt.
+    after = observe_historical_pin(get, **args)
+    require(after["skill"] == observed["skill"]
+            and after["historical_anchor"] == observed["historical_anchor"],
+            "GH_HISTORY_REF_CHANGED")
+    return {"status": "HISTORICAL_GH_BYTES_MATCH", "repository": REPO,
+            "observed_source": source, "historical_anchor": observed["historical_anchor"],
+            "skills": proofs, "bytes_read": bytes_read,
+            "resolver_api_calls": observed["api_calls"] + after["api_calls"],
+            "install_authorized": False, "apply_authorized": False,
+            "repository_identity": "NOT_VERIFIED", "lockfile": "NOT_VERIFIED",
+            "exclusive_access": "NOT_VERIFIED", "publication": "NOT_VERIFIED",
+            "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("raw", "stage", "resolution"):
+    for name in ("raw", "stage"):
         parser.add_argument("--" + name, required=True, type=pathlib.Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--resolution", type=pathlib.Path)
+    mode.add_argument("--history", action="store_true")
+    parser.add_argument("--gh", type=pathlib.Path)
+    parser.add_argument("--skill")
+    parser.add_argument("--skill-version")
+    parser.add_argument("--anchor-version")
+    parser.add_argument("--recorded-tree")
+    parser.add_argument("--source", choices=(REPO, LEGACY_REPO))
     parser.add_argument("--require-repo-id", action="store_true",
                         help="Require the immutable repository ID on gh 2.106.1 staging")
     args = parser.parse_args()
     try:
-        path = args.resolution
-        ordinary_root(path.parent)
-        info = metadata(path)
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
-                and 0 < info.st_size <= 128 * 1024, "GH_RESOLUTION")
-        disjoint([ordinary_root(args.raw), ordinary_root(args.stage), path.parent])
-        result = verify(args.raw, args.stage, read_file(path, info),
-                        require_repo_id=args.require_repo_id)
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+        historical = (args.gh, args.skill, args.skill_version, args.anchor_version,
+                      args.recorded_tree, args.source)
+        if args.history:
+            require(all(historical), "GH_HISTORY_ARGUMENTS")
+            result = verify_history(gh_transport(args.gh), args.raw, args.stage,
+                                    skill=args.skill, skill_version=args.skill_version,
+                                    anchor_version=args.anchor_version,
+                                    recorded_tree=args.recorded_tree, source=args.source,
+                                    require_repo_id=args.require_repo_id)
+        else:
+            require(all(x is None for x in historical), "GH_HISTORY_ARGUMENTS")
+            path = args.resolution
+            ordinary_root(path.parent)
+            info = metadata(path)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    and 0 < info.st_size <= 128 * 1024, "GH_RESOLUTION")
+            disjoint([ordinary_root(args.raw), ordinary_root(args.stage), path.parent])
+            result = verify(args.raw, args.stage, read_file(path, info),
+                            require_repo_id=args.require_repo_id)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         print("BLOCKED: " + (str(exc) if isinstance(exc, CatalogError) else "GH_RUNTIME"),
               file=sys.stderr)
         return 2

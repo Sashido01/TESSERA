@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import gh_stage as g
@@ -114,6 +115,86 @@ class GhStageTests(unittest.TestCase):
         self.path.write_bytes(self.installed.replace(b"license: MIT", b"license: *alias"))
         with self.assertRaisesRegex(p.CatalogError, "GH_HEADER_SCALAR"):
             self.verify()
+
+
+    def historical_observation(self):
+        return {"historical_anchor": {"ref": "refs/tags/v0.0.88",
+                                      "tag_object": "d" * 40, "commit": self.row["commit"]},
+                "skill": dict(self.row), "api_calls": 10}
+
+    def history(self, source=g.LEGACY_REPO, **options):
+        with mock.patch.object(g, "observe_historical_pin",
+                               return_value=self.historical_observation()) as observe:
+            result = g.verify_history(None, self.raw, self.stage, skill="alpha",
+                                      skill_version="0.0.2", anchor_version="0.0.88",
+                                      recorded_tree=self.row["tree"], source=source, **options)
+        self.assertEqual(observe.call_count, 2)
+        return result
+
+    def legacy_header(self):
+        self.path.write_bytes(self.installed.replace(g.REPO.encode(), g.LEGACY_REPO.encode()))
+
+    def test_historical_alias_comparison_does_not_authorize_apply(self):
+        self.legacy_header()
+        before = self.path.read_bytes()
+        result = self.history()
+        self.assertEqual(result["status"], "HISTORICAL_GH_BYTES_MATCH")
+        self.assertEqual(result["observed_source"], g.LEGACY_REPO)
+        self.assertFalse(result["apply_authorized"])
+        self.assertFalse(result["install_authorized"])
+        self.assertEqual(result["lockfile"], "NOT_VERIFIED")
+        self.assertEqual(result["resolver_api_calls"], 20)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertNotIn("catalog_ref", result)
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.verify()
+        with self.assertRaisesRegex(p.CatalogError, "PROFILE_RESOLUTION"):
+            p.read_resolution(json.dumps(result).encode())
+
+    def test_history_canonical_metadata(self):
+        self.assertEqual(self.history(source=g.REPO)["skills"][0]["tree"], self.row["tree"])
+
+    def test_history_blocks_other_source_and_wrong_repo_id(self):
+        self.legacy_header()
+        with self.assertRaisesRegex(p.CatalogError, "GH_HISTORY_SOURCE"):
+            self.history(source="other/repo")
+        self.path.write_bytes(self.path.read_bytes().replace(b"metadata:\n",
+                                                             b'metadata:\n    github-repo-id: "1"\n'))
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.history()
+
+    def test_history_blocks_local_content_changes(self):
+        self.legacy_header()
+        (self.stage / "alpha" / "data.txt").write_bytes(b"edited")
+        with self.assertRaisesRegex(p.CatalogError, "GH_FILE_CHANGED"):
+            self.history()
+
+    def test_history_blocks_extra_files_without_reading_them(self):
+        self.legacy_header()
+        (self.stage / "alpha" / "extra").write_bytes(b"private fixture")
+        with mock.patch.object(g, "read_file", wraps=g.read_file) as read:
+            with self.assertRaisesRegex(p.CatalogError, "GH_INVENTORY_MISMATCH"):
+                self.history()
+        read.assert_not_called()
+
+    def test_history_never_accepts_floating_header_as_pin(self):
+        self.legacy_header()
+        lines = self.path.read_bytes().splitlines(keepends=True)
+        self.path.write_bytes(b"".join(line.replace(self.row["ref"].encode(), b"main")
+                                      for line in lines if b"github-pinned:" not in line))
+        with self.assertRaisesRegex(p.CatalogError, "GH_METADATA_MISMATCH"):
+            self.history()
+
+    def test_history_ref_change_after_comparison_blocks(self):
+        self.legacy_header()
+        first = self.historical_observation()
+        second = self.historical_observation()
+        second["historical_anchor"]["tag_object"] = "e" * 40
+        with mock.patch.object(g, "observe_historical_pin", side_effect=[first, second]):
+            with self.assertRaisesRegex(p.CatalogError, "GH_HISTORY_REF_CHANGED"):
+                g.verify_history(None, self.raw, self.stage, skill="alpha",
+                                 skill_version="0.0.2", anchor_version="0.0.88",
+                                 recorded_tree=self.row["tree"], source=g.LEGACY_REPO)
 
 
 if __name__ == "__main__":
