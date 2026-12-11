@@ -24,6 +24,7 @@ import skill_quality_card as quality
 from catalog_raw import prepare as prepare_raw
 from profile_batch import preflight
 from profile_plan import ordinary_root
+from profile_update_inspect import inspect as inspect_profile
 from profile_batch_apply import execute, LOGS
 from profile_rollback import restore
 from profile_transaction import apply as coordinated_apply, rollback as coordinated_rollback
@@ -270,7 +271,9 @@ def accept(repo, cli, token, *, windows_ci=False):
             verify_lock(lock, resolution)
             return lock
 
-        stage, baseline = temp / "stage", temp / "baseline"
+        # The old fixture is an actual user-scope layout in a disposable HOME.
+        stage = temp / "stage"
+        baseline = pathlib.Path(old_env["HOME"]) / ".agents" / "skills"
         lock = install(new_home, env, stage, new)
         old_lock = install(old_home, old_env, baseline, old)
         new_json, old_json = encoded(new), encoded(old)
@@ -424,6 +427,51 @@ def accept(repo, cli, token, *, windows_ci=False):
         verify_lock(lock, new)
         verify_lock(old_lock, old)
 
+        # Reproduce name-keyed shared HOME lock collisions with real gh.
+        # Run after the preceding transaction/recovery checks so their original
+        # independent lock witnesses remain intact throughout those checks.
+        old_row = old["skills"][0]
+        require(old_row["id"] == UPDATED and old_row["tree"] != new_row["tree"]
+                and old_row["ref"] != new_row["ref"], "CATALOG_COLLISION_DISTINCT_PINS")
+        collision_resolution = {**new, "selection": "EXPLICIT", "skills": [new_row],
+                                "selected_count": 1,
+                                "unselected_count": new["catalog_skill_count"] - 1}
+        collision_json = encoded(collision_resolution)
+        old_root = baseline.parent
+        old_lock_before = old_lock.read_bytes()
+        other_lock_before = lock.read_bytes()
+        old_files_before = tree_fingerprint(baseline)
+        require(old_lock == old_root / LOCK_NAME
+                and old_lock != lock, "CATALOG_COLLISION_HOME")
+        prior = inspect_profile(old_root, collision_json)
+        require(prior["decisions"][0]["lock"] == "METADATA_AGREES"
+                and prior["lock_sha256"] == hashlib.sha256(old_lock_before).hexdigest(),
+                "CATALOG_COLLISION_PRECONDITION")
+        other_destination = temp / "same-home-other-dir"
+        collision_lock = install(old_home, old_env, other_destination, collision_resolution)
+        require(collision_lock == old_lock
+                and old_lock.read_bytes() != old_lock_before
+                and lock.read_bytes() == other_lock_before,
+                "CATALOG_COLLISION_LOCK_SCOPE")
+        verify(raw, other_destination, collision_json, require_repo_id=True)
+        verify(old_raw, baseline, old_json, require_repo_id=True)
+        require(tree_fingerprint(baseline) == old_files_before,
+                "CATALOG_COLLISION_OLD_BYTES_CHANGED")
+        verify_lock(old_lock, collision_resolution)
+        after = inspect_profile(old_root, collision_json)
+        decision = after["decisions"][0]
+        fields = decision["lock_diagnostics"]["fields"]
+        require(decision["decision"] == "BLOCKED"
+                and decision["reason"] == "UPDATE_LOCK_MISMATCH"
+                and fields["source"] == fields["sourceUrl"] == "MATCH"
+                and fields["skillFolderHash"] == fields["pinnedRef"] == "DIFFERS"
+                and decision["lock_diagnostics"]["unknown_field_count"] == 0
+                and after["lock_sha256"] == hashlib.sha256(old_lock.read_bytes()).hexdigest()
+                and not after["apply_authorized"], "CATALOG_COLLISION_INSPECTOR")
+        require(lock.read_bytes() == other_lock_before, "CATALOG_COLLISION_OTHER_HOME")
+        # No repair: both installations and their lock stay inside the
+        # disposable fixture, which is removed by TemporaryDirectory.
+
         # First public release: exact already-published baseline, same four
         # trees as 0.1.0. Preserve the historical transaction fixture above.
         release_home, release_env = isolated("release-gh")
@@ -508,6 +556,10 @@ def accept(repo, cli, token, *, windows_ci=False):
             "mixed_install_update_skip": "PASS", "repeat_noop": "PASS",
             "file_rollback": "PASS", "unselected_preservation": "PASS",
             "profile_lockfile_apply": "DISPOSABLE_PASS", "profile_lockfile_rollback": "DISPOSABLE_PASS",
+            "shared_home_lock_collision": "DISPOSABLE_PASS",
+            "shared_home_old_bytes_unchanged": "PASS",
+            "shared_home_conflict_blocked": "PASS",
+            "separate_home_lock_unchanged": "PASS",
             "quality_card_pilot": pilot,
             "owner_profile": "NOT_VERIFIED", "client_activation": "NOT_VERIFIED",
             "concurrent_writers": "NOT_VERIFIED", "power_loss": "NOT_VERIFIED"}
