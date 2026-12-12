@@ -9,12 +9,8 @@ from catalog_index import LEGACY_REPO, NAME, REPO, REPO_ID, oid, require, versio
 from profile_recovery import PHASES, classify_layout, digest
 
 
-def classify_forward(record, phase, snapshots):
-    """Classify original profile/stage/backup positions by distinct digests.
-
-    A historical plan record is not an ordinary update journal. The caller
-    still needs independently verified bytes, lock ownership and journals.
-    """
+def _classify_inputs(record, phase, snapshots):
+    """Validate supplied evidence shape and label the original root positions."""
     require(isinstance(record, dict)
             and record.get("kind") == "SAME_VERSION_METADATA_REVIEW",
             "METADATA_RECOVERY_KIND")
@@ -76,12 +72,46 @@ def classify_forward(record, phase, snapshots):
         labels.append("OLD" if (observed_version, observed_digest) == (v, old_bytes)
                       else "NEW" if (observed_version, observed_digest) == (v, new_bytes)
                       else "OTHER")
-    # Reuse only the ordinary two-rename layout table, never its journal
-    # parser, manifest or write entry points.
-    state = classify_layout("update", phase, labels)
-    return {"status": "METADATA_FORWARD_MODEL_ONLY", "id": name, "phase": phase,
+    return name, labels
+
+
+def _receipt(status, name, phase, labels, state):
+    return {"status": status, "id": name, "phase": phase,
             "state": state, "layout": dict(zip(("profile", "stage", "backup"), labels)),
             "decision": "BLOCKED", "apply_authorized": False,
             "evidence": "CALLER_SUPPLIED_NOT_VERIFIED",
             "lock_ownership": "NOT_VERIFIED", "journal_authenticity": "NOT_VERIFIED",
             "exclusive_access": "NOT_VERIFIED", "snapshot_atomic": False}
+
+
+def classify_forward(record, phase, snapshots):
+    """Model the original profile/stage/backup positions without authorization."""
+    name, labels = _classify_inputs(record, phase, snapshots)
+    # Reuse only the ordinary two-rename layout table, never its journal
+    # parser, manifest or write entry points.
+    return _receipt("METADATA_FORWARD_MODEL_ONLY", name, phase, labels,
+                    classify_layout("update", phase, labels))
+
+
+def classify_reverse(record, forward_phase, reverse_phase, snapshots):
+    """Model rollback only after a supplied VERIFIED forward boundary.
+
+    The original stage receives the displaced new copy; the original backup
+    provides the old copy. All labels in the result retain their original
+    forward meanings. No reverse journal or actual restoration is created.
+    """
+    require(forward_phase == "VERIFIED", "METADATA_REVERSE_FORWARD_PHASE")
+    name, labels = _classify_inputs(record, reverse_phase, snapshots)
+    # In reverse orientation, "OLD" means the copy being displaced and
+    # "NEW" means the copy being restored. Swap staging and backup roles.
+    swap = {"OLD": "NEW", "NEW": "OLD", "ABSENT": "ABSENT", "OTHER": "OTHER"}
+    reverse_layout = [swap[labels[i]] for i in (0, 2, 1)]
+    observed = classify_layout("rollback", reverse_phase, reverse_layout)
+    states = {"NOT_STARTED": "ROLLBACK_NOT_STARTED",
+              "OLD_IN_BACKUP": "DISPLACED_NEW_RETAINED",
+              "NEW_PRESENT_OLD_RETAINED": "OLD_RESTORED_NEW_RETAINED",
+              "AMBIGUOUS": "AMBIGUOUS"}
+    result = _receipt("METADATA_REVERSE_MODEL_ONLY", name, reverse_phase,
+                      labels, states[observed])
+    return {**result, "forward_phase": forward_phase,
+            "forward_journal_preservation": "REQUIRED_NOT_VERIFIED"}

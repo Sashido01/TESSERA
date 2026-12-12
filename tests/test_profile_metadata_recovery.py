@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from catalog_index import CatalogError, REPO
-from profile_metadata_recovery import classify_forward
+from profile_metadata_recovery import classify_forward, classify_reverse
 
 
 class MetadataRecoveryTests(unittest.TestCase):
@@ -132,6 +132,45 @@ class MetadataRecoveryTests(unittest.TestCase):
         installed["metadata_kind"] = "UNKNOWN"
         with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_METADATA_KIND"):
             self.observe("PREPARED", (self.old, self.new, None))
+
+
+    def test_complete_reverse_state_matrix(self):
+        accepted = {
+            ("PREPARED", ("NEW", "ABSENT", "OLD")): "ROLLBACK_NOT_STARTED",
+            ("PREPARED", ("ABSENT", "NEW", "OLD")): "DISPLACED_NEW_RETAINED",
+            ("OLD_MOVED", ("ABSENT", "NEW", "OLD")): "DISPLACED_NEW_RETAINED",
+            ("OLD_MOVED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+            ("NEW_MOVED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+            ("VERIFIED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+        }
+        values = {"OLD": self.old, "NEW": self.new, "ABSENT": None,
+                  "OTHER": (self.version, "f" * 64)}
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", "VERIFIED"):
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(phase=phase, labels=labels):
+                    layout = tuple(values[label] for label in labels)
+                    result = classify_reverse(self.record, "VERIFIED", phase, layout)
+                    self.assertEqual(result["state"], accepted.get((phase, labels), "AMBIGUOUS"))
+                    self.assertEqual(result["status"], "METADATA_REVERSE_MODEL_ONLY")
+                    self.assertEqual(result["layout"], dict(zip(("profile", "stage", "backup"), labels)))
+                    self.assertEqual(result["decision"], "BLOCKED")
+                    self.assertFalse(result["apply_authorized"])
+                    self.assertEqual(result["forward_journal_preservation"], "REQUIRED_NOT_VERIFIED")
+
+    def test_reverse_requires_verified_forward_boundary(self):
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", None):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(CatalogError, "METADATA_REVERSE_FORWARD_PHASE"):
+                    classify_reverse(self.record, phase, "PREPARED", (self.new, None, self.old))
+
+    def test_reverse_reuses_identity_and_digest_checks(self):
+        self.record["new_proof"]["stage_sha256"] = self.old[1]
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_DIGESTS"):
+            classify_reverse(self.record, "VERIFIED", "PREPARED", (self.new, None, self.old))
+
+    def test_reverse_unknown_phase_refused(self):
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_INPUT"):
+            classify_reverse(self.record, "VERIFIED", "CANCELLED", (self.new, None, self.old))
 
 
 if __name__ == "__main__":
