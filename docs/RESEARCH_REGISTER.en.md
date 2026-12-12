@@ -119,3 +119,19 @@ Source: #180 section 1, record dated 2026-12-12. Preserve the original findings,
 - Design #164: Double Diamond https://www.designcouncil.org.uk/resources/framework-for-innovation — iterative reference, not a mandatory linear process. Separately verify design, asset sources, implementation and visual acceptance.
 - Naming #182: collision and linguistic association screening is a separate responsibility; direct WIPO registry access was not confirmed in original research, no legal clearance. No promise of uniqueness, availability or registration.
 - Status: documentary findings from #180/#163/#181/#164 transferred; sources not rechecked during this operation. This is not a complete archive of all historical research: completeness, original documents, provenance/dates and restore verification for authorized archives remain #183 DF01/DF03 and #163 PB07.
+
+
+### 2026-12-12 — Project Cleanup on its own repository (DF04)
+
+Applied the read-only GitHub inventory method from Project Cleanup, skill pin `project-cleanup/v0.0.5`; used recursive GitHub API trees at exact SHAs (not local `inventory.py`). Sum `size` over all type=blob paths, including repeated blobs at different names; truncated=false, no symlink/gitlink in the four checked snapshots. Logical tracked-tree size, not physical GitHub storage, `.git` or the owner's disk.
+
+| Snapshot | Blob paths | Bytes |
+| --- | ---: | ---: |
+| Accepted 0.1.21 `f2441be` | 419 | 3995660 |
+| Accepted 0.1.22 `5b7e08a` | 421 | 4012128 |
+| Candidate 0.1.23 `daa85c1` (unaccepted) | 423 | 4048617 |
+| Self-use draft `22a6e43` (unaccepted) | 421 | 4046720 |
+
+0.1.22 vs 0.1.21: +16468 bytes / 3995660 × 100 = +0.412%; candidate vs 0.1.22: +36489 bytes / 4012128 × 100 = +0.909%. Accepted 0.1.22 distribution: docs 1415189, skills 741773, tools 740712, tests 660927, root files 317445, core 89687, .github 46395 bytes. Largest files CHANGELOG.md (156055) and docs/ROADMAP.md (116140) are KEEP (history/plan, no deletion for size). No matches for the explicit cache/build/dependency/temp names and pyc/pyo/tmp extensions in tracked snapshots; this does not establish absence of ignored/untracked files or every potential candidate.
+
+Observed branches: main (protected), codex-metadata-recovery-model (PR #184), codex-self-use-policy (draft #183); all needed, no deletion planned. Public Release v0.1.1 immutable, ZIP 774703 bytes (API asset metadata, not content reverification). Local worktrees, ignored/untracked, processes, free space and reclaimable_bytes NOT_VERIFIED. Exact public archive acquisition unavailable in isolated environment; local inventory.py NOT_RUN. Tree inspection is not complete cleanup or proof of reclaimed space. Branch/file changes for cleanup: 0. Recorded in #183/#165; next local read-only inventory only when needed and synchronized, separate native gate. PARTIAL.
