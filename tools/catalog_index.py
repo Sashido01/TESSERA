@@ -55,9 +55,39 @@ def gh_reported_phase(stderr):
         ("could not write ", "FILESYSTEM"),
         ("could not resolve skill directory path:", "FILESYSTEM"),
         ("could not resolve destination path:", "FILESYSTEM"),
+        ("could not scan directory:", "FILESYSTEM"),
+        ("could not ensure parent directory ", "FILESYSTEM"),
+        ("could not create staging directory:", "FILESYSTEM"),
+        ("installer did not produce ", "FILESYSTEM"),
+        ("could not ensure skill directory ", "FILESYSTEM"),
+        ("could not create backup directory:", "FILESYSTEM"),
+        ("could not read staged skill directory ", "FILESYSTEM"),
     )
     for line in stderr.splitlines():
         line = line.removeprefix("gh: ")
+        # updateRun emits plain X/! markers under the fixture's NO_COLOR.
+        # Unwrap only known outer forms from the pinned gh version.
+        failed = re.fullmatch(r'X Failed to update [A-Za-z0-9][A-Za-z0-9._/-]{0,255}: (.+)', line)
+        skipped = re.fullmatch(r'[X!] Skipping [A-Za-z0-9][A-Za-z0-9._/-]{0,255}: (.+)', line)
+        if failed is not None:
+            line = failed[1]
+            if re.fullmatch(r"could not move .+ (?:aside|into place): .+", line):
+                phases.add("FILESYSTEM")
+                continue
+        elif skipped is not None:
+            line = skipped[1]
+            if re.fullmatch(r"could not resolve [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+: .+", line):
+                # FetchRepository and ResolveRef share this wrapper.
+                phases.add("LOOKUP")
+                continue
+            if line.startswith("invalid repository metadata: "):
+                phases.add("METADATA")
+                continue
+        elif re.fullmatch(r'X Not updating [A-Za-z0-9][A-Za-z0-9._/-]{0,255}: '
+                          r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ is not the repository it was installed from\. '
+                          r'To use the new repository, reinstall the skill with `gh skill install`', line):
+            phases.add("REPOSITORY_IDENTITY")
+            continue
         # installer.Install wraps the first failed selected skill. Never return
         # the name, path or nested error. Unrecognized wrappers stay unknown.
         nested = re.fullmatch(r'failed to install skill "[^"\r\n]{1,256}": (.*)', line)
