@@ -822,5 +822,45 @@ class MigrationTests(unittest.TestCase):
                            "alpha", before, incoming)
 
 
+    def test_metadata_journal_rejects_symlink_record(self):
+        report, before, incoming, roots, record = self.metadata_journal_fixture()
+        f = roots["FORWARD"]
+        raw = self.write_metadata_phase(f, report, record, "FORWARD", 0)
+        target = self.root / "symlink-target-fixture"
+        p = f / pj.FILES[0]
+        p.rename(target)
+        try:
+            p.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on fixture filesystem")
+        with self.assertRaisesRegex(CatalogError, "PROFILE_LINK_OR_IDENTITY"):
+            mj.observe(f, m.canonical(report), report["plan_sha256"],
+                       "alpha", before, incoming)
+        self.assertEqual(target.read_bytes(), raw)
+
+    def test_metadata_journal_rejects_actual_same_byte_rewrite(self):
+        report, before, incoming, roots, record = self.metadata_journal_fixture()
+        f = roots["FORWARD"]
+        raw = self.write_metadata_phase(f, report, record, "FORWARD", 0)
+        p = f / pj.FILES[0]
+        original = mj._history
+        calls = 0
+
+        def changed(root, expected):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                p.write_bytes(raw)
+                info = p.stat()
+                os.utime(p, ns=(info.st_atime_ns, info.st_mtime_ns + 2_000_000_000))
+            return original(root, expected)
+
+        with mock.patch.object(mj, "_history", side_effect=changed):
+            with self.assertRaisesRegex(CatalogError, "METADATA_JOURNAL_CHANGED"):
+                mj.observe(f, m.canonical(report), report["plan_sha256"],
+                           "alpha", before, incoming)
+        self.assertEqual(p.read_bytes(), raw)
+
+
 if __name__ == "__main__":
     unittest.main()
