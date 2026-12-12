@@ -83,6 +83,24 @@ class SwapTests(unittest.TestCase):
         update.guarded_swap(self.target, self.staged, self.backup,
                             self.old, self.new, **kwargs)
 
+    def test_failed_apply_observation_is_file_only(self):
+        self.assertEqual(update.failed_apply_observation(self.target, self.old),
+                         {"scope": "DISPOSABLE_NATIVE_UPDATE_FILES_ONLY",
+                          "file_snapshot": "UNCHANGED", "lock_state": "NOT_VERIFIED",
+                          "rollback": "NOT_VERIFIED"})
+        marker = self.target / "private-fixture"
+        marker.write_bytes(b"synthetic")
+        changed = update.failed_apply_observation(self.target, self.old)
+        self.assertEqual(changed["file_snapshot"], "CHANGED")
+        self.assertNotIn("private-fixture", json.dumps(changed))
+        self.assertEqual(changed["rollback"], "NOT_VERIFIED")
+        self.assertEqual(marker.read_bytes(), b"synthetic")
+
+    def test_failed_apply_observation_missing_target_unknown(self):
+        result = update.failed_apply_observation(self.root / "missing", self.old)
+        self.assertEqual(result["file_snapshot"], "NOT_VERIFIED")
+        self.assertEqual(result["lock_state"], "NOT_VERIFIED")
+
     def test_success_retains_backup(self):
         self.swap()
         self.assertEqual(update.snapshot(self.target), self.new)

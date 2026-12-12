@@ -92,6 +92,16 @@ def snapshot(root: pathlib.Path) -> dict[str, tuple]:
     return result
 
 
+def failed_apply_observation(target, before):
+    """Bounded observation of disposable files only; not lock or rollback proof."""
+    try:
+        state = "UNCHANGED" if snapshot(target) == before else "CHANGED"
+    except (InstallCheckError, OSError, UnicodeError, ValueError):
+        state = "NOT_VERIFIED"
+    return {"scope": "DISPOSABLE_NATIVE_UPDATE_FILES_ONLY", "file_snapshot": state,
+            "lock_state": "NOT_VERIFIED", "rollback": "NOT_VERIFIED"}
+
+
 def guarded_swap(target: pathlib.Path, staged: pathlib.Path, backup: pathlib.Path,
                  original: dict, replacement: dict, *, inject_failure=False) -> None:
     """Bounded rename/rollback test for exclusive, disposable same-volume paths.
@@ -190,8 +200,13 @@ def accept(repo: pathlib.Path, cli: pathlib.Path, token: str, *, observe_quota=F
                 gh_failure_code("UPDATE_NATIVE_DRY_RUN_NOT_CONFIRMED", dry))
         require(snapshot(native) == native_modified, "UPDATE_DRY_RUN_MUTATED_FILES")
         apply = gh(*base, "--unpin", "--all")
-        require(apply.returncode == 0 and "Updated " + SKILL in apply.stdout,
-                gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", apply))
+        if apply.returncode != 0 or "Updated " + SKILL not in apply.stdout:
+            # Never rerun a failed mutating command; report fixed labels only.
+            code = gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", apply)
+            print("GH_NATIVE_UPDATE_FAILURE: " + json.dumps(
+                {"code": code, **failed_apply_observation(native, native_modified)},
+                sort_keys=True))
+            raise InstallCheckError(code)
         verify_install(native, latest_files, latest_tree, None, ref=latest_ref)
         require(not marker.exists() and (native / "README.md").read_bytes() ==
                 latest_files["README.md"], "UPDATE_NATIVE_LOCAL_EDIT_RISK_NOT_CONFIRMED")

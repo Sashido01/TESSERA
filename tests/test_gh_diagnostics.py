@@ -63,6 +63,37 @@ class GhDiagnosticTests(unittest.TestCase):
             self.assertEqual(c.gh_failure_code("REMOTE_INSTALL_TAG_FAILED", self.result(text)),
                              "REMOTE_INSTALL_TAG_FAILED_UNCLASSIFIED")
 
+    def test_reported_native_update_outer_wrappers(self):
+        for message, phase in (
+            ('X Failed to update fixture: failed to install skill "fixture": could not list skill files: private', "TREE"),
+            ('X Failed to update fixture: failed to install skill "fixture": could not fetch private-path: could not fetch blob: private', "BLOB"),
+            ('X Failed to update fixture: could not create staging directory: private', "FILESYSTEM"),
+            ('X Failed to update fixture: could not move private-path into place: private', "FILESYSTEM"),
+            ('X Failed to update fixture: could not move private-path aside: private', "FILESYSTEM"),
+            ('! Skipping fixture: could not resolve owner/repo: private', "LOOKUP"),
+            ('X Skipping fixture: could not resolve owner/repo: private', "LOOKUP"),
+            ('! Skipping fixture: invalid repository metadata: private', "METADATA"),
+            ('! Skipping fixture: could not fetch repository tree: private', "DISCOVERY"),
+            ('X Not updating fixture: owner/repo is not the repository it was installed from. To use the new repository, reinstall the skill with `gh skill install`', "REPOSITORY_IDENTITY"),
+        ):
+            with self.subTest(phase=phase, message=message):
+                self.assertEqual(c.gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", self.result(message)),
+                                 "UPDATE_NATIVE_APPLY_FAILED_PHASE_REPORTED_" + phase)
+
+    def test_update_wrapper_unknown_conflicting_and_http(self):
+        for message in (
+            "X Failed to update fixture: private unknown",
+            "prefix X Failed to update fixture: could not create staging directory: detail",
+            "X Failed to update fixture: could not create staging directory: detail\n"
+            "! Skipping fixture: could not fetch repository tree: detail",
+            "X Failed to update fixture: could not move private arbitrary detail",
+        ):
+            self.assertEqual(c.gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", self.result(message)),
+                             "UPDATE_NATIVE_APPLY_FAILED_UNCLASSIFIED")
+        self.assertEqual(c.gh_failure_code("UPDATE_NATIVE_APPLY_FAILED", self.result(
+            "X Failed to update fixture: could not create staging directory: detail (HTTP 503)")),
+            "UPDATE_NATIVE_APPLY_FAILED_HTTP_REPORTED_503")
+
     def test_success_missing_expected_output_is_not_http_failure(self):
         self.assertEqual(c.gh_failure_code("UPDATE_NATIVE_APPLY_FAILED",
                          self.result("gh: (HTTP 403)", 0)),
