@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.23 — Added a same-version metadata recovery model
+
+- Prepared a separate pure forward/reverse/cancel model for historical migration at the same version with distinct installed digests, supplied ID/tree/raw/ref consistency and retention of both copies. 19 methods including three 256-combination matrices, bilingual docs; ordinary journals and apply unchanged. Source, lock ownership, actual journals, exclusivity and recovery remain NOT_VERIFIED; the model does not authorize writes. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.22 — Added Windows interprocess exclusion experiment
 
 - Prepared a native Windows fixture using its own temporary marker: two denied independent contenders while the holder lives, independent marker remains available, reacquisition after normal exit and kill. Negative control for noncooperating writes. Two native tests, Linux skip, bilingual docs. Cooperative exclusion only; production profile isolation, Desktop and power loss remain unverified. Pins, ZIP and release intent retained. #159.
