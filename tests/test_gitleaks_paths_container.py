@@ -8,6 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import gitleaks_frame as f
 import check_gitleaks_paths_container as c
+import check_gitleaks_paths as p
 import check_gitleaks_container as transport
 
 
@@ -70,6 +71,10 @@ class PathsContainerTests(unittest.TestCase):
         a = c.path_snapshot({"x": b"a"}, {"oid": 1}, {("rule", "oid")}, 1)
         self.assertNotEqual(a, c.path_snapshot({"x": b"b"}, {"oid": 1}, {("rule", "oid")}, 1))
         self.assertNotEqual(a, c.path_snapshot({"x": b"a"}, {"oid": 1}, set(), 1))
+
+
+    def test_path_inventory_shared_with_host(self):
+        self.assertIs(c.path_history_inventory, p.path_history_inventory)
 
 
 if __name__ == "__main__":
