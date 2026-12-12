@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.24 — Established mandatory TESSERA self-use
+
+- Added required use of applicable accepted internal components and records of exact evidence, limits and exceptions. Updated bilingual AGENTS, development protocol, roadmap and research register. Retained planner, GitHub inventory and actual Evidence Core execution results; distinguished tool execution, native activation and enforcement. Transferred VITRA/MVP/Research/Naming/Design findings without claiming complete archival. CI rules, pins, ZIP and release intent retained. #183.
+
 ## 0.1.23 — Added a same-version metadata recovery model
 
 - Prepared a separate pure forward/reverse/cancel model for historical migration at the same version with distinct installed digests, supplied ID/tree/raw/ref consistency and retention of both copies. 19 methods including three 256-combination matrices, bilingual docs; ordinary journals and apply unchanged. Source, lock ownership, actual journals, exclusivity and recovery remain NOT_VERIFIED; the model does not authorize writes. Pins, ZIP and release intent retained. #159.
