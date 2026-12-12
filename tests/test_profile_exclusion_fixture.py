@@ -13,6 +13,8 @@ class ExclusionFixtureTests(unittest.TestCase):
     def assert_observed(self, result, exit_kind):
         self.assertEqual(result["status"], "COOPERATIVE_EXCLUSION_FIXTURE_OBSERVED")
         self.assertEqual(result["contender"], "DENIED")
+        self.assertEqual(result["repeat_contender"], "DENIED")
+        self.assertEqual(result["independent_scope"], "ACQUIRED")
         self.assertEqual(result["after_exit"], "ACQUIRED")
         self.assertEqual(result["exit_kind"], exit_kind)
         self.assertTrue(result["marker_preserved"])

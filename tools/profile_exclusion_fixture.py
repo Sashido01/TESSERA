@@ -58,7 +58,7 @@ def _holder(root, ready, release):
     with _try_lock(pathlib.Path(root)) as acquired:
         require(acquired, "EXCLUSION_HOLDER")
         ready.set()
-        require(release.wait(TIMEOUT * 2), "EXCLUSION_HOLDER_TIMEOUT")
+        require(release.wait(TIMEOUT * 7), "EXCLUSION_HOLDER_TIMEOUT")
 
 
 def _probe(root, sender):
@@ -105,6 +105,10 @@ def run_exclusion_fixture(*, terminate=False):
         original = metadata(marker)
         neighbor = root / "fixture-neighbor"
         neighbor.write_bytes(b"before")
+        separate = root / "separate-root"
+        separate.mkdir()
+        (separate / NAME).write_bytes(b"L")
+        separate_info = metadata(separate / NAME)
         ready, release = ctx.Event(), ctx.Event()
         child = ctx.Process(target=_holder, args=(str(root), ready, release))
         child.start()
@@ -112,6 +116,10 @@ def run_exclusion_fixture(*, terminate=False):
             require(ready.wait(TIMEOUT) and child.is_alive(), "EXCLUSION_READY")
             require(_fresh_probe(ctx, root) == "DENIED" and child.is_alive(),
                     "EXCLUSION_CONTENTION")
+            require(_fresh_probe(ctx, separate) == "ACQUIRED" and child.is_alive(),
+                    "EXCLUSION_INDEPENDENT_SCOPE")
+            require(_fresh_probe(ctx, root) == "DENIED" and child.is_alive(),
+                    "EXCLUSION_REPEAT_CONTENTION")
             # Negative control: a process not using this lock can still write
             # another file. Do not equate updater exclusion with profile isolation.
             neighbor.write_bytes(b"uncoordinated")
@@ -128,10 +136,13 @@ def run_exclusion_fixture(*, terminate=False):
         require(_fresh_probe(ctx, root) == "ACQUIRED", "EXCLUSION_NOT_RELEASED")
         require(marker.read_bytes() == b"L"
                 and cross_identity(metadata(marker)) == cross_identity(original)
-                and neighbor.read_bytes() == b"uncoordinated",
+                and neighbor.read_bytes() == b"uncoordinated"
+                and (separate / NAME).read_bytes() == b"L"
+                and cross_identity(metadata(separate / NAME)) == cross_identity(separate_info),
                 "EXCLUSION_FIXTURE_CHANGED")
         return {"status": "COOPERATIVE_EXCLUSION_FIXTURE_OBSERVED",
-                "contender": "DENIED", "after_exit": "ACQUIRED",
+                "contender": "DENIED", "repeat_contender": "DENIED",
+                "independent_scope": "ACQUIRED", "after_exit": "ACQUIRED",
                 "exit_kind": "PROCESS_KILLED" if terminate else "NORMAL",
                 "marker_preserved": True,
                 "noncooperating_write": "OBSERVED",
