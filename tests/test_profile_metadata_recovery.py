@@ -245,6 +245,16 @@ class MetadataRecoveryTests(unittest.TestCase):
                                                               (before, None, None), None)
         self.assertEqual(outcome["lock_phase"], "NOOP")
         self.assertFalse(outcome["apply_authorized"])
+        for phase, snapshots, complete in (
+                (None, (self.new, None, self.old), False),
+                ("VERIFIED", (self.old, self.new, None), True)):
+            batch = migration.model_same_version_reverse_batch(
+                raw, before, before, (before, None, None), None,
+                {"alpha": {"forward_phase": "VERIFIED", "reverse_phase": phase,
+                           "snapshots": snapshots}})
+            self.assertEqual(batch["lock_phase"], "NOOP")
+            self.assertEqual(batch["supplied_files_complete"], complete)
+            self.assertFalse(batch["apply_authorized"])
         for snapshots, receipt in (((before, before, None), None),
                                    ((before, None, None), lock.change_receipt(before, before)),
                                    ((None, before, before), None)):

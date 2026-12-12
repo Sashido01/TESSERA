@@ -289,6 +289,80 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_RECEIPT_INPUT"):
                 m.model_same_version_lock_recovery(raw, before, incoming, (desired, None, None), receipt)
 
+
+    def test_reverse_batch_requires_prepared_lock_and_all_verified_files(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        receipt = lock.change_receipt(desired, before)
+        lock_cases = {
+            "PREPARE": ((desired, None, None), None),
+            "PREPARED": ((desired, before, None), receipt),
+            "MOVED": ((None, before, desired), receipt),
+            "APPLIED": ((before, None, desired), receipt),
+        }
+        def files(record, state):
+            v = record["installed"]["version"]
+            old = (v, record["old_proof"]["stage_sha256"])
+            new = (v, record["new_proof"]["stage_sha256"])
+            phase, snapshots = {
+                "START": (None, (new, None, old)),
+                "MIDDLE": ("PREPARED", (None, new, old)),
+                "PENDING": ("OLD_MOVED", (old, new, None)),
+                "DONE": ("VERIFIED", (old, new, None)),
+            }[state]
+            return {"forward_phase": "VERIFIED", "reverse_phase": phase,
+                    "snapshots": snapshots}
+        for lock_phase, (snapshots, proof) in lock_cases.items():
+            for states in itertools.product(("START", "MIDDLE", "PENDING", "DONE"), repeat=2):
+                observations = {r["id"]: files(r, state)
+                                for r, state in zip(report["records"], states)}
+                with self.subTest(lock_phase=lock_phase, states=states):
+                    error = ("METADATA_REVERSE_BATCH_LOCK_NOT_PREPARED"
+                             if lock_phase == "PREPARE" and states != ("START", "START")
+                             else "METADATA_REVERSE_BATCH_FILES_INCOMPLETE"
+                             if lock_phase in ("MOVED", "APPLIED") and states != ("DONE", "DONE")
+                             else None)
+                    if error:
+                        with self.assertRaisesRegex(CatalogError, error):
+                            m.model_same_version_reverse_batch(raw, before, incoming,
+                                                               snapshots, proof, observations)
+                    else:
+                        result = m.model_same_version_reverse_batch(raw, before, incoming,
+                                                                    snapshots, proof, observations)
+                        self.assertEqual(result["status"], "METADATA_REVERSE_BATCH_MODEL_ONLY")
+                        self.assertEqual(result["supplied_files_complete"], states == ("DONE", "DONE"))
+                        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+                        self.assertFalse(result["apply_authorized"])
+                        self.assertEqual(result["lock_phase"], lock_phase)
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_reverse_batch_refuses_missing_extra_and_ambiguous_observations(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        receipt = lock.change_receipt(desired, before)
+        observations = {}
+        for record in report["records"]:
+            v = record["installed"]["version"]
+            old = (v, record["old_proof"]["stage_sha256"])
+            new = (v, record["new_proof"]["stage_sha256"])
+            observations[record["id"]] = {"forward_phase": "VERIFIED", "reverse_phase": None,
+                                          "snapshots": (new, None, old)}
+        def observe(rows):
+            return m.model_same_version_reverse_batch(raw, before, incoming,
+                                                       (desired, before, None), receipt, rows)
+        for rows in ({}, {**observations, "unrelated": {}},
+                     {"alpha": observations["alpha"]}):
+            with self.assertRaisesRegex(CatalogError, "METADATA_REVERSE_BATCH_SELECTION"):
+                observe(rows)
+        alpha = observations["alpha"]
+        for changed, error in (
+                ({**alpha, "forward_phase": "OLD_MOVED"}, "METADATA_REVERSE_BATCH_OBSERVATION"),
+                ({**alpha, "snapshots": (None, None, None)}, "METADATA_REVERSE_BATCH_FILE_LAYOUT"),
+                ({**alpha, "reverse_phase": "VERIFIED"}, "METADATA_REVERSE_BATCH_FILE_LAYOUT")):
+            with self.assertRaisesRegex(CatalogError, error):
+                observe({**observations, "alpha": changed})
+
     def cli_args(self):
         args = ["update", "--scope", "codex-user", "--agents-root", str(self.current),
                 "--gh", str(self.root / "fixture-gh"),

@@ -18,7 +18,8 @@ from profile_plan import (Budget, aliases, disjoint, identity, inventory, metada
 from skill_tree import snapshot_raw
 from profile_update_inspect import (inspect, prove_historical_pin, prove_historical_floating,
                                     historical_lock_contract, historical_lock_agrees)
-from profile_metadata_recovery import validate_same_version_record
+from profile_metadata_recovery import (validate_same_version_record, classify_forward,
+                                       classify_reverse)
 import profile_lock as lock
 
 
@@ -139,6 +140,10 @@ def model_same_version_lock_recovery(plan_raw, before, incoming, snapshots, rece
     assumed, not verified; no file recovery or forward journal authority.
     """
     report, names, desired = _same_version_lock_contract(plan_raw, before, incoming)
+    return _lock_recovery_result(report, names, before, desired, snapshots, receipt)
+
+
+def _lock_recovery_result(report, names, before, desired, snapshots, receipt):
     require(isinstance(snapshots, (list, tuple)) and len(snapshots) == 3
             and all(raw is None or type(raw) is bytes and 0 < len(raw) <= lock.LIMIT
                     for raw in snapshots), "METADATA_LOCK_LAYOUT_INPUT")
@@ -150,6 +155,51 @@ def model_same_version_lock_recovery(plan_raw, before, incoming, snapshots, rece
     return {**result, "lock_phase": state, "reverse_receipt_sha256": lock.dig(receipt),
             "forward_journal_preservation": "REQUIRED_NOT_VERIFIED",
             "reverse_root_isolation": "NOT_VERIFIED"}
+
+
+def model_same_version_reverse_batch(plan_raw, before, incoming, lock_snapshots,
+                                     lock_receipt, file_observations):
+    """Couple supplied reverse file states to supplied reverse lock boundaries.
+
+    Only a full same-version batch after a VERIFIED forward file boundary
+    is modeled. No journal scanning, filesystem observation or authority.
+    """
+    report, names, desired = _same_version_lock_contract(plan_raw, before, incoming)
+    result = _lock_recovery_result(report, names, before, desired,
+                                   lock_snapshots, lock_receipt)
+    require(isinstance(file_observations, dict) and set(file_observations) == names,
+            "METADATA_REVERSE_BATCH_SELECTION")
+    files = []
+    for record in report["records"]:
+        name = record["id"]
+        observed = file_observations[name]
+        require(isinstance(observed, dict) and set(observed) == {
+                    "forward_phase", "reverse_phase", "snapshots"}
+                and observed["forward_phase"] == "VERIFIED",
+                "METADATA_REVERSE_BATCH_OBSERVATION")
+        phase = observed["reverse_phase"]
+        snapshots = observed["snapshots"]
+        if phase is None:
+            row = classify_forward(record, "VERIFIED", snapshots)
+            require(row["state"] == "NEW_PRESENT_OLD_RETAINED",
+                    "METADATA_REVERSE_BATCH_FILE_LAYOUT")
+            state = "ROLLBACK_NOT_STARTED"
+        else:
+            row = classify_reverse(record, "VERIFIED", phase, snapshots)
+            require(row["state"] != "AMBIGUOUS", "METADATA_REVERSE_BATCH_FILE_LAYOUT")
+            state = row["state"]
+        files.append({"id": name, "reverse_phase": phase, "state": state})
+    complete = all(row["reverse_phase"] == "VERIFIED"
+                   and row["state"] == "OLD_RESTORED_NEW_RETAINED" for row in files)
+    if result["lock_phase"] == "PREPARE":
+        require(all(row["reverse_phase"] is None for row in files),
+                "METADATA_REVERSE_BATCH_LOCK_NOT_PREPARED")
+    if result["lock_phase"] in ("MOVED", "APPLIED"):
+        require(complete, "METADATA_REVERSE_BATCH_FILES_INCOMPLETE")
+    return {**result, "status": "METADATA_REVERSE_BATCH_MODEL_ONLY",
+            "file_observations": files,
+            "supplied_files_complete": complete,
+            "file_recovery": "NOT_VERIFIED"}
 
 
 def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history,
