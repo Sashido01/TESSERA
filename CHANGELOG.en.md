@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.26 — Added collaborative work planning
+
+- Prepared a read-only plan_team_work adapter over existing plan_work: explicit assignments, retained resources of others' CI, live read/write conflicts, refusal on conflicting held scopes. 11 synthetic regression methods PASS in isolated Linux and actual CLI/self-use, full acceptance separate. Adapter does not verify authority/ownership/freshness or acquire resources. Retained bilingual research and roadmap for Project Continuity, Research-to-Roadmap, Team Coordination and Design Asset Pack. No actual design archive, team reservation, skill installation or new publication. Pins, ZIP and release intent retained. #162 #187 #183.
+
 ## 0.1.25 — Added a migration lockfile recovery model
 
 - Prepared pure models for original lockfile restoration, interrupted reversal and coupling all selected file observations to lock phases for same-version historical migration. Preserves exact original bytes, installedAt, neighboring rows and top-level fields; refuses drift, incomplete selection and premature lock moves, permits exact NOOP. Reuses ordinary lock layout table. 10 new test methods including 192- and 64-combination matrices, RU/EN. Supplied evidence only, apply blocked, actual recovery/ownership/isolation/journals/durability NOT_VERIFIED. Pins, ZIP and release intent retained. #159.
