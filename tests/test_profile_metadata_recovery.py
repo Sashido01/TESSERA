@@ -1,0 +1,177 @@
+"""Same-version forward model is intentionally isolated from normal journals."""
+import itertools
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+from catalog_index import CatalogError, REPO
+from profile_metadata_recovery import classify_forward, classify_reverse
+
+
+class MetadataRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.version = "0.0.6"
+        self.old = (self.version, "a" * 64)
+        self.new = (self.version, "b" * 64)
+        common = {"id": "alpha", "version": self.version, "tree": "c" * 40,
+                  "raw_sha256": "d" * 64}
+        self.record = {"id": "alpha", "kind": "SAME_VERSION_METADATA_REVIEW",
+                       "installed": {"version": self.version, "tree": "c" * 40, "ref": "main",
+                                     "pin": None, "metadata_kind": "FLOATING_MAIN_METADATA",
+                                     "source": REPO, "repository_id": None},
+                       "historical_anchor": {"ref": "refs/tags/v0.1.1",
+                                             "tag_object": "1" * 40, "commit": "2" * 40},
+                       "observed_main_commit": "3" * 40,
+                       "old_proof": {**common, "ref": "main", "stage_sha256": self.old[1],
+                                     "tag_object": "1" * 40, "commit": "2" * 40},
+                       "new_proof": {**common, "ref": "refs/tags/alpha/v0.0.6",
+                                     "stage_sha256": self.new[1], "tag_object": "4" * 40,
+                                     "commit": "5" * 40}}
+
+    def observe(self, phase, layout):
+        result = classify_forward(self.record, phase, layout)
+        self.assertEqual(result["status"], "METADATA_FORWARD_MODEL_ONLY")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertFalse(result["apply_authorized"])
+        self.assertEqual(result["evidence"], "CALLER_SUPPLIED_NOT_VERIFIED")
+        return result["state"]
+
+    def test_equal_version_distinct_digests_and_valid_boundaries(self):
+        cases = [
+            ("PREPARED", (self.old, self.new, None), "NOT_STARTED"),
+            ("PREPARED", (None, self.new, self.old), "OLD_IN_BACKUP"),
+            ("OLD_MOVED", (None, self.new, self.old), "OLD_IN_BACKUP"),
+            ("OLD_MOVED", (self.new, None, self.old), "NEW_PRESENT_OLD_RETAINED"),
+            ("NEW_MOVED", (self.new, None, self.old), "NEW_PRESENT_OLD_RETAINED"),
+            ("VERIFIED", (self.new, None, self.old), "NEW_PRESENT_OLD_RETAINED"),
+        ]
+        for phase, layout, expected in cases:
+            with self.subTest(phase=phase, layout=layout):
+                self.assertEqual(self.observe(phase, layout), expected)
+
+    def test_unexpected_and_duplicated_snapshots_are_ambiguous(self):
+        for layout in ((self.old, self.old, None), (self.new, self.new, self.old),
+                       (self.new, None, None), ((self.version, "f" * 64), self.new, None)):
+            with self.subTest(layout=layout):
+                self.assertEqual(self.observe("PREPARED", layout), "AMBIGUOUS")
+
+    def test_two_step_journal_lag_is_ambiguous(self):
+        self.assertEqual(self.observe("PREPARED", (self.new, None, self.old)), "AMBIGUOUS")
+
+    def test_wrong_version_rejected_as_other(self):
+        self.assertEqual(self.observe("PREPARED", (("0.0.5", self.old[1]), self.new, None)),
+                         "AMBIGUOUS")
+
+    def test_changed_raw_or_equal_installed_digest_refused(self):
+        for field, value in (("raw_sha256", "e" * 64), ("stage_sha256", self.old[1])):
+            with self.subTest(field=field):
+                original = self.record["new_proof"][field]
+                self.record["new_proof"][field] = value
+                with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_DIGESTS"):
+                    self.observe("PREPARED", (self.old, self.new, None))
+                self.record["new_proof"][field] = original
+
+    def test_different_tree_or_version_refused(self):
+        for field, value in (("tree", "e" * 40), ("version", "0.0.7")):
+            with self.subTest(field=field):
+                original = self.record["new_proof"][field]
+                self.record["new_proof"][field] = value
+                with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_IDENTITY"):
+                    self.observe("PREPARED", (self.old, self.new, None))
+                self.record["new_proof"][field] = original
+
+    def test_ordinary_plan_and_unknown_phase_refused(self):
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_INPUT"):
+            self.observe("ROLLBACK", (self.old, self.new, None))
+        self.record["kind"] = "UPGRADE_REVIEW"
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_KIND"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+
+    def test_complete_forward_state_matrix(self):
+        accepted = {
+            ("PREPARED", ("OLD", "NEW", "ABSENT")): "NOT_STARTED",
+            ("PREPARED", ("ABSENT", "NEW", "OLD")): "OLD_IN_BACKUP",
+            ("OLD_MOVED", ("ABSENT", "NEW", "OLD")): "OLD_IN_BACKUP",
+            ("OLD_MOVED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+            ("NEW_MOVED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+            ("VERIFIED", ("NEW", "ABSENT", "OLD")): "NEW_PRESENT_OLD_RETAINED",
+        }
+        values = {"OLD": self.old, "NEW": self.new, "ABSENT": None,
+                  "OTHER": (self.version, "f" * 64)}
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", "VERIFIED"):
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(phase=phase, labels=labels):
+                    layout = tuple(values[label] for label in labels)
+                    self.assertEqual(self.observe(phase, layout),
+                                     accepted.get((phase, labels), "AMBIGUOUS"))
+
+    def test_pinned_same_version_requires_same_tag_object_and_commit(self):
+        target = self.record["new_proof"]
+        self.record["installed"].update(ref=target["ref"], pin=target["ref"],
+                                       metadata_kind="PINNED_METADATA")
+        self.record["old_proof"].update(ref=target["ref"], tag_object=target["tag_object"],
+                                       commit=target["commit"])
+        self.assertEqual(self.observe("PREPARED", (self.old, self.new, None)), "NOT_STARTED")
+        self.record["old_proof"]["commit"] = "9" * 40
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_PIN"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+    def test_floating_anchor_mismatch_refused(self):
+        self.record["historical_anchor"]["commit"] = "9" * 40
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_FLOATING"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+    def test_unknown_source_and_metadata_kind_refused(self):
+        installed = self.record["installed"]
+        installed["source"] = "unrelated/fixture"
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_SOURCE"):
+            self.observe("PREPARED", (self.old, self.new, None))
+        installed["source"] = REPO
+        installed["metadata_kind"] = "UNKNOWN"
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_METADATA_KIND"):
+            self.observe("PREPARED", (self.old, self.new, None))
+
+
+    def test_complete_reverse_state_matrix(self):
+        accepted = {
+            ("PREPARED", ("NEW", "ABSENT", "OLD")): "ROLLBACK_NOT_STARTED",
+            ("PREPARED", ("ABSENT", "NEW", "OLD")): "DISPLACED_NEW_RETAINED",
+            ("OLD_MOVED", ("ABSENT", "NEW", "OLD")): "DISPLACED_NEW_RETAINED",
+            ("OLD_MOVED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+            ("NEW_MOVED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+            ("VERIFIED", ("OLD", "NEW", "ABSENT")): "OLD_RESTORED_NEW_RETAINED",
+        }
+        values = {"OLD": self.old, "NEW": self.new, "ABSENT": None,
+                  "OTHER": (self.version, "f" * 64)}
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", "VERIFIED"):
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(phase=phase, labels=labels):
+                    layout = tuple(values[label] for label in labels)
+                    result = classify_reverse(self.record, "VERIFIED", phase, layout)
+                    self.assertEqual(result["state"], accepted.get((phase, labels), "AMBIGUOUS"))
+                    self.assertEqual(result["status"], "METADATA_REVERSE_MODEL_ONLY")
+                    self.assertEqual(result["layout"], dict(zip(("profile", "stage", "backup"), labels)))
+                    self.assertEqual(result["decision"], "BLOCKED")
+                    self.assertFalse(result["apply_authorized"])
+                    self.assertEqual(result["forward_journal_preservation"], "REQUIRED_NOT_VERIFIED")
+
+    def test_reverse_requires_verified_forward_boundary(self):
+        for phase in ("PREPARED", "OLD_MOVED", "NEW_MOVED", None):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(CatalogError, "METADATA_REVERSE_FORWARD_PHASE"):
+                    classify_reverse(self.record, phase, "PREPARED", (self.new, None, self.old))
+
+    def test_reverse_reuses_identity_and_digest_checks(self):
+        self.record["new_proof"]["stage_sha256"] = self.old[1]
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_DIGESTS"):
+            classify_reverse(self.record, "VERIFIED", "PREPARED", (self.new, None, self.old))
+
+    def test_reverse_unknown_phase_refused(self):
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_INPUT"):
+            classify_reverse(self.record, "VERIFIED", "CANCELLED", (self.new, None, self.old))
+
+
+if __name__ == "__main__":
+    unittest.main()
