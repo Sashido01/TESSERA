@@ -100,13 +100,8 @@ def exact_entries(path, names):
     require(found == names, "BATCH_LOG_ENTRY")
 
 
-def execute(profile, stage, backup, log_root, preflight):
-    """Apply ordered records, stopping at first failure.
-
-    The caller creates an empty log_root containing exactly one directory per
-    actionable skill, each with empty forward/rollback/cancel directories.
-    On resume the original independently verified preflight is required.
-    """
+def _observer(profile, stage, backup, log_root, preflight):
+    """Shared read-only validation for execution and diagnostic observation."""
     contract, raw = manifest(preflight)
     records, skipped = contract["records"], contract["skipped"]
     roots = [ordinary_root(p) for p in (profile, stage, backup, log_root)]
@@ -132,19 +127,19 @@ def execute(profile, stage, backup, log_root, preflight):
         require([(metadata(ordinary_root(p)).st_dev, metadata(p).st_ino)
                  for p in checked] == ids, "BATCH_ROOT_CHANGED")
 
-    def observe():
+    def observe(expected_receipt):
         stable()
         budget = Budget()
         selected = names | {r["id"] for r in skipped}
         require(not any(aliases(p, selected, budget) for p in roots[:3]), "BATCH_ALIAS")
-        statuses = []
+        statuses, observations = [], []
         pending = False
         for record in records:
             forward, rollback, cancel = logs[record["id"]]
             require(not scan(rollback) and not scan(cancel), "BATCH_REVERSE_STARTED")
             history = scan(forward)
             require(not history or history[0] == record, "BATCH_JOURNAL_MISMATCH")
-            require(existing is not None or not history, "BATCH_MISSING_RECEIPT")
+            require(expected_receipt is not None or not history, "BATCH_MISSING_RECEIPT")
             require(not pending or not history, "BATCH_ORDER")
             result = inspect(profile, stage, backup, encode(history[-1] if history else record),
                              budget=budget)
@@ -153,6 +148,8 @@ def execute(profile, stage, backup, log_root, preflight):
             done = bool(history) and history[-1]["phase"] == "VERIFIED"
             pending = pending or not done
             statuses.append(done)
+            observations.append({"id": record["id"], "journal_phase": history[-1]["phase"] if history else "ABSENT",
+                                 "state": result["state"], "layout": result["layout"]})
         for row in skipped:
             for root in (profile, stage):
                 target = root / row["id"]
@@ -160,10 +157,34 @@ def execute(profile, stage, backup, log_root, preflight):
                         (row["version"], row["sha256"]), "BATCH_SKIPPED_CHANGED")
             absent(backup / row["id"])
         stable()
-        require(receipt_bytes(path) == existing, "BATCH_RECEIPT_CHANGED")
-        return statuses
+        require(receipt_bytes(path) == expected_receipt, "BATCH_RECEIPT_CHANGED")
+        return statuses, observations
 
-    completed = observe()  # No writes if any selected item fails preliminary checks.
+    return contract, raw, path, existing, logs, stable, observe
+
+
+def observe_batch(profile, stage, backup, log_root, preflight):
+    """Observe forward-only batch state; no write, resume or authority."""
+    contract, raw, path, existing, logs, stable, observe = _observer(
+        profile, stage, backup, log_root, preflight)
+    completed, observations = observe(existing)
+    return {"receipt": "ABSENT" if existing is None else "MATCH",
+            "completed": [r["id"] for r, done in zip(contract["records"], completed) if done],
+            "pending": [r["id"] for r, done in zip(contract["records"], completed) if not done],
+            "skipped": [r["id"] for r in contract["skipped"]], "observations": observations}
+
+
+def execute(profile, stage, backup, log_root, preflight):
+    """Apply ordered records, stopping at first failure.
+
+    The caller creates an empty log_root containing exactly one directory per
+    actionable skill, each with empty forward/rollback/cancel directories.
+    On resume the original independently verified preflight is required.
+    """
+    contract, raw, path, existing, logs, stable, observe = _observer(
+        profile, stage, backup, log_root, preflight)
+    records, skipped = contract["records"], contract["skipped"]
+    completed, _ = observe(existing)  # No writes if any selected item fails preliminary checks.
     if existing is None:
         write_receipt(path, raw)
         existing = raw
@@ -172,7 +193,7 @@ def execute(profile, stage, backup, log_root, preflight):
         require(receipt_bytes(path) == raw, "BATCH_RECEIPT_CHANGED")
         if not done:
             advance(profile, stage, backup, *logs[record["id"]], record)
-    require(all(observe()), "BATCH_POSTCHECK")
+    require(all(observe(existing)[0]), "BATCH_POSTCHECK")
     return {"status": "BATCH_COMPLETED_OBSERVED",
             "completed": [r["id"] for r in records],
             "skipped": [r["id"] for r in skipped],

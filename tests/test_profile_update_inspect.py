@@ -381,3 +381,90 @@ class UpdateInspectTests(unittest.TestCase):
         header.write_bytes(header.read_bytes().replace(b"Body", b"Changed"))
         with self.assertRaisesRegex(u.CatalogError, "GH_BODY_CHANGED"):
             self.prove_floating()
+
+    def diagnose_conflict(self, *, floating=False):
+        if floating:
+            observed = self.observation
+            observed.update(repository_id=u.REPO_ID, observed_main_commit="9" * 40)
+            observed["skill"].update(ref="main", tag_object=observed["historical_anchor"]["tag_object"])
+        name = "observe_floating_main" if floating else "observe_historical_pin"
+        with mock.patch.object(gh_stage, name, return_value=self.observation):
+            return u.diagnose_historical_lock_conflict(
+                self.repository, self.root, self.single, self.raw,
+                anchor_version="0.0.88", floating=floating)
+
+    def test_conflict_diagnosis_keeps_pinned_lock_blocked_and_redacted(self):
+        self.historical_fixture()
+        self.entries["alpha"]["skillFolderHash"] = "0" * 40
+        self.entries["alpha"]["private_fixture_key"] = "private_fixture_value"
+        self.write_lock()
+        before = (self.root / lock.NAME).read_bytes()
+        result = self.diagnose_conflict()
+        self.assertEqual(result["status"], "HISTORICAL_BYTES_MATCH_LOCK_CONFLICT")
+        self.assertEqual(result["lock"], "MISMATCH_REOBSERVED")
+        self.assertEqual(result["reason"], "LOCK_CONFLICT_UNRESOLVED")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertEqual(result["lock_ownership"], "NOT_VERIFIED")
+        self.assertEqual(result["lock_sha256"], lock.dig(before))
+        self.assertFalse(result["apply_authorized"])
+        self.assertFalse(result["snapshot_atomic"])
+        self.assertNotIn("private_fixture", json.dumps(result))
+        self.assertEqual((self.root / lock.NAME).read_bytes(), before)
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_METADATA_BLOCKED"):
+            self.prove()
+
+    def test_conflict_diagnosis_floating_with_unexpected_pin(self):
+        self.historical_fixture(floating=True)
+        self.entries["alpha"]["pinnedRef"] = "unrelated-fixture-pin"
+        self.write_lock()
+        result = self.diagnose_conflict(floating=True)
+        self.assertEqual(result["status"], "HISTORICAL_BYTES_MATCH_LOCK_CONFLICT")
+        self.assertEqual(result["lock_diagnostics"]["fields"]["pinnedRef"], "UNEXPECTED")
+        self.assertNotIn("unrelated-fixture-pin", json.dumps(result))
+        self.assertFalse(result["apply_authorized"])
+
+    def test_conflict_diagnosis_refuses_matching_or_absent_lock(self):
+        self.historical_fixture()
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_CONFLICT_REQUIRED"):
+            self.diagnose_conflict()
+        self.entries.clear()
+        self.write_lock()
+        with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_CONFLICT_REQUIRED"):
+            self.diagnose_conflict()
+
+    def test_conflict_diagnosis_rejects_modified_bytes(self):
+        folder = self.historical_fixture()
+        self.entries["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_lock()
+        header = folder / "SKILL.md"
+        header.write_bytes(header.read_bytes().replace(b"Body", b"Changed"))
+        with self.assertRaisesRegex(u.CatalogError, "GH_BODY_CHANGED"):
+            self.diagnose_conflict()
+
+    def test_conflict_diagnosis_rejects_changed_lock(self):
+        self.historical_fixture()
+        self.entries["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_lock()
+        real = u.verify_history
+
+        def changed(*args, **kwargs):
+            result = real(*args, **kwargs)
+            self.entries["alpha"]["updatedAt"] = "2026-02-01"
+            self.write_lock()
+            return result
+
+        with mock.patch.object(u, "verify_history", side_effect=changed):
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_PROFILE_CHANGED"):
+                self.diagnose_conflict()
+
+    def test_conflict_diagnosis_refuses_downgrade(self):
+        self.historical_fixture()
+        self.entries["alpha"]["skillFolderHash"] = "0" * 40
+        self.write_lock()
+        target = json.loads(self.single)
+        target["skills"][0].update(version="0.0.0", ref="refs/tags/alpha/v0.0.0")
+        self.single = json.dumps(target).encode()
+        with mock.patch.object(u, "verify_history") as check:
+            with self.assertRaisesRegex(u.CatalogError, "UPDATE_HISTORY_DOWNGRADE"):
+                self.diagnose_conflict()
+            check.assert_not_called()

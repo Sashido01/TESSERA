@@ -186,7 +186,8 @@ def inspect(agents_root, resolution, *, allow_install=False):
             "desktop_discovery": "NOT_VERIFIED", "snapshot_atomic": False}
 
 
-def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_version, floating):
+def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_version, floating,
+                           conflict_only=False):
     """Bind the byte comparison to one selected profile and its lock.
 
     Observations are sequential, not atomic. A match never authorizes migration
@@ -205,11 +206,20 @@ def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_ver
     canonical_id = verify_repository(get)
     before = inspect(root, resolution)
     observed = before["decisions"][0]
-    require(observed.get("lock") == "METADATA_AGREES"
-            and observed.get("reason") in ("HISTORICAL_BASELINE_REQUIRED",
-                                           "EXACT_TREE_BYTES_NOT_VERIFIED"),
-            "UPDATE_HISTORY_METADATA_BLOCKED")
+    if conflict_only:
+        require(observed.get("lock") == "MISMATCH"
+                and observed.get("reason") == "UPDATE_LOCK_MISMATCH"
+                and isinstance(observed.get("installed"), dict)
+                and isinstance(observed.get("lock_diagnostics"), dict),
+                "UPDATE_HISTORY_CONFLICT_REQUIRED")
+    else:
+        require(observed.get("lock") == "METADATA_AGREES"
+                and observed.get("reason") in ("HISTORICAL_BASELINE_REQUIRED",
+                                               "EXACT_TREE_BYTES_NOT_VERIFIED"),
+                "UPDATE_HISTORY_METADATA_BLOCKED")
     old = observed["installed"]
+    require(version(old["version"]) <= version(row["version"]),
+            "UPDATE_HISTORY_DOWNGRADE")
     if floating:
         require(old["metadata_kind"] == "FLOATING_MAIN_METADATA", "UPDATE_HISTORY_FLOATING_REQUIRED")
     else:
@@ -254,6 +264,22 @@ def _prove_historical_copy(get, agents_root, resolution, raw_root, *, anchor_ver
             and not aliases(raw, {row["id"]}, budget), "UPDATE_PROFILE_CHANGED")
     recheck_tree(raw_skill, raw_rows, budget)
     recheck_tree(installed_skill, installed_rows, budget)
+    if conflict_only:
+        # Distinct diagnostic receipt; never accepted as a coherent-profile proof.
+        return {"schema_version": 1, "status": "HISTORICAL_BYTES_MATCH_LOCK_CONFLICT",
+                "repository": REPO, "repository_id": canonical_id, "id": row["id"],
+                "installed": old, "historical_anchor": comparison["historical_anchor"],
+                "observed_main_commit": comparison.get("observed_main_commit"),
+                "proof": proof, "lock_sha256": before["lock_sha256"],
+                "lock": "MISMATCH_REOBSERVED",
+                "lock_diagnostics": observed["lock_diagnostics"],
+                "local_changes": "NO_DIFFERENCES_IN_COMPARED_SCOPE",
+                "lock_ownership": "NOT_VERIFIED", "lock_cause": "UNKNOWN",
+                "install_commit": "NOT_VERIFIED", "target_authenticity": "NOT_VERIFIED",
+                "target_freshness": "NOT_VERIFIED", "decision": "BLOCKED",
+                "reason": "LOCK_CONFLICT_UNRESOLVED", "apply_authorized": False,
+                "exclusive_access": "NOT_VERIFIED", "desktop_discovery": "NOT_VERIFIED",
+                "snapshot_atomic": False}
     return {"schema_version": 1,
             "status": "HISTORICAL_FLOATING_PROFILE_MATCH" if floating else "HISTORICAL_PIN_PROFILE_MATCH",
             "repository": REPO, "repository_id": canonical_id,
@@ -283,6 +309,19 @@ def prove_historical_floating(get, agents_root, resolution, raw_root, *, anchor_
                                   anchor_version=anchor_version, floating=True)
 
 
+def diagnose_historical_lock_conflict(get, agents_root, resolution, raw_root, *,
+                                      anchor_version, floating=False):
+    """Observe an exact historical byte match with an unresolved shared lock.
+
+    No lock ownership, repair, migration permission or coherent-profile proof.
+    A matching or absent lock is not a conflict receipt.
+    """
+    require(type(floating) is bool, "UPDATE_HISTORY_CONFLICT_INPUT")
+    return _prove_historical_copy(get, agents_root, resolution, raw_root,
+                                  anchor_version=anchor_version, floating=floating,
+                                  conflict_only=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agents-root", type=pathlib.Path, required=True)
@@ -292,6 +331,8 @@ def main():
     parser.add_argument("--gh", type=pathlib.Path)
     parser.add_argument("--anchor-version")
     parser.add_argument("--floating", action="store_true")
+    parser.add_argument("--lock-conflict", action="store_true",
+                        help="Read-only historical byte diagnostic; never repairs a lock")
     args = parser.parse_args()
     try:
         parent = ordinary_root(args.resolution.parent)
@@ -300,8 +341,13 @@ def main():
         raw = regular(args.resolution, parent, 128 * 1024, Budget(), [])
         historical = (args.history_raw, args.gh, args.anchor_version)
         require((all(historical) or all(x is None for x in historical))
-                and (not args.floating or args.history_raw is not None), "UPDATE_HISTORY_ARGUMENTS")
-        if args.history_raw is not None:
+                and (not (args.floating or args.lock_conflict) or args.history_raw is not None),
+                "UPDATE_HISTORY_ARGUMENTS")
+        if args.lock_conflict:
+            result = diagnose_historical_lock_conflict(
+                gh_transport(args.gh), root, raw, args.history_raw,
+                anchor_version=args.anchor_version, floating=args.floating)
+        elif args.history_raw is not None:
             prove = prove_historical_floating if args.floating else prove_historical_pin
             result = prove(gh_transport(args.gh), root, raw,
                            args.history_raw, anchor_version=args.anchor_version)
@@ -311,6 +357,8 @@ def main():
         print("BLOCKED: UPDATE_INSPECT_INPUT_OR_PROFILE", file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True))
+    if args.lock_conflict:
+        return 1  # A byte match does not resolve lock ownership.
     if args.history_raw is not None:
         return 0  # Successful observation only; decision remains BLOCKED.
     return 1 if any(row["decision"] == "BLOCKED" for row in result["decisions"]) else 0
