@@ -240,6 +240,16 @@ class MetadataRecoveryTests(unittest.TestCase):
         self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
         self.assertFalse(result["apply_authorized"])
         self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+        raw = migration.canonical(report)
+        outcome = migration.model_same_version_lock_recovery(raw, before, before,
+                                                              (before, None, None), None)
+        self.assertEqual(outcome["lock_phase"], "NOOP")
+        self.assertFalse(outcome["apply_authorized"])
+        for snapshots, receipt in (((before, before, None), None),
+                                   ((before, None, None), lock.change_receipt(before, before)),
+                                   ((None, before, before), None)):
+            with self.assertRaisesRegex(CatalogError, "TRANSACTION_NOOP_LAYOUT"):
+                migration.model_same_version_lock_recovery(raw, before, before, snapshots, receipt)
 
 
 if __name__ == "__main__":

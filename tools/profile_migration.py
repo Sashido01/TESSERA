@@ -64,14 +64,8 @@ def desired_lock_bytes(old_obj, fresh_obj, names):
     return lock.encoded({**old_obj, "skills": rows})
 
 
-def model_same_version_lock_restore(plan_raw, before, incoming, current):
-    """Validate supplied full-batch lock bytes and classify a possible restore.
-
-    This pure model accepts only a historical plan containing exclusively
-    same-version records. It independently recomputes the detached desired
-    lock, not the underlying historical source/ownership/physical state.
-    No locks, journals or files are read or written; no raw bytes returned.
-    """
+def _same_version_lock_contract(plan_raw, before, incoming):
+    """Recompute the desired lock for supplied all-same-version plan inputs."""
     report = decode(plan_raw, 512 * 1024)
     require(isinstance(report, dict) and type(report.get("schema_version")) is int
             and report["schema_version"] == 1
@@ -92,7 +86,7 @@ def model_same_version_lock_restore(plan_raw, before, incoming, current):
             and report["selected_count"] == len(records), "METADATA_LOCK_SELECTION")
     names = selection([r.get("id") for r in records], False)
     require(all(type(raw) is bytes and 0 < len(raw) <= lock.LIMIT
-                for raw in (before, incoming, current)), "METADATA_LOCK_BYTES")
+                for raw in (before, incoming)), "METADATA_LOCK_BYTES")
     require(lock.dig(before) == report.get("current_lock_sha256")
             and lock.dig(incoming) == report.get("incoming_lock_sha256"),
             "METADATA_LOCK_INPUT_DIGEST")
@@ -110,8 +104,11 @@ def model_same_version_lock_restore(plan_raw, before, incoming, current):
     desired = desired_lock_bytes(old_obj, fresh_obj, names)
     require(lock.dig(desired) == report.get("desired_lock_sha256"),
             "METADATA_LOCK_DESIRED_DIGEST")
-    require(current == desired, "METADATA_LOCK_CURRENT_CHANGED")
-    return {"status": "METADATA_LOCK_RESTORE_MODEL_ONLY",
+    return report, names, desired
+
+
+def _lock_model_result(status, report, names, before, desired):
+    return {"status": status,
             "plan_sha256": report["plan_sha256"], "selected_count": len(names),
             "before_lock_sha256": lock.dig(before), "desired_lock_sha256": lock.dig(desired),
             "restore_lock_sha256": lock.dig(before),
@@ -122,6 +119,37 @@ def model_same_version_lock_restore(plan_raw, before, incoming, current):
             "file_recovery": "NOT_VERIFIED", "journal_authenticity": "NOT_VERIFIED",
             "exclusive_access": "NOT_VERIFIED", "durability": "NOT_VERIFIED",
             "snapshot_atomic": False}
+
+
+def model_same_version_lock_restore(plan_raw, before, incoming, current):
+    """Classify a possible full-batch restore, never authorize or execute it."""
+    report, names, desired = _same_version_lock_contract(plan_raw, before, incoming)
+    require(type(current) is bytes and 0 < len(current) <= lock.LIMIT,
+            "METADATA_LOCK_BYTES")
+    require(current == desired, "METADATA_LOCK_CURRENT_CHANGED")
+    return _lock_model_result("METADATA_LOCK_RESTORE_MODEL_ONLY",
+                              report, names, before, desired)
+
+
+def model_same_version_lock_recovery(plan_raw, before, incoming, snapshots, receipt):
+    """Observe the supplied reverse lock layout using the ordinary lock table.
+
+    The reverse direction starts at the recomputed desired lock and restores
+    the exact original bytes. Separate reverse staging/backup/journal are
+    assumed, not verified; no file recovery or forward journal authority.
+    """
+    report, names, desired = _same_version_lock_contract(plan_raw, before, incoming)
+    require(isinstance(snapshots, (list, tuple)) and len(snapshots) == 3
+            and all(raw is None or type(raw) is bytes and 0 < len(raw) <= lock.LIMIT
+                    for raw in snapshots), "METADATA_LOCK_LAYOUT_INPUT")
+    require(receipt is None or type(receipt) is bytes and 0 < len(receipt) <= 1024,
+            "METADATA_LOCK_RECEIPT_INPUT")
+    state = lock.classify_change(desired, before, tuple(snapshots), receipt)
+    result = _lock_model_result("METADATA_LOCK_RECOVERY_MODEL_ONLY",
+                                report, names, before, desired)
+    return {**result, "lock_phase": state, "reverse_receipt_sha256": lock.dig(receipt),
+            "forward_journal_preservation": "REQUIRED_NOT_VERIFIED",
+            "reverse_root_isolation": "NOT_VERIFIED"}
 
 
 def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history,

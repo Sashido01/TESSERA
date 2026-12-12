@@ -1,6 +1,7 @@
 """Historical migration plans use actual fixture bytes and detached locks."""
 import contextlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -237,6 +238,56 @@ class MigrationTests(unittest.TestCase):
             "neighbor": self.neighbor}})
         with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_KIND"):
             m.model_same_version_lock_restore(m.canonical(report), before, incoming, desired)
+
+
+    def test_same_version_lock_recovery_complete_layout_matrix(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        reverse = lock.change_receipt(desired, before)
+        wrong = lock.change_receipt(before, desired)
+        other = lock.encoded({"version": 3, "skills": {"unrelated": {}}})
+        values = {"DESIRED": desired, "ORIGINAL": before, "ABSENT": None, "OTHER": other}
+        receipts = {"ABSENT": None, "MATCH": reverse, "WRONG_DIRECTION": wrong}
+        accepted = {
+            ("ABSENT", ("DESIRED", "ABSENT", "ABSENT")): "PREPARE",
+            ("MATCH", ("DESIRED", "ABSENT", "ABSENT")): "PREPARE",
+            ("MATCH", ("DESIRED", "ORIGINAL", "ABSENT")): "PREPARED",
+            ("MATCH", ("ABSENT", "ORIGINAL", "DESIRED")): "MOVED",
+            ("MATCH", ("ORIGINAL", "ABSENT", "DESIRED")): "APPLIED",
+        }
+        for kind, receipt in receipts.items():
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(receipt=kind, layout=labels):
+                    snapshots = tuple(values[x] for x in labels)
+                    expected = accepted.get((kind, labels))
+                    if expected is None:
+                        with self.assertRaisesRegex(CatalogError, "TRANSACTION_LOCK_(LAYOUT|RECEIPT)"):
+                            m.model_same_version_lock_recovery(raw, before, incoming, snapshots, receipt)
+                    else:
+                        result = m.model_same_version_lock_recovery(raw, before, incoming, snapshots, receipt)
+                        self.assertEqual(result["lock_phase"], expected)
+                        self.assertEqual(result["status"], "METADATA_LOCK_RECOVERY_MODEL_ONLY")
+                        self.assertEqual(result["reverse_receipt_sha256"], lock.dig(receipt))
+                        self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
+                        self.assertEqual(result["forward_journal_preservation"], "REQUIRED_NOT_VERIFIED")
+                        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+                        self.assertFalse(result["apply_authorized"])
+                        self.assertNotIn("unchanged-fixture", json.dumps(result))
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_same_version_lock_recovery_refuses_malformed_observations(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        for snapshots in (None, (desired, None), (desired, b"", None),
+                          (desired, bytearray(before), None),
+                          (desired, b"x" * (lock.LIMIT + 1), None)):
+            with self.subTest(kind=type(snapshots).__name__):
+                with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_LAYOUT_INPUT"):
+                    m.model_same_version_lock_recovery(raw, before, incoming, snapshots, None)
+        for receipt in ("invalid", b"", b"x" * 1025):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_RECEIPT_INPUT"):
+                m.model_same_version_lock_recovery(raw, before, incoming, (desired, None, None), receipt)
 
     def cli_args(self):
         args = ["update", "--scope", "codex-user", "--agents-root", str(self.current),
