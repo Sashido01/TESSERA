@@ -454,3 +454,10 @@ PR #118 принят squash-слиянием: main `e5b67c75cd20efd15d0589c1467f
 ## Изолированная приёмка pins и staged update (0.0.113)
 
 Официальный `gh 2.105.0` в отдельном временном профиле установил все четыре навыка по независимым exact refs; `gh skill list` подтвердил четыре `pinned=true`. Режим `gh skill update --dry-run --all` пропустил все четыре без изменений. В staged-профиле `--unpin --all` обновил старый skill до `main` и снял pin; это не принимается как безопасное обновление каталога. UP01/G03/G04 остаются PARTIAL до exact resolver/apply/rollback и реального клиентского прогона.
+
+
+## 12.12.2026 — самоиспытание и расширенные проектные контракты
+
+- [#183](https://github.com/TalonSQU/TESSERA/issues/183): обязательное собственное применение TESSERA, DF01–DF06, baseline v0.1.22; доказанное исполнение инструментов отдельно от активации/поведения/enforcement. P0 #159 сохраняется, один integration slot, нет циклической сертификации. Self-use не заменяет независимую проверку и переносимость.
+- [#180](https://github.com/TalonSQU/TESSERA/issues/180) VITRA: живая архитектурная презентация TESSERA с текущего снимка, для новых проектов с 0.0.0; PLAN/REPLAY/LIVE/HISTORY, проверяемые source/trace/metrics. #164 сохраняет дизайн и UX, #165 — метрики и observability. READY planning / WAITING implementation.
+- [#181](https://github.com/TalonSQU/TESSERA/issues/181) Deep Research и [#182](https://github.com/TalonSQU/TESSERA/issues/182) Naming Studio: исследование и нейминг любых проектов, переиспользовать #166 и #163/#164. #162 PD11 — единый dispatcher без монолита. #163 PB07–PB11 — работающий MVP, сохранение исследований, реальный дизайн и VITRA. Подробные исследовательские записи в Issues; перенести применимые источники/решения в [RESEARCH_REGISTER](RESEARCH_REGISTER.md) с историей, а не считать ссылки полной архивацией. READY planning / WAITING implementation. #176 — общие ресурсные ограничения. Не открывать дополнительные линии вне бюджета.

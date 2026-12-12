@@ -454,3 +454,10 @@ Verified four independent annotated tags and skill trees against catalog v0.0.11
 ## Isolated pin and staged update acceptance (0.0.113)
 
 Official `gh 2.105.0` installed all four skills in a separate temporary profile from independent exact refs; `gh skill list` confirmed four `pinned=true` entries. `gh skill update --dry-run --all` skipped all four without changes. In a staged profile, `--unpin --all` updated an old skill to `main` and cleared the pin; this is not accepted as a safe catalog update. UP01/G03/G04 remain PARTIAL pending exact resolver/apply/rollback and a real client run.
+
+
+## 2026-12-12 — self-use and extended project contracts
+
+- [#183](https://github.com/TalonSQU/TESSERA/issues/183): mandatory TESSERA self-use, DF01–DF06, v0.1.22 baseline; proven tool execution separate from activation/behavior/enforcement. Retain P0 #159, one integration slot, no circular certification. Self-use does not replace independent verification or portability.
+- [#180](https://github.com/TalonSQU/TESSERA/issues/180) VITRA: living architecture presentation of TESSERA from current snapshot, new projects from 0.0.0; PLAN/REPLAY/LIVE/HISTORY, verifiable source/trace/metrics. #164 owns design and UX, #165 metrics and observability. READY planning / WAITING implementation.
+- [#181](https://github.com/TalonSQU/TESSERA/issues/181) Deep Research and [#182](https://github.com/TalonSQU/TESSERA/issues/182) Naming Studio: research and naming across projects, reuse #166 and #163/#164. #162 PD11 — shared dispatcher, no monolith. #163 PB07–PB11 — runnable MVP, research preservation, actual design and VITRA. Detailed research records in Issues; transfer applicable sources/decisions with history into [RESEARCH_REGISTER](RESEARCH_REGISTER.en.md), not treat links as complete archival. READY planning / WAITING implementation. #176 shared resource constraints. No additional write streams outside the budget.
