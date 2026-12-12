@@ -115,3 +115,20 @@ def classify_reverse(record, forward_phase, reverse_phase, snapshots):
                       labels, states[observed])
     return {**result, "forward_phase": forward_phase,
             "forward_journal_preservation": "REQUIRED_NOT_VERIFIED"}
+
+
+def classify_cancel(record, forward_phase, cancel_phase, snapshots):
+    """Model cancellation before the new copy is installed.
+
+    The original old copy must remain or be restored into profile; the new
+    copy remains staged. A completed forward move requires reverse modeling.
+    No cancellation journal or move is executed.
+    """
+    require(forward_phase in ("PREPARED", "OLD_MOVED"), "METADATA_CANCEL_FORWARD_PHASE")
+    require(cancel_phase in ("PREPARED", "VERIFIED"), "METADATA_CANCEL_PHASE")
+    name, labels = _classify_inputs(record, cancel_phase, snapshots)
+    observed = classify_layout("cancel-update", cancel_phase, labels)
+    result = _receipt("METADATA_CANCEL_MODEL_ONLY", name, cancel_phase,
+                      labels, observed)
+    return {**result, "forward_phase": forward_phase,
+            "forward_journal_preservation": "REQUIRED_NOT_VERIFIED"}

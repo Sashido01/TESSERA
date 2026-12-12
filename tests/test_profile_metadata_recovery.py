@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from catalog_index import CatalogError, REPO
-from profile_metadata_recovery import classify_forward, classify_reverse
+from profile_metadata_recovery import classify_cancel, classify_forward, classify_reverse
 
 
 class MetadataRecoveryTests(unittest.TestCase):
@@ -171,6 +171,45 @@ class MetadataRecoveryTests(unittest.TestCase):
     def test_reverse_unknown_phase_refused(self):
         with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_INPUT"):
             classify_reverse(self.record, "VERIFIED", "CANCELLED", (self.new, None, self.old))
+
+
+    def test_complete_cancel_state_matrix(self):
+        accepted = {
+            ("PREPARED", ("ABSENT", "NEW", "OLD")): "CANCEL_READY",
+            ("PREPARED", ("OLD", "NEW", "ABSENT")): "CANCELLED",
+            ("VERIFIED", ("OLD", "NEW", "ABSENT")): "CANCELLED",
+        }
+        values = {"OLD": self.old, "NEW": self.new, "ABSENT": None,
+                  "OTHER": (self.version, "f" * 64)}
+        for forward in ("PREPARED", "OLD_MOVED"):
+            for phase in ("PREPARED", "VERIFIED"):
+                for labels in itertools.product(values, repeat=3):
+                    with self.subTest(forward=forward, phase=phase, labels=labels):
+                        snapshots = tuple(values[label] for label in labels)
+                        result = classify_cancel(self.record, forward, phase, snapshots)
+                        self.assertEqual(result["state"], accepted.get((phase, labels), "AMBIGUOUS"))
+                        self.assertEqual(result["status"], "METADATA_CANCEL_MODEL_ONLY")
+                        self.assertEqual(result["forward_phase"], forward)
+                        self.assertEqual(result["decision"], "BLOCKED")
+                        self.assertEqual(result["forward_journal_preservation"], "REQUIRED_NOT_VERIFIED")
+                        self.assertFalse(result["apply_authorized"])
+
+    def test_cancel_rejects_late_forward_phases(self):
+        for phase in ("NEW_MOVED", "VERIFIED", None):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(CatalogError, "METADATA_CANCEL_FORWARD_PHASE"):
+                    classify_cancel(self.record, phase, "PREPARED", (self.new, None, self.old))
+
+    def test_cancel_rejects_invalid_cancel_phases(self):
+        for phase in ("OLD_MOVED", "NEW_MOVED", None):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(CatalogError, "METADATA_CANCEL_PHASE"):
+                    classify_cancel(self.record, "PREPARED", phase, (self.old, self.new, None))
+
+    def test_cancel_reuses_identity_and_digest_checks(self):
+        self.record["new_proof"]["stage_sha256"] = self.old[1]
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_DIGESTS"):
+            classify_cancel(self.record, "PREPARED", "PREPARED", (self.old, self.new, None))
 
 
 if __name__ == "__main__":
