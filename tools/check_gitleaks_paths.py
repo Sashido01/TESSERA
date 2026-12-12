@@ -14,7 +14,8 @@ import sys
 import tempfile
 import time
 
-from check_gitleaks_history import OID, MAX_OBJECTS, git, inventory as history_inventory, checked_blob
+from check_gitleaks_history import (OID, MAX_OBJECTS, SHARDED_MAX_BLOBS, git,
+                                     inventory as history_inventory, checked_blob)
 from check_gitleaks_review import VERSION, inventory, parse_scan, scan_arguments
 from check_nvidia_tier1 import require
 from check_official_local_install import InstallCheckError, fixture_env
@@ -48,6 +49,15 @@ def tree_pairs(raw, blobs):
                     "PATH_TARGET_UNSUPPORTED")
             result.add((rule, oid))
     return result
+
+
+def path_history_inventory(repo, env):
+    """Use the production full-history inventory bound, not a shard's scan bound.
+
+    Path scanning itself retains the independent commit/pair/time limits.
+    No filtering or sampling of the reachable blob inventory.
+    """
+    return history_inventory(repo, env, max_blobs=SHARDED_MAX_BLOBS)
 
 
 def historical_pairs(repo, env, blobs):
@@ -118,7 +128,7 @@ def accept(repo, cli):
         fixtures(cli, temp, env)
         require(set(temp.iterdir()) == fixture_entries, "PATH_FIXTURE_UNEXPECTED_FILE")
         current = inventory(repo)
-        blobs = history_inventory(repo, env)
+        blobs = path_history_inventory(repo, env)
         pairs, commits = historical_pairs(repo, env, blobs)
         counters = collections.Counter()
         coverage = collections.Counter()
@@ -132,7 +142,7 @@ def accept(repo, cli):
             coverage["history", rule] += 1
             counters["history", rule] += scan_rule(cli, temp, env, rule,
                                                    checked_blob(repo, env, oid, blobs[oid]))
-        require(inventory(repo) == current and history_inventory(repo, env) == blobs
+        require(inventory(repo) == current and path_history_inventory(repo, env) == blobs
                 and historical_pairs(repo, env, blobs) == (pairs, commits), "PATH_SOURCE_MUTATED")
     return {"execution": "PASS", "scanner": "gitleaks", "version": VERSION,
             "scope": "FIVE_PINNED_PATH_CONSTRAINED_RULES",

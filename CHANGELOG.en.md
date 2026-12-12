@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.22 — Added Windows interprocess exclusion experiment
+
+- Prepared a native Windows fixture using its own temporary marker: two denied independent contenders while the holder lives, independent marker remains available, reacquisition after normal exit and kill. Negative control for noncooperating writes. Two native tests, Linux skip, bilingual docs. Cooperative exclusion only; production profile isolation, Desktop and power loss remain unverified. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.21 — Added lockfile conflict and recovery diagnostics
 
 - Prepared a separate read-only historical byte-match diagnostic for conflicting locks and ordinary forward recovery observation: repeated journal, file, lock-phase and action consistency checks. Apply, automatic repair and historical contract substitution remain prohibited; six conflict and nine recovery tests, bilingual docs. Windows exclusivity and actual profile acceptance remain unverified. Pins, ZIP and release intent retained. #159.

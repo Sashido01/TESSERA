@@ -8,6 +8,7 @@ from unittest.mock import patch
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_gitleaks_paths as p
+import check_gitleaks_history as h
 
 A = "a" * 40
 
@@ -58,6 +59,40 @@ class PathRuleTests(unittest.TestCase):
     def test_symlink_blocked(self):
         with self.assertRaisesRegex(p.InstallCheckError, "UNSUPPORTED"):
             p.tree_pairs(f"120000 blob {A}\told.yml\0".encode(), {A: 15})
+
+
+    def test_path_inventory_above_single_shard_limit(self):
+        # The observed integration failure had 2566 distinct reachable blobs.
+        ids = [f"{i:040x}" for i in range(h.MAX_BLOBS + 6)]
+        raw = "".join(f"{oid} blob 1\n" for oid in ids).encode("ascii")
+        with self.assertRaisesRegex(p.InstallCheckError, "HISTORY_LIMIT_EXCEEDED"):
+            h.blob_metadata(raw, set(ids))
+
+        def bounded(repo, env, *, max_blobs):
+            self.assertEqual(max_blobs, h.SHARDED_MAX_BLOBS)
+            return h.blob_metadata(raw, set(ids), max_blobs=max_blobs)
+
+        with patch.object(p, "history_inventory", side_effect=bounded):
+            observed = p.path_history_inventory(pathlib.Path("fixture"), {})
+        self.assertEqual(set(observed), set(ids))
+        self.assertEqual(len(observed), h.MAX_BLOBS + 6)
+
+    def test_path_inventory_preserves_full_bound_and_pair_limits(self):
+        ids = [f"{i:040x}" for i in range(h.SHARDED_MAX_BLOBS + 1)]
+        raw = "".join(f"{oid} blob 1\n" for oid in ids).encode("ascii")
+
+        def bounded(repo, env, *, max_blobs):
+            return h.blob_metadata(raw, set(ids), max_blobs=max_blobs)
+
+        with patch.object(p, "history_inventory", side_effect=bounded):
+            with self.assertRaisesRegex(p.InstallCheckError, "HISTORY_LIMIT_EXCEEDED"):
+                p.path_history_inventory(pathlib.Path("fixture"), {})
+        commit = "b" * 40
+        trees = "".join(f"100644 blob {oid}\t{i}.yml\0"
+                        for i, oid in enumerate(ids[:2049])).encode("ascii")
+        with patch.object(p, "git", side_effect=[(commit + "\n").encode(), trees]):
+            with self.assertRaisesRegex(p.InstallCheckError, "PATH_PAIR_LIMIT"):
+                p.historical_pairs(pathlib.Path("fixture"), {}, dict.fromkeys(ids, 1))
 
 
 if __name__ == "__main__":

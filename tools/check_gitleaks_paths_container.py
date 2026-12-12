@@ -12,8 +12,9 @@ import tempfile
 import time
 
 from check_gitleaks_container import binary_ok, run_records, LIMIT
-from check_gitleaks_history import inventory as history_inventory, checked_blob
-from check_gitleaks_paths import RULES, matching, historical_pairs, scan_rule, fixtures, path_snapshot
+from check_gitleaks_history import checked_blob
+from check_gitleaks_paths import (RULES, matching, historical_pairs, scan_rule, fixtures,
+                                  path_snapshot, path_history_inventory)
 from check_gitleaks_review import VERSION, inventory
 from check_nvidia_tier1 import require
 from check_official_local_install import fixture_env
@@ -109,7 +110,7 @@ def accept(repo, cli, host_path):
         env = fixture_env(pathlib.Path(folder))
         env.update({"GIT_NO_LAZY_FETCH": "1", "CI": "true"})
         current = inventory(repo)
-        blobs = history_inventory(repo, env)
+        blobs = path_history_inventory(repo, env)
         pairs, commits = historical_pairs(repo, env, blobs)
         snapshot = path_snapshot(current, blobs, pairs, commits)
         with host_path.open("rb") as stream:
@@ -135,7 +136,7 @@ def accept(repo, cli, host_path):
             batch_count += 1
         actual = rows(coverage, counts)
         require(time.monotonic() - started < DEADLINE and actual == host.get("results")
-                and inventory(repo) == current and history_inventory(repo, env) == blobs
+                and inventory(repo) == current and path_history_inventory(repo, env) == blobs
                 and historical_pairs(repo, env, blobs) == (pairs, commits), "PATH_CONTAINER_HOST_PARITY")
     return {"execution": "PASS", "scope": "FIVE_PINNED_PATH_CONSTRAINED_RULES_DOCKER",
             "version": VERSION, "history_commits": commits, "negative_fixtures": len(RULES),
