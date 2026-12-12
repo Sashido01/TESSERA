@@ -1,6 +1,7 @@
 """Historical migration plans use actual fixture bytes and detached locks."""
 import contextlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -157,6 +158,210 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual((self.incoming / lock.NAME).read_bytes(), new_bytes)
         with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
             profile_batch_apply.manifest(result)
+
+
+    def same_version_lock_inputs(self):
+        self.add("alpha", floating=True, same=True)
+        self.add("beta", floating=True, same=True)
+        # Preserve noncanonical original bytes and unrelated top-level fields.
+        original = {"version": 3, "skills": {**self.old, "neighbor": self.neighbor},
+                    "extra": {"opaque": "unchanged-fixture"}}
+        before = json.dumps(original, indent=2).encode("utf-8") + b"\n"
+        (self.current / lock.NAME).write_bytes(before)
+        incoming = (self.incoming / lock.NAME).read_bytes()
+        result = self.plan()
+        desired = lock.encoded({**original, "skills": {
+            **{k: {**v, "installedAt": "old"} for k, v in self.fresh.items()},
+            "neighbor": self.neighbor}})
+        self.assertEqual(result["desired_lock_sha256"], lock.dig(desired))
+        return result, before, incoming, desired
+
+    def test_same_version_lock_restore_model_from_actual_fixture_plan(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        result = m.model_same_version_lock_restore(m.canonical(report), before, incoming, desired)
+        self.assertEqual(result["status"], "METADATA_LOCK_RESTORE_MODEL_ONLY")
+        self.assertEqual(result["selected_count"], 2)
+        self.assertEqual(result["lock_change"], "RESTORE_REQUIRED")
+        self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
+        self.assertNotEqual(lock.dig(before), lock.dig(lock.encoded(lock.parse(before))))
+        self.assertEqual(result["unselected_entries"], "PRESERVED_IN_SUPPLIED_BYTES")
+        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertFalse(result["apply_authorized"])
+        self.assertNotIn("unchanged-fixture", json.dumps(result))
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_same_version_lock_restore_rejects_input_and_current_drift(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        for changed in ((before + b" ", incoming, desired),
+                        (before, incoming + b" ", desired)):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_INPUT_DIGEST"):
+                m.model_same_version_lock_restore(raw, *changed)
+        for changed in (desired + b" ", before, lock.encoded(
+                {**lock.parse(desired), "extra": {"opaque": "changed"}})):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_CURRENT_CHANGED"):
+                m.model_same_version_lock_restore(raw, before, incoming, changed)
+
+    def test_same_version_lock_restore_rejects_forged_digest_and_changed_neighbor(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_PLAN_DIGEST"):
+            m.model_same_version_lock_restore(m.canonical({**report, "selected_count": 1}),
+                                              before, incoming, desired)
+        altered = lock.parse(desired)
+        altered["skills"]["neighbor"] = {"opaque": "changed"}
+        changed = lock.encoded(altered)
+        forged = {**report, "desired_lock_sha256": lock.dig(changed)}
+        forged["plan_sha256"] = m.fingerprint({k: v for k, v in forged.items() if k != "plan_sha256"})
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_DESIRED_DIGEST"):
+            m.model_same_version_lock_restore(m.canonical(forged), before, incoming, changed)
+
+    def test_same_version_lock_restore_rejects_conflicting_old_row_even_when_rehashed(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        altered = lock.parse(before)
+        altered["skills"]["alpha"]["skillFolderHash"] = "0" * 40
+        changed = lock.encoded(altered)
+        forged = {**report, "current_lock_sha256": lock.dig(changed)}
+        forged["plan_sha256"] = m.fingerprint({k: v for k, v in forged.items() if k != "plan_sha256"})
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_OLD_ROW"):
+            m.model_same_version_lock_restore(m.canonical(forged), changed, incoming, desired)
+
+    def test_same_version_lock_restore_rejects_mixed_plan(self):
+        self.add("alpha")
+        self.add("beta", floating=True, same=True)
+        report = self.plan()
+        before = (self.current / lock.NAME).read_bytes()
+        incoming = (self.incoming / lock.NAME).read_bytes()
+        desired = lock.encoded({"version": 3, "skills": {
+            **{k: {**v, "installedAt": "old"} for k, v in self.fresh.items()},
+            "neighbor": self.neighbor}})
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_KIND"):
+            m.model_same_version_lock_restore(m.canonical(report), before, incoming, desired)
+
+
+    def test_same_version_lock_recovery_complete_layout_matrix(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        reverse = lock.change_receipt(desired, before)
+        wrong = lock.change_receipt(before, desired)
+        other = lock.encoded({"version": 3, "skills": {"unrelated": {}}})
+        values = {"DESIRED": desired, "ORIGINAL": before, "ABSENT": None, "OTHER": other}
+        receipts = {"ABSENT": None, "MATCH": reverse, "WRONG_DIRECTION": wrong}
+        accepted = {
+            ("ABSENT", ("DESIRED", "ABSENT", "ABSENT")): "PREPARE",
+            ("MATCH", ("DESIRED", "ABSENT", "ABSENT")): "PREPARE",
+            ("MATCH", ("DESIRED", "ORIGINAL", "ABSENT")): "PREPARED",
+            ("MATCH", ("ABSENT", "ORIGINAL", "DESIRED")): "MOVED",
+            ("MATCH", ("ORIGINAL", "ABSENT", "DESIRED")): "APPLIED",
+        }
+        for kind, receipt in receipts.items():
+            for labels in itertools.product(values, repeat=3):
+                with self.subTest(receipt=kind, layout=labels):
+                    snapshots = tuple(values[x] for x in labels)
+                    expected = accepted.get((kind, labels))
+                    if expected is None:
+                        with self.assertRaisesRegex(CatalogError, "TRANSACTION_LOCK_(LAYOUT|RECEIPT)"):
+                            m.model_same_version_lock_recovery(raw, before, incoming, snapshots, receipt)
+                    else:
+                        result = m.model_same_version_lock_recovery(raw, before, incoming, snapshots, receipt)
+                        self.assertEqual(result["lock_phase"], expected)
+                        self.assertEqual(result["status"], "METADATA_LOCK_RECOVERY_MODEL_ONLY")
+                        self.assertEqual(result["reverse_receipt_sha256"], lock.dig(receipt))
+                        self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
+                        self.assertEqual(result["forward_journal_preservation"], "REQUIRED_NOT_VERIFIED")
+                        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+                        self.assertFalse(result["apply_authorized"])
+                        self.assertNotIn("unchanged-fixture", json.dumps(result))
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_same_version_lock_recovery_refuses_malformed_observations(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        for snapshots in (None, (desired, None), (desired, b"", None),
+                          (desired, bytearray(before), None),
+                          (desired, b"x" * (lock.LIMIT + 1), None)):
+            with self.subTest(kind=type(snapshots).__name__):
+                with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_LAYOUT_INPUT"):
+                    m.model_same_version_lock_recovery(raw, before, incoming, snapshots, None)
+        for receipt in ("invalid", b"", b"x" * 1025):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_RECEIPT_INPUT"):
+                m.model_same_version_lock_recovery(raw, before, incoming, (desired, None, None), receipt)
+
+
+    def test_reverse_batch_requires_prepared_lock_and_all_verified_files(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        receipt = lock.change_receipt(desired, before)
+        lock_cases = {
+            "PREPARE": ((desired, None, None), None),
+            "PREPARED": ((desired, before, None), receipt),
+            "MOVED": ((None, before, desired), receipt),
+            "APPLIED": ((before, None, desired), receipt),
+        }
+        def files(record, state):
+            v = record["installed"]["version"]
+            old = (v, record["old_proof"]["stage_sha256"])
+            new = (v, record["new_proof"]["stage_sha256"])
+            phase, snapshots = {
+                "START": (None, (new, None, old)),
+                "MIDDLE": ("PREPARED", (None, new, old)),
+                "PENDING": ("OLD_MOVED", (old, new, None)),
+                "DONE": ("VERIFIED", (old, new, None)),
+            }[state]
+            return {"forward_phase": "VERIFIED", "reverse_phase": phase,
+                    "snapshots": snapshots}
+        for lock_phase, (snapshots, proof) in lock_cases.items():
+            for states in itertools.product(("START", "MIDDLE", "PENDING", "DONE"), repeat=2):
+                observations = {r["id"]: files(r, state)
+                                for r, state in zip(report["records"], states)}
+                with self.subTest(lock_phase=lock_phase, states=states):
+                    error = ("METADATA_REVERSE_BATCH_LOCK_NOT_PREPARED"
+                             if lock_phase == "PREPARE" and states != ("START", "START")
+                             else "METADATA_REVERSE_BATCH_FILES_INCOMPLETE"
+                             if lock_phase in ("MOVED", "APPLIED") and states != ("DONE", "DONE")
+                             else None)
+                    if error:
+                        with self.assertRaisesRegex(CatalogError, error):
+                            m.model_same_version_reverse_batch(raw, before, incoming,
+                                                               snapshots, proof, observations)
+                    else:
+                        result = m.model_same_version_reverse_batch(raw, before, incoming,
+                                                                    snapshots, proof, observations)
+                        self.assertEqual(result["status"], "METADATA_REVERSE_BATCH_MODEL_ONLY")
+                        self.assertEqual(result["supplied_files_complete"], states == ("DONE", "DONE"))
+                        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+                        self.assertFalse(result["apply_authorized"])
+                        self.assertEqual(result["lock_phase"], lock_phase)
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_reverse_batch_refuses_missing_extra_and_ambiguous_observations(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        receipt = lock.change_receipt(desired, before)
+        observations = {}
+        for record in report["records"]:
+            v = record["installed"]["version"]
+            old = (v, record["old_proof"]["stage_sha256"])
+            new = (v, record["new_proof"]["stage_sha256"])
+            observations[record["id"]] = {"forward_phase": "VERIFIED", "reverse_phase": None,
+                                          "snapshots": (new, None, old)}
+        def observe(rows):
+            return m.model_same_version_reverse_batch(raw, before, incoming,
+                                                       (desired, before, None), receipt, rows)
+        for rows in ({}, {**observations, "unrelated": {}},
+                     {"alpha": observations["alpha"]}):
+            with self.assertRaisesRegex(CatalogError, "METADATA_REVERSE_BATCH_SELECTION"):
+                observe(rows)
+        alpha = observations["alpha"]
+        for changed, error in (
+                ({**alpha, "forward_phase": "OLD_MOVED"}, "METADATA_REVERSE_BATCH_OBSERVATION"),
+                ({**alpha, "snapshots": (None, None, None)}, "METADATA_REVERSE_BATCH_FILE_LAYOUT"),
+                ({**alpha, "reverse_phase": "VERIFIED"}, "METADATA_REVERSE_BATCH_FILE_LAYOUT")):
+            with self.assertRaisesRegex(CatalogError, error):
+                observe({**observations, "alpha": changed})
 
     def cli_args(self):
         args = ["update", "--scope", "codex-user", "--agents-root", str(self.current),

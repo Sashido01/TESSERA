@@ -9,8 +9,8 @@ from catalog_index import LEGACY_REPO, NAME, REPO, REPO_ID, oid, require, versio
 from profile_recovery import PHASES, classify_layout, digest
 
 
-def _classify_inputs(record, phase, snapshots):
-    """Validate supplied evidence shape and label the original root positions."""
+def validate_same_version_record(record):
+    """Check supplied historical identity and distinct file digests, not authenticity."""
     require(isinstance(record, dict)
             and record.get("kind") == "SAME_VERSION_METADATA_REVIEW",
             "METADATA_RECOVERY_KIND")
@@ -56,6 +56,12 @@ def _classify_inputs(record, phase, snapshots):
     old_raw, new_raw = digest(old.get("raw_sha256")), digest(new.get("raw_sha256"))
     old_bytes, new_bytes = digest(old.get("stage_sha256")), digest(new.get("stage_sha256"))
     require(old_raw == new_raw and old_bytes != new_bytes, "METADATA_RECOVERY_DIGESTS")
+    return name, v, old_bytes, new_bytes
+
+
+def _classify_inputs(record, phase, snapshots):
+    """Validate supplied evidence shape and label the original root positions."""
+    name, v, old_bytes, new_bytes = validate_same_version_record(record)
     require(isinstance(phase, str) and phase in PHASES
             and isinstance(snapshots, (list, tuple)) and len(snapshots) == 3,
             "METADATA_RECOVERY_INPUT")

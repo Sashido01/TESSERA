@@ -12,7 +12,7 @@ import pathlib
 import stat
 import unicodedata
 
-from catalog_index import REPO, decode, require
+from catalog_index import CatalogError, REPO, decode, require
 from profile_batch_apply import manifest, write_receipt, receipt_bytes
 from profile_move import absent, native_move
 from profile_plan import (identity, metadata, ordinary_root, disjoint,
@@ -131,6 +131,35 @@ def dig(raw):
     return None if raw is None else hashlib.sha256(raw).hexdigest()
 
 
+def change_receipt(before, after):
+    return encoded({"version": 1, "before_sha256": dig(before),
+                    "after_sha256": dig(after)})
+
+
+def classify_change(before, after, state, raw):
+    """Pure lock layout table; caller validates bounded byte observations.
+
+    State is (current, stage, backup) in the direction of this change.
+    A matching receipt is not authenticated authority. No filesystem access.
+    """
+    if before == after:
+        require(raw is None and state == (before, None, None), "TRANSACTION_NOOP_LAYOUT")
+        return "NOOP"
+    if raw is None:
+        require(state == (before, None, None), "TRANSACTION_LOCK_LAYOUT")
+        return "PREPARE"
+    require(raw == change_receipt(before, after), "TRANSACTION_LOCK_RECEIPT")
+    if state == (before, None, None):
+        return "PREPARE"
+    if state == (before, after, None):
+        return "PREPARED"
+    if state == (None, after, before):
+        return "MOVED"
+    if state == (after, None, before):
+        return "APPLIED"
+    raise CatalogError("TRANSACTION_LOCK_LAYOUT")
+
+
 def move(source, destination, expected):
     first, second = metadata(ordinary_root(source)), metadata(ordinary_root(destination))
     require(first.st_dev == second.st_dev and expected is not None
@@ -162,7 +191,7 @@ def swap(current, stage, backup, journal, before, after, *, prepare=False):
     require(after is not None, "LOCK_AFTER")
     parse(after)
     receipt = journal / "lock-change.json"
-    contract = encoded({"version": 1, "before_sha256": dig(before), "after_sha256": dig(after)})
+    contract = change_receipt(before, after)
 
     def state():
         require([(metadata(ordinary_root(p)).st_dev, metadata(p).st_ino)

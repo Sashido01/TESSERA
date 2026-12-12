@@ -4,6 +4,10 @@
 
 This file tracks changes to the **shared catalog**. Individual skills may maintain their own version histories.
 
+## 0.1.25 — Added a migration lockfile recovery model
+
+- Prepared pure models for original lockfile restoration, interrupted reversal and coupling all selected file observations to lock phases for same-version historical migration. Preserves exact original bytes, installedAt, neighboring rows and top-level fields; refuses drift, incomplete selection and premature lock moves, permits exact NOOP. Reuses ordinary lock layout table. 10 new test methods including 192- and 64-combination matrices, RU/EN. Supplied evidence only, apply blocked, actual recovery/ownership/isolation/journals/durability NOT_VERIFIED. Pins, ZIP and release intent retained. #159.
+
 ## 0.1.24 — Established mandatory TESSERA self-use
 
 - Added required use of applicable accepted internal components and records of exact evidence, limits and exceptions. Updated bilingual AGENTS, development protocol, roadmap and research register. Retained planner, GitHub inventory and actual Evidence Core execution results; distinguished tool execution, native activation and enforcement. Transferred VITRA/MVP/Research/Naming/Design findings without claiming complete archival. CI rules, pins, ZIP and release intent retained. #183.

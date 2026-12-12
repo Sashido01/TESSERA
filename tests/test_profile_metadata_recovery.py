@@ -5,7 +5,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from catalog_index import CatalogError, REPO
+from catalog_index import CatalogError, REPO, REPO_ID
+import profile_migration as migration
+import profile_lock as lock
 from profile_metadata_recovery import classify_cancel, classify_forward, classify_reverse
 
 
@@ -210,6 +212,54 @@ class MetadataRecoveryTests(unittest.TestCase):
         self.record["new_proof"]["stage_sha256"] = self.old[1]
         with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_DIGESTS"):
             classify_cancel(self.record, "PREPARED", "PREPARED", (self.old, self.new, None))
+
+
+    def test_lock_restore_noop_when_only_installed_file_metadata_changes(self):
+        # Supplied synthetic plan: same canonical pin, same lock row, distinct
+        # installed file digests (e.g. added repo ID in SKILL.md).
+        target = self.record["new_proof"]
+        self.record["installed"].update(ref=target["ref"], pin=target["ref"],
+                                       metadata_kind="PINNED_METADATA")
+        self.record["old_proof"].update(ref=target["ref"], tag_object=target["tag_object"],
+                                        commit=target["commit"])
+        entry = {"source": REPO, "sourceType": "github",
+                 "sourceUrl": "https://github.com/" + REPO + ".git",
+                 "skillPath": "skills/alpha/SKILL.md", "skillFolderHash": target["tree"],
+                 "pinnedRef": target["ref"], "installedAt": "same", "updatedAt": "same"}
+        before = lock.encoded({"version": 3, "skills": {"alpha": entry}})
+        report = {"schema_version": 1, "status": "HISTORICAL_MIGRATION_PLAN_ONLY",
+                  "repository": REPO, "repository_id": REPO_ID, "selection": "EXPLICIT",
+                  "selected_count": 1, "records": [self.record], "decision": "BLOCKED",
+                  "reason": "MIGRATION_APPLY_NOT_IMPLEMENTED", "apply_authorized": False,
+                  "current_lock_sha256": lock.dig(before), "incoming_lock_sha256": lock.dig(before),
+                  "desired_lock_sha256": lock.dig(before)}
+        report["plan_sha256"] = migration.fingerprint(report)
+        result = migration.model_same_version_lock_restore(migration.canonical(report),
+                                                           before, before, before)
+        self.assertEqual(result["lock_change"], "NOOP")
+        self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
+        self.assertFalse(result["apply_authorized"])
+        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+        raw = migration.canonical(report)
+        outcome = migration.model_same_version_lock_recovery(raw, before, before,
+                                                              (before, None, None), None)
+        self.assertEqual(outcome["lock_phase"], "NOOP")
+        self.assertFalse(outcome["apply_authorized"])
+        for phase, snapshots, complete in (
+                (None, (self.new, None, self.old), False),
+                ("VERIFIED", (self.old, self.new, None), True)):
+            batch = migration.model_same_version_reverse_batch(
+                raw, before, before, (before, None, None), None,
+                {"alpha": {"forward_phase": "VERIFIED", "reverse_phase": phase,
+                           "snapshots": snapshots}})
+            self.assertEqual(batch["lock_phase"], "NOOP")
+            self.assertEqual(batch["supplied_files_complete"], complete)
+            self.assertFalse(batch["apply_authorized"])
+        for snapshots, receipt in (((before, before, None), None),
+                                   ((before, None, None), lock.change_receipt(before, before)),
+                                   ((None, before, before), None)):
+            with self.assertRaisesRegex(CatalogError, "TRANSACTION_NOOP_LAYOUT"):
+                migration.model_same_version_lock_recovery(raw, before, before, snapshots, receipt)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ from the receipt. No automatic retry or rollback on failure.
 """
 from __future__ import annotations
 
-from catalog_index import CatalogError, require
+from catalog_index import require
 from profile_plan import Budget, aliases, disjoint, metadata, ordinary_root, inventory, snapshot
 from profile_batch_apply import RECEIPT, execute, manifest, observe_batch, receipt_bytes
 from profile_journal import scan, encode
@@ -35,8 +35,7 @@ def roots_guard(file_roots, lock_roots):
 
 
 def lock_receipt(before, after):
-    return lock.encoded({"version": 1, "before_sha256": lock.dig(before),
-                         "after_sha256": lock.dig(after)})
+    return lock.change_receipt(before, after)
 
 
 def phase(roots, before, after):
@@ -46,22 +45,7 @@ def phase(roots, before, after):
     lock.parse(after)
     state = tuple(lock.observed(p) for p in (current, stage, backup))
     raw = receipt_bytes(journal / "lock-change.json")
-    if before == after:
-        require(raw is None and state == (before, None, None), "TRANSACTION_NOOP_LAYOUT")
-        return "NOOP"
-    if raw is None:
-        require(state == (before, None, None), "TRANSACTION_LOCK_LAYOUT")
-        return "PREPARE"
-    require(raw == lock_receipt(before, after), "TRANSACTION_LOCK_RECEIPT")
-    if state == (before, None, None):
-        return "PREPARE"
-    if state == (before, after, None):
-        return "PREPARED"
-    if state == (None, after, before):
-        return "MOVED"
-    if state == (after, None, before):
-        return "APPLIED"
-    raise CatalogError("TRANSACTION_LOCK_LAYOUT")
+    return lock.classify_change(before, after, state, raw)
 
 
 def complete(file_roots, contract, *, reverse=None):
