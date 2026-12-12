@@ -158,6 +158,86 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogError, "BATCH_INPUT"):
             profile_batch_apply.manifest(result)
 
+
+    def same_version_lock_inputs(self):
+        self.add("alpha", floating=True, same=True)
+        self.add("beta", floating=True, same=True)
+        # Preserve noncanonical original bytes and unrelated top-level fields.
+        original = {"version": 3, "skills": {**self.old, "neighbor": self.neighbor},
+                    "extra": {"opaque": "unchanged-fixture"}}
+        before = json.dumps(original, indent=2).encode("utf-8") + b"\n"
+        (self.current / lock.NAME).write_bytes(before)
+        incoming = (self.incoming / lock.NAME).read_bytes()
+        result = self.plan()
+        desired = lock.encoded({**original, "skills": {
+            **{k: {**v, "installedAt": "old"} for k, v in self.fresh.items()},
+            "neighbor": self.neighbor}})
+        self.assertEqual(result["desired_lock_sha256"], lock.dig(desired))
+        return result, before, incoming, desired
+
+    def test_same_version_lock_restore_model_from_actual_fixture_plan(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        result = m.model_same_version_lock_restore(m.canonical(report), before, incoming, desired)
+        self.assertEqual(result["status"], "METADATA_LOCK_RESTORE_MODEL_ONLY")
+        self.assertEqual(result["selected_count"], 2)
+        self.assertEqual(result["lock_change"], "RESTORE_REQUIRED")
+        self.assertEqual(result["restore_lock_sha256"], lock.dig(before))
+        self.assertNotEqual(lock.dig(before), lock.dig(lock.encoded(lock.parse(before))))
+        self.assertEqual(result["unselected_entries"], "PRESERVED_IN_SUPPLIED_BYTES")
+        self.assertEqual(result["file_recovery"], "NOT_VERIFIED")
+        self.assertEqual(result["decision"], "BLOCKED")
+        self.assertFalse(result["apply_authorized"])
+        self.assertNotIn("unchanged-fixture", json.dumps(result))
+        self.assertEqual((self.current / lock.NAME).read_bytes(), before)
+        self.assertEqual((self.incoming / lock.NAME).read_bytes(), incoming)
+
+    def test_same_version_lock_restore_rejects_input_and_current_drift(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        raw = m.canonical(report)
+        for changed in ((before + b" ", incoming, desired),
+                        (before, incoming + b" ", desired)):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_INPUT_DIGEST"):
+                m.model_same_version_lock_restore(raw, *changed)
+        for changed in (desired + b" ", before, lock.encoded(
+                {**lock.parse(desired), "extra": {"opaque": "changed"}})):
+            with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_CURRENT_CHANGED"):
+                m.model_same_version_lock_restore(raw, before, incoming, changed)
+
+    def test_same_version_lock_restore_rejects_forged_digest_and_changed_neighbor(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_PLAN_DIGEST"):
+            m.model_same_version_lock_restore(m.canonical({**report, "selected_count": 1}),
+                                              before, incoming, desired)
+        altered = lock.parse(desired)
+        altered["skills"]["neighbor"] = {"opaque": "changed"}
+        changed = lock.encoded(altered)
+        forged = {**report, "desired_lock_sha256": lock.dig(changed)}
+        forged["plan_sha256"] = m.fingerprint({k: v for k, v in forged.items() if k != "plan_sha256"})
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_DESIRED_DIGEST"):
+            m.model_same_version_lock_restore(m.canonical(forged), before, incoming, changed)
+
+    def test_same_version_lock_restore_rejects_conflicting_old_row_even_when_rehashed(self):
+        report, before, incoming, desired = self.same_version_lock_inputs()
+        altered = lock.parse(before)
+        altered["skills"]["alpha"]["skillFolderHash"] = "0" * 40
+        changed = lock.encoded(altered)
+        forged = {**report, "current_lock_sha256": lock.dig(changed)}
+        forged["plan_sha256"] = m.fingerprint({k: v for k, v in forged.items() if k != "plan_sha256"})
+        with self.assertRaisesRegex(CatalogError, "METADATA_LOCK_OLD_ROW"):
+            m.model_same_version_lock_restore(m.canonical(forged), changed, incoming, desired)
+
+    def test_same_version_lock_restore_rejects_mixed_plan(self):
+        self.add("alpha")
+        self.add("beta", floating=True, same=True)
+        report = self.plan()
+        before = (self.current / lock.NAME).read_bytes()
+        incoming = (self.incoming / lock.NAME).read_bytes()
+        desired = lock.encoded({"version": 3, "skills": {
+            **{k: {**v, "installedAt": "old"} for k, v in self.fresh.items()},
+            "neighbor": self.neighbor}})
+        with self.assertRaisesRegex(CatalogError, "METADATA_RECOVERY_KIND"):
+            m.model_same_version_lock_restore(m.canonical(report), before, incoming, desired)
+
     def cli_args(self):
         args = ["update", "--scope", "codex-user", "--agents-root", str(self.current),
                 "--gh", str(self.root / "fixture-gh"),

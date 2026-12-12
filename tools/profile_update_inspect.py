@@ -63,6 +63,25 @@ def lock_diagnostics(entry, expected, keys):
             "unknown_field_count": len(set(entry) - lock.KEYS)}
 
 
+def historical_lock_contract(installed, skill_path):
+    """Expected historical lock fields, without normalizing legacy sources."""
+    pin, source, tree = (installed[k] for k in ("pin", "source", "tree"))
+    keys = lock.KEYS if pin is not None else lock.KEYS - {"pinnedRef"}
+    expected = {"source": source, "sourceType": "github",
+                "sourceUrl": "https://github.com/" + source + ".git",
+                "skillPath": skill_path + "/SKILL.md", "skillFolderHash": tree}
+    if pin is not None:
+        expected["pinnedRef"] = pin
+    return expected, keys
+
+
+def historical_lock_agrees(entry, expected, keys):
+    return (isinstance(entry, dict) and set(entry) == keys
+            and all(entry.get(k) == v for k, v in expected.items())
+            and all(isinstance(entry.get(k), str) and 0 < len(entry[k]) <= 64
+                    for k in ("installedAt", "updatedAt")))
+
+
 def inspect_one(profile, row, entries, budget, watched, absent):
     name = row["id"]
     result = {"id": name, "target_version": row["version"], "target_pin": row["ref"],
@@ -108,16 +127,8 @@ def inspect_one(profile, row, entries, budget, watched, absent):
         entry = entries.get(name)
         if name not in entries:
             return {**result, "lock": "ABSENT", "reason": "LOCK_ENTRY_MISSING"}
-        keys = lock.KEYS if pin is not None else lock.KEYS - {"pinnedRef"}
-        expected = {"source": source, "sourceType": "github",
-                    "sourceUrl": "https://github.com/" + source + ".git",
-                    "skillPath": row["path"] + "/SKILL.md", "skillFolderHash": tree}
-        if pin is not None:
-            expected["pinnedRef"] = pin
-        if not (isinstance(entry, dict) and set(entry) == keys
-                and all(entry.get(k) == v for k, v in expected.items())
-                and all(isinstance(entry.get(k), str) and 0 < len(entry[k]) <= 64
-                        for k in ("installedAt", "updatedAt"))):
+        expected, keys = historical_lock_contract(result["installed"], row["path"])
+        if not historical_lock_agrees(entry, expected, keys):
             return {**result, "lock": "MISMATCH", "reason": "UPDATE_LOCK_MISMATCH",
                     "lock_diagnostics": lock_diagnostics(entry, expected, keys)}
         reason = "HISTORICAL_BASELINE_REQUIRED"

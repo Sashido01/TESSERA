@@ -10,13 +10,15 @@ import hashlib
 import json
 import stat
 
-from catalog_index import (REPO, GitObservation, main_commit, require, resolve,
+from catalog_index import (REPO, REPO_ID, GitObservation, decode, main_commit, require, resolve,
                            release_info, selection, verify_repository, version)
 from gh_stage import verify
 from profile_plan import (Budget, aliases, disjoint, identity, inventory, metadata,
                           ordinary_root, read_resolution, recheck_tree, snapshot)
 from skill_tree import snapshot_raw
-from profile_update_inspect import inspect, prove_historical_pin, prove_historical_floating
+from profile_update_inspect import (inspect, prove_historical_pin, prove_historical_floating,
+                                    historical_lock_contract, historical_lock_agrees)
+from profile_metadata_recovery import validate_same_version_record
 import profile_lock as lock
 
 
@@ -50,6 +52,76 @@ def check_pair(raw, installed, proof, budget, watched):
             (proof["version"], proof["stage_sha256"]), "MIGRATION_BYTES_CHANGED")
     watched.extend(((raw, rows), (installed, actual)))
     return sorted(name for name, info in rows.items() if stat.S_ISREG(info.st_mode))
+
+
+def desired_lock_bytes(old_obj, fresh_obj, names):
+    """Shared detached computation; caller has validated all selected rows."""
+    rows = dict(old_obj["skills"])
+    for name in sorted(names):
+        entry = dict(fresh_obj["skills"][name])
+        entry["installedAt"] = rows[name]["installedAt"]
+        rows[name] = entry
+    return lock.encoded({**old_obj, "skills": rows})
+
+
+def model_same_version_lock_restore(plan_raw, before, incoming, current):
+    """Validate supplied full-batch lock bytes and classify a possible restore.
+
+    This pure model accepts only a historical plan containing exclusively
+    same-version records. It independently recomputes the detached desired
+    lock, not the underlying historical source/ownership/physical state.
+    No locks, journals or files are read or written; no raw bytes returned.
+    """
+    report = decode(plan_raw, 512 * 1024)
+    require(isinstance(report, dict) and type(report.get("schema_version")) is int
+            and report["schema_version"] == 1
+            and report.get("status") == "HISTORICAL_MIGRATION_PLAN_ONLY"
+            and report.get("repository") == REPO and report.get("repository_id") == REPO_ID
+            and report.get("selection") == "EXPLICIT"
+            and report.get("decision") == "BLOCKED"
+            and report.get("reason") == "MIGRATION_APPLY_NOT_IMPLEMENTED"
+            and report.get("apply_authorized") is False,
+            "METADATA_LOCK_PLAN")
+    require(plan_raw == canonical(report)
+            and report.get("plan_sha256") == fingerprint(
+                {k: v for k, v in report.items() if k != "plan_sha256"}),
+            "METADATA_LOCK_PLAN_DIGEST")
+    records = report.get("records")
+    require(isinstance(records, list) and all(isinstance(r, dict) for r in records)
+            and type(report.get("selected_count")) is int
+            and report["selected_count"] == len(records), "METADATA_LOCK_SELECTION")
+    names = selection([r.get("id") for r in records], False)
+    require(all(type(raw) is bytes and 0 < len(raw) <= lock.LIMIT
+                for raw in (before, incoming, current)), "METADATA_LOCK_BYTES")
+    require(lock.dig(before) == report.get("current_lock_sha256")
+            and lock.dig(incoming) == report.get("incoming_lock_sha256"),
+            "METADATA_LOCK_INPUT_DIGEST")
+    old_obj, fresh_obj = map(lock.parse, (before, incoming))
+    lock.selected_aliases(old_obj["skills"], names)
+    lock.selected_aliases(fresh_obj["skills"], names)
+    require(names <= set(old_obj["skills"]) and set(fresh_obj["skills"]) == names,
+            "METADATA_LOCK_SELECTION")
+    for record in records:
+        name, _, _, _ = validate_same_version_record(record)
+        expected, keys = historical_lock_contract(record["installed"], "skills/" + name)
+        require(historical_lock_agrees(old_obj["skills"][name], expected, keys),
+                "METADATA_LOCK_OLD_ROW")
+        lock.pin(fresh_obj["skills"][name], record["new_proof"])
+    desired = desired_lock_bytes(old_obj, fresh_obj, names)
+    require(lock.dig(desired) == report.get("desired_lock_sha256"),
+            "METADATA_LOCK_DESIRED_DIGEST")
+    require(current == desired, "METADATA_LOCK_CURRENT_CHANGED")
+    return {"status": "METADATA_LOCK_RESTORE_MODEL_ONLY",
+            "plan_sha256": report["plan_sha256"], "selected_count": len(names),
+            "before_lock_sha256": lock.dig(before), "desired_lock_sha256": lock.dig(desired),
+            "restore_lock_sha256": lock.dig(before),
+            "lock_change": "NOOP" if before == desired else "RESTORE_REQUIRED",
+            "unselected_entries": "PRESERVED_IN_SUPPLIED_BYTES",
+            "decision": "BLOCKED", "apply_authorized": False,
+            "evidence": "CALLER_SUPPLIED_NOT_VERIFIED", "lock_ownership": "NOT_VERIFIED",
+            "file_recovery": "NOT_VERIFIED", "journal_authenticity": "NOT_VERIFIED",
+            "exclusive_access": "NOT_VERIFIED", "durability": "NOT_VERIFIED",
+            "snapshot_atomic": False}
 
 
 def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, history,
@@ -193,11 +265,7 @@ def plan(get, agents_root, incoming_root, target_raw, *, catalog_version, histor
         recheck_tree(path, rows, budget)
 
     # Detached computation only. Preserve unselected entries and installedAt.
-    for name in sorted(names):
-        entry = dict(fresh_obj["skills"][name])
-        entry["installedAt"] = old_obj["skills"][name]["installedAt"]
-        old_obj["skills"][name] = entry
-    desired_lock = lock.encoded(old_obj)
+    desired_lock = desired_lock_bytes(old_obj, fresh_obj, names)
     result = {"schema_version": 1, "status": "HISTORICAL_MIGRATION_PLAN_ONLY",
               "repository": REPO, "repository_id": repo_id, "selection": "EXPLICIT",
               "selected_count": len(records), "catalog_ref": target["catalog_ref"],
