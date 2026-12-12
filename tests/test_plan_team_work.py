@@ -1,8 +1,14 @@
 """Team projection regressions, without Git or network access."""
+import contextlib
 import copy
+import io
+import json
 import pathlib
+import runpy
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 from plan_team_work import PlanError, plan_team_work
@@ -114,6 +120,25 @@ class TeamPlanTests(unittest.TestCase):
                 plan_team_work(changed)
         with self.assertRaisesRegex(PlanError, "TEAM_RESOURCE_RESERVED"):
             plan_team_work(snapshot(task("own", "core", resources=["TEAM-RW-0-1"])))
+
+
+    def test_cli_with_script_directory_absent_from_import_path(self):
+        data = snapshot(task("own", "core"))
+        script = pathlib.Path(__file__).resolve().parents[1] / "tools" / "plan_team_work.py"
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / "snapshot.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            output = io.StringIO()
+            paths = [p for p in sys.path if p != str(script.parent)]
+            with mock.patch.object(sys, "path", paths), mock.patch.object(
+                    sys, "argv", [str(script), "--tasks", str(path)]), mock.patch.dict(
+                    sys.modules), contextlib.redirect_stdout(output):
+                sys.modules.pop("plan_work", None)
+                with self.assertRaises(SystemExit) as exc:
+                    runpy.run_path(str(script), run_name="__main__")
+            self.assertEqual(exc.exception.code, 0)
+            self.assertEqual(chosen(json.loads(output.getvalue())), ["own"])
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
 
 
 if __name__ == "__main__":
