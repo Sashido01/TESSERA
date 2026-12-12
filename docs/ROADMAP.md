@@ -466,3 +466,8 @@ PR #118 принят squash-слиянием: main `e5b67c75cd20efd15d0589c1467f
 ### 12.12.2026 — Design Asset Pack
 
 - [#187](https://github.com/TalonSQU/TESSERA/issues/187) — DA01–DA07, обязательный фактический архив визуального дизайна в #164 UX02: индивидуальные изображения всех применимых элементов и состояний, полные композиции/темы/размеры, фактические исходники, токены, offline gallery, manifest/hash/rights и restore. #162 маршрутизация DESIGN_PACK, #163 MVP использует утверждённый архив, #180 общая айдентика, #183 самоиспытание TESSERA. Не подменять архив описанием или runtime mock; N/A для неприменимых элементов. Переиспользовать catalog archive primitives только с доказанной совместимостью, не ослаблять gates. [Исследование](RESEARCH_REGISTER.md). READY planning / WAITING implementation; P0 #159 и один integration slot сохранены.
+
+
+### 12.12.2026 — продолжение и командная работа
+
+- [#162](https://github.com/TalonSQU/TESSERA/issues/162) PD12 Project Continuity: recovery exact state/goal, критерии/пропущенные этапы, dependency readiness, execution/checkpoint; PD13 Research-to-Roadmap: #181/#166/#141 evidence→решение→существующая/новая task→эксперимент/внедрение или roadmap/reject с сохранением research; PD14 Team Coordination: owner/roles/acknowledgment, read/write/resource conflicts, actual handoff and safe local/GitHub/hybrid integration. Первый read-only prototype `tools/plan_team_work.py` переиспользует planner, 11/11 synthetic tests в isolated Linux и actual own-use derived snapshot; CI/Windows и actual team claims NOT_VERIFIED. [Исследование](RESEARCH_REGISTER.md). Реальная резервация/восстановление контекста и интеграция research остаются. P0 #159, #183 самоиспытание и один integration slot, no new Harness.

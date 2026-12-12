@@ -466,3 +466,8 @@ Official `gh 2.105.0` installed all four skills in a separate temporary profile 
 ### 2026-12-12 — Design Asset Pack
 
 - [#187](https://github.com/TalonSQU/TESSERA/issues/187) — DA01–DA07, mandatory actual visual design archive under #164 UX02: individual images of every applicable element and state, full compositions/themes/sizes, actual source masters, tokens, offline gallery, manifest/hash/rights and restore. #162 DESIGN_PACK routing, #163 MVP consumes approved archive, #180 shared identity, #183 TESSERA self-use. No description-only archive or runtime mock substitution; N/A for inapplicable elements. Reuse catalog archive primitives only with proven compatibility; never weaken gates. [Research](RESEARCH_REGISTER.en.md). READY planning / WAITING implementation; retain P0 #159 and single integration slot.
+
+
+### 2026-12-12 — continuation and team collaboration
+
+- [#162](https://github.com/TalonSQU/TESSERA/issues/162) PD12 Project Continuity: exact state/goal recovery, criteria/missed gates, dependency readiness, execution/checkpoint; PD13 Research-to-Roadmap: #181/#166/#141 evidence→decision→existing/new task→experiment/adoption or roadmap/reject with research retained; PD14 Team Coordination: owner/roles/acknowledgment, read/write/resource conflicts, actual handoff and safe local/GitHub/hybrid integration. First read-only prototype `tools/plan_team_work.py` reuses planner, 11/11 synthetic tests in isolated Linux and actual own-use derived snapshot; CI/Windows and actual team claims NOT_VERIFIED. [Research](RESEARCH_REGISTER.en.md). Actual reservation/context recovery and research integration remain. Retain P0 #159, #183 self-use and one integration slot, no new Harness.
